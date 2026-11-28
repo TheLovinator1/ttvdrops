@@ -32,6 +32,8 @@ import os
 import pathlib
 import subprocess  # ruff:ignore[suspicious-subprocess-import]
 import tempfile
+from datetime import UTC
+from datetime import datetime
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -45,6 +47,7 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 from pydantic import ValidationError
 
+from twitch.history_timestamps import backdate_context_events
 from twitch.models import Channel
 from twitch.models import DropBenefit
 from twitch.models import DropBenefitEdge
@@ -56,14 +59,11 @@ from twitch.models import RewardCampaign
 from twitch.models import TimeBasedDrop
 from twitch.schemas import SunkwiBotDropGroupSchema
 from twitch.schemas import SunkwiBotRewardCampaignSchema
-from twitch.utils import merge_display_names
+from twitch.utils import merge_channel_names
 from twitch.utils import normalize_twitch_image_url
 from twitch.utils import parse_date
-from twitch.utils import prefer_display_name
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from django.core.management.base import CommandParser
     from django.db.models import Model
 
@@ -464,7 +464,7 @@ class Command(BaseCommand):
 
         return drops_count, rewards_count, errors
 
-    def _import_historical_file(
+    def _import_historical_file(  # ruff:ignore[too-many-locals, too-many-statements]
         self,
         git_dir: str,
         file_path: str,
@@ -542,6 +542,15 @@ class Command(BaseCommand):
             if not parts:
                 continue
             sha = parts[0]
+            commit_timestamp: datetime | None = None
+            if len(parts) > 1:
+                try:
+                    commit_timestamp = datetime.fromtimestamp(
+                        int(parts[1]),
+                        tz=UTC,
+                    )
+                except ValueError:
+                    commit_timestamp = None
 
             # Get file content at this commit
             try:
@@ -578,24 +587,45 @@ class Command(BaseCommand):
                 f"  [{processed + 1}/{len(lines)}] Importing {label} @ {short_sha} …",
             )
 
-            if file_path == "drops.json":
-                count = self._parse_and_import_drops(
-                    raw_data=data,
-                    source=source,
-                    verbose=verbose,
-                    crash_on_error=crash_on_error,
-                    label=f"{label}@{short_sha}",
-                    skip_existing=skip_existing,
-                )
-            else:
-                count = self._parse_and_import_rewards(
-                    raw_data=data,
-                    source=source,
-                    verbose=verbose,
-                    crash_on_error=crash_on_error,
-                    label=f"{label}@{short_sha}",
-                    skip_existing=skip_existing,
-                )
+            previous_timestamp = getattr(
+                self,
+                "_observation_timestamp",
+                timezone.now(),
+            )
+            with pghistory.context(
+                command="import_twitch_drops_api",
+                data_source=source,
+                label=f"{label}@{short_sha}",
+                git_commit=sha,
+                source_timestamp=(
+                    commit_timestamp.isoformat() if commit_timestamp is not None else ""
+                ),
+            ) as history_context:
+                if commit_timestamp is not None:
+                    self._observation_timestamp = commit_timestamp
+                try:
+                    if file_path == "drops.json":
+                        count = self._parse_and_import_drops(
+                            raw_data=data,
+                            source=source,
+                            verbose=verbose,
+                            crash_on_error=crash_on_error,
+                            label=f"{label}@{short_sha}",
+                            skip_existing=skip_existing,
+                        )
+                    else:
+                        count = self._parse_and_import_rewards(
+                            raw_data=data,
+                            source=source,
+                            verbose=verbose,
+                            crash_on_error=crash_on_error,
+                            label=f"{label}@{short_sha}",
+                            skip_existing=skip_existing,
+                        )
+                    if commit_timestamp is not None:
+                        backdate_context_events(history_context, commit_timestamp)
+                finally:
+                    self._observation_timestamp = previous_timestamp
 
             total_campaigns += count
             processed += 1
@@ -1518,21 +1548,24 @@ class Command(BaseCommand):
         channel_objects: list[Channel] = []
         for ch in allow_schema.channels:
             incoming_display_name: str = ch.display_name or ch.name
+            display_name, display_names = merge_channel_names(
+                "",
+                None,
+                incoming_display_name,
+                ch.name,
+            )
             channel_obj, created = Channel.objects.get_or_create(
                 twitch_id=ch.twitch_id,
                 defaults={
                     "name": ch.name,
-                    "display_name": incoming_display_name,
-                    "display_names": merge_display_names(
-                        None,
-                        incoming_display_name,
-                        ch.name,
-                    ),
+                    "display_name": display_name,
+                    "display_names": display_names,
                 },
             )
             if not created:
-                preferred_display_name: str = prefer_display_name(
+                display_name, display_names = merge_channel_names(
                     channel_obj.display_name,
+                    channel_obj.display_names,
                     incoming_display_name,
                     ch.name,
                 )
@@ -1540,14 +1573,8 @@ class Command(BaseCommand):
                     channel_obj,
                     {
                         "name": ch.name,
-                        "display_name": preferred_display_name,
-                        "display_names": merge_display_names(
-                            channel_obj.display_names,
-                            channel_obj.display_name,
-                            preferred_display_name,
-                            incoming_display_name,
-                            ch.name,
-                        ),
+                        "display_name": display_name,
+                        "display_names": display_names,
                     },
                 )
             if verbose and created:

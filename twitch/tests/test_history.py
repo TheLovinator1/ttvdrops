@@ -21,6 +21,7 @@ from twitch.history import campaign_history_querysets
 from twitch.history import history_page
 from twitch.history import history_page_for_querysets
 from twitch.history_replay import HistoryReplay
+from twitch.management.commands.better_import_drops import Command as Importer
 from twitch.management.commands.build_history import _reset_history
 from twitch.models import Channel
 from twitch.models import DropBenefit
@@ -88,6 +89,48 @@ def test_build_history_backdates_events_and_resumes(tmp_path: Path) -> None:
     event_count: int = event_model.objects.count()
     call_command("build_history", str(tmp_path), "--recursive")
     assert event_model.objects.count() == event_count
+
+
+def test_backfill_history_timestamps_corrects_existing_events(
+    tmp_path: Path,
+) -> None:
+    """Backfill should restore file timestamps on already-imported events."""
+    source_dir: Path = tmp_path / "imported" / "ViewerDropsDashboard"
+    source_dir.mkdir(parents=True)
+    source: Path = source_dir / "20261119T041604_555664.json"
+    source.write_text(json.dumps(_example_payload()), encoding="utf-8")
+
+    Importer().process_file_worker(
+        file_path=source,
+        options={
+            "crash_on_error": True,
+            "skip_broken_moves": True,
+            "skip_completed_moves": True,
+        },
+    )
+
+    campaign: DropCampaign = DropCampaign.objects.get(
+        twitch_id="3b965979-ecd2-11f0-876e-0a58a9feac02",
+    )
+    event_model = DropCampaign.pgh_event_model
+    import_time = datetime.now(UTC)
+    event_model.objects.filter(pgh_context__metadata__has_key="source_file").update(
+        pgh_created_at=import_time,
+    )
+
+    call_command("backfill_history_timestamps")
+
+    event = event_model.objects.get(pgh_label="created", pgh_obj=campaign)
+    assert event.pgh_created_at == datetime(
+        2026,
+        11,
+        19,
+        4,
+        16,
+        4,
+        555664,
+        tzinfo=UTC,
+    )
 
 
 def test_history_replay_game_name_does_not_flap() -> None:

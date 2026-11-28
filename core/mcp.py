@@ -940,7 +940,7 @@ def _get_twitch_drop(campaign_id: str) -> DropDetail:
         ends_at=_iso(campaign.end_at),
         url=_absolute(reverse("twitch:campaign_detail", args=[campaign.twitch_id])),
         image_url=campaign.image_best_url,
-        channels=[channel.display_name or channel.name for channel in channels],
+        channels=[channel.names_display for channel in channels],
         rewards=rewards,
     )
 

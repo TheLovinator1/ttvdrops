@@ -624,7 +624,7 @@ def create_channel_list_html(
         format_html(
             '<li><a href="https://twitch.tv/{}">{}</a></li>',
             channel.name,
-            channel.display_name,
+            channel.names_display,
         )
         for channel in channels_all[:max_links]
     ]

@@ -410,7 +410,8 @@ def _channel_list_queryset(search_query: str | None) -> QuerySet[Channel, Channe
     if normalized_query:
         queryset = queryset.filter(
             models.Q(name__icontains=normalized_query)
-            | models.Q(display_name__icontains=normalized_query),
+            | models.Q(display_name__icontains=normalized_query)
+            | models.Q(display_names__icontains=normalized_query),
         )
     return queryset.annotate(
         campaign_count=models.F("allowed_campaign_count"),
@@ -458,8 +459,8 @@ def _serialize_channel_summary(channel: Channel) -> V1ChannelSummarySchema:
     return V1ChannelSummarySchema(
         twitch_id=channel.twitch_id,
         name=channel.name,
-        display_name=channel.display_name,
-        display_names=list(channel.display_names or []),
+        display_name=channel.names[0] if channel.names else channel.name,
+        display_names=channel.names,
     )
 
 
@@ -467,8 +468,8 @@ def _serialize_channel(channel: Channel) -> V1ChannelSchema:
     return V1ChannelSchema(
         twitch_id=channel.twitch_id,
         name=channel.name,
-        display_name=channel.display_name,
-        display_names=list(channel.display_names or []),
+        display_name=channel.names[0] if channel.names else channel.name,
+        display_names=channel.names,
         allowed_campaign_count=channel.allowed_campaign_count,
         added_at=channel.added_at,
         updated_at=channel.updated_at,
@@ -792,8 +793,8 @@ def get_channel(request: HttpRequest, twitch_id: str) -> V1ChannelDetailSchema:
     return V1ChannelDetailSchema(
         twitch_id=channel.twitch_id,
         name=channel.name,
-        display_name=channel.display_name,
-        display_names=list(channel.display_names or []),
+        display_name=channel.names[0] if channel.names else channel.name,
+        display_names=channel.names,
         allowed_campaign_count=channel.allowed_campaign_count,
         added_at=channel.added_at,
         updated_at=channel.updated_at,

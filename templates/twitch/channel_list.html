@@ -49,13 +49,13 @@
                 {% for channel in channels %}
                     <tr>
                         <td>
-                            <a href="{% url 'twitch:channel_detail' channel.twitch_id %}"><strong>{{ channel.display_name }}</strong></a>
+                            <a href="{% url 'twitch:channel_detail' channel.twitch_id %}"><strong>{{ channel.names_display }}</strong></a>
                             <br />
                             <small><code>{{ channel.name }}</code></small>
                         </td>
                         <td>
                             <a href="{% url 'twitch:channel_detail' channel.twitch_id %}"
-                               title="View campaigns for {{ channel.display_name }}">
+                               title="View campaigns for {{ channel.names_display }}">
                                 <data value="{{ channel.campaign_count|default:0 }}">{{ channel.campaign_count|default:0 }}</data>
                             </a>
                         </td>

@@ -26,10 +26,9 @@ from twitch.models import Organization
 from twitch.models import Reward
 from twitch.models import RewardCampaign
 from twitch.models import TimeBasedDrop
-from twitch.utils import merge_display_names
+from twitch.utils import merge_channel_names
 from twitch.utils import normalize_twitch_image_url
 from twitch.utils import parse_date
-from twitch.utils import prefer_display_name
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -245,23 +244,20 @@ class HistoryReplay:
             if previous is not None
             else list(live_channel.display_names or [])
         )
+        display_name, display_names = merge_channel_names(
+            existing_display_name,
+            existing_display_names,
+            schema.display_name or schema.name,
+            schema.name,
+        )
         self._emit(
             Channel,
             live_channel,
             {
                 "twitch_id": schema.twitch_id,
                 "name": schema.name,
-                "display_name": prefer_display_name(
-                    existing_display_name,
-                    schema.display_name or schema.name,
-                    schema.name,
-                ),
-                "display_names": merge_display_names(
-                    existing_display_names,
-                    existing_display_name,
-                    schema.display_name or "",
-                    schema.name,
-                ),
+                "display_name": display_name,
+                "display_names": display_names,
             },
         )
         return live_channel

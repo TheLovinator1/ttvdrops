@@ -706,22 +706,42 @@ class Channel(auto_prefetch.Model):
 
     def __str__(self) -> str:
         """Return a string representation of the channel."""
-        return self.display_name or self.name or self.twitch_id
+        return self.names_display
+
+    @property
+    def names(self) -> list[str]:
+        """All names observed for this channel.
+
+        ``display_names`` is the source of truth. The legacy singular
+        ``display_name`` field is only used as a fallback for old rows that
+        have not been backfilled yet.
+
+        Returns:
+            De-duplicated names in first-seen order.
+        """
+        names: list[str] = [
+            name.strip() for name in self.display_names or [] if name and name.strip()
+        ]
+        if names:
+            return names
+
+        fallback: str = self.display_name or self.name or self.twitch_id
+        return [fallback] if fallback else []
+
+    @property
+    def names_display(self) -> str:
+        """Human-readable, comma-separated list of all channel names."""
+        return ", ".join(self.names)
 
     @property
     def other_display_names(self) -> list[str]:
-        """Aliases other than the primary display name and login.
+        """Names other than the channel login.
 
         Returns:
             Additional names observed for this channel.
         """
-        primary: str = (self.display_name or "").casefold()
         login: str = (self.name or "").casefold()
-        return [
-            name
-            for name in self.display_names or []
-            if name.casefold() not in {primary, login}
-        ]
+        return [name for name in self.names if name.casefold() != login]
 
     @classmethod
     def for_list_view(
@@ -740,6 +760,7 @@ class Channel(auto_prefetch.Model):
             "twitch_id",
             "name",
             "display_name",
+            "display_names",
             "allowed_campaign_count",
         )
 
@@ -747,7 +768,8 @@ class Channel(auto_prefetch.Model):
         if normalized_query:
             queryset = queryset.filter(
                 Q(name__icontains=normalized_query)
-                | Q(display_name__icontains=normalized_query),
+                | Q(display_name__icontains=normalized_query)
+                | Q(display_names__icontains=normalized_query),
             )
 
         return queryset.annotate(
@@ -768,8 +790,8 @@ class Channel(auto_prefetch.Model):
 
     @property
     def preferred_name(self) -> str:
-        """Display name fallback used by channel-facing pages."""
-        return self.display_name or self.name or self.twitch_id
+        """All channel names, joined for channel-facing pages."""
+        return self.names_display
 
     def detail_description(self, total_campaigns: int) -> str:
         """Return a short channel-detail description with pluralization."""
@@ -1866,16 +1888,14 @@ class DropCampaign(auto_prefetch.Model):
             Channel.objects
             .annotate(campaign_count=Count("allowed_campaigns"))
             .order_by("-campaign_count", "display_name")
-            .only("twitch_id", "name", "display_name")
+            .only("twitch_id", "name", "display_name", "display_names")
             .first()
         )
         if channel_most_campaigns and channel_most_campaigns.campaign_count:  # pyright: ignore[reportAttributeAccessIssue]
             records.append({
                 "title": "Busiest channel",
                 "value": channel_most_campaigns.campaign_count,  # pyright: ignore[reportAttributeAccessIssue]
-                "detail": (
-                    channel_most_campaigns.display_name or channel_most_campaigns.name
-                ),
+                "detail": channel_most_campaigns.names_display,
                 "url": _channel_url(channel_most_campaigns),
             })
 
@@ -1962,7 +1982,7 @@ class DropCampaign(auto_prefetch.Model):
             ],
             "channels_by_campaigns": [
                 {
-                    "name": channel.display_name or channel.name,
+                    "name": channel.names_display,
                     "count": channel.campaign_count,  # pyright: ignore[reportAttributeAccessIssue]
                     "url": _channel_url(channel),
                 }
@@ -1970,7 +1990,7 @@ class DropCampaign(auto_prefetch.Model):
                     Channel.objects
                     .annotate(campaign_count=Count("allowed_campaigns"))
                     .order_by("-campaign_count", "display_name")
-                    .only("twitch_id", "name", "display_name")
+                    .only("twitch_id", "name", "display_name", "display_names")
                 )[:5]
             ],
         }
@@ -2062,14 +2082,15 @@ class DropCampaign(auto_prefetch.Model):
 
         name_urls: dict[str, str] = {}
         for channel in channels:
-            profile_name: str = channel.name or channel.display_name
+            profile_name: str = channel.name or (
+                channel.names[0] if channel.names else ""
+            )
             if not profile_name:
                 continue
             profile_url: str = f"https://www.twitch.tv/{profile_name}"
             variants = [
-                channel.display_name,
                 channel.name,
-                *(channel.display_names or []),
+                *channel.names,
             ]
             for variant in variants:
                 if variant and len(variant) >= MIN_LINKABLE_CHANNEL_NAME_LENGTH:

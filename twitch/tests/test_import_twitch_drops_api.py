@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import subprocess  # ruff:ignore[suspicious-subprocess-import]
+from datetime import UTC
+from datetime import datetime
 from typing import TYPE_CHECKING
 from typing import LiteralString
 from typing import Self
@@ -1060,6 +1062,31 @@ class ChannelDisplayNameTests(TestCase):
         channel.refresh_from_db()
         assert channel.display_name == "VolcaTwitch"
 
+    def test_existing_name_list_remains_authoritative(self) -> None:
+        """Historical imports must not move the primary name backwards."""
+        channel: Channel = Channel.objects.create(
+            twitch_id="q8_outlawz",
+            name="q8_outlawz",
+            display_name="Legacy Name",
+            display_names=["Q8_OuTLaWz", "اوتلوز"],
+        )
+        allow_schema: SunkwiBotDropCampaignACLSchema = (
+            SunkwiBotDropCampaignACLSchema.model_validate({
+                "isEnabled": True,
+                "channels": [{"id": "q8_outlawz", "name": "q8_outlawz"}],
+            })
+        )
+
+        Command()._process_allow_channels(
+            allow_schema=allow_schema,
+            campaign_obj=self._campaign(),
+            verbose=False,
+        )
+
+        channel.refresh_from_db()
+        assert channel.display_name == "Q8_OuTLaWz"
+        assert channel.display_names == ["Q8_OuTLaWz", "اوتلوز"]
+
     def test_capitalized_display_name_replaces_lowercase_fallback(self) -> None:
         """An explicit capitalized displayName should upgrade a lowercase row."""
         channel: Channel = Channel.objects.create(
@@ -1383,6 +1410,46 @@ class HistoricalImportTests(TestCase):
         # Group-level game is still imported
         game: Game = Game.objects.get(twitch_id="no-game-group-1")
         assert game.display_name == "No Game Game"
+
+    def test_historical_events_use_commit_timestamp(self) -> None:
+        """Historical pghistory events must use the git commit time."""
+        command = Command()
+        self._init_caches(command)
+        sha: LiteralString = "a" * 40
+        commit_timestamp: int = 1700000000
+        content: str = json.dumps(SAMPLE_DROPS_JSON)
+
+        def fake_git(
+            _git_dir: str,
+            *args: str,
+            check: bool = True,
+        ) -> str:
+            if args and args[0] == "log":
+                return f"{sha} {commit_timestamp}\n"
+            if args and args[0] == "show":
+                return content
+            return ""
+
+        with patch.object(Command, "_git", side_effect=fake_git):
+            command._import_historical_file(
+                git_dir="repo",
+                file_path="drops.json",
+                source="SunkwiBOT/twitch-drops-api",
+                verbose=False,
+                crash_on_error=True,
+                skip_latest=False,
+                max_commits=0,
+                skip_existing=False,
+            )
+
+        expected = datetime.fromtimestamp(commit_timestamp, tz=UTC)
+        event = DropCampaign.pgh_event_model.objects.get(
+            pgh_label="created",
+            twitch_id="reward-campaign-1",
+        )
+        assert event.pgh_created_at == expected
+        campaign = DropCampaign.objects.get(twitch_id="reward-campaign-1")
+        assert campaign.last_seen_at == expected
 
     @patch.object(Command, "_process_historical")
     def test_historical_flag_calls_process_historical(

@@ -33,7 +33,7 @@
                         Channels:
                         {% if campaign_data.allowed_channels|length == 1 %}
                             {% with channel=campaign_data.allowed_channels.0 %}
-                                <a href="{% url 'twitch:channel_detail' channel.twitch_id %}">{{ channel.display_name|default:channel.name }}</a>
+                                <a href="{% url 'twitch:channel_detail' channel.twitch_id %}">{{ channel.names_display }}</a>
                             {% endwith %}
                         {% elif campaign_data.allowed_channels %}
                             <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}#allowed-channels">{{ campaign_data.allowed_channels|length }} channel{{ campaign_data.allowed_channels|length|pluralize }}</a>

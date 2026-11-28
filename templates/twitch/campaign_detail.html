@@ -187,7 +187,7 @@
                     {% for channel in allowed_channels %}
                         <li>
                             <a href="{% url 'twitch:channel_detail' channel.twitch_id %}"
-                               title="ID: {{ channel.twitch_id }} | name: {{ channel.name }} | display names: {{ channel.display_names|join:', ' }}">{{ channel.display_name }}</a>
+                               title="ID: {{ channel.twitch_id }} | name: {{ channel.name }} | display names: {{ channel.names_display }}">{{ channel.names_display }}</a>
                         </li>
                     {% endfor %}
                 </ul>

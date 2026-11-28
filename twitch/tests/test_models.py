@@ -7,6 +7,48 @@ from twitch.models import Game
 from twitch.models import TimeBasedDrop
 
 
+class ChannelNamesTests(TestCase):
+    """Tests for the plural channel name helpers."""
+
+    def test_names_display_uses_all_display_names(self) -> None:
+        """Every observed name should be shown, not just the legacy field."""
+        channel = Channel.objects.create(
+            twitch_id="channel-many-names",
+            name="q8_outlawz",
+            display_name="اوتلوز",
+            display_names=["اوتلوز", "Q8_OuTLaWz"],
+        )
+
+        assert channel.names == ["اوتلوز", "Q8_OuTLaWz"]
+        assert channel.names_display == "اوتلوز, Q8_OuTLaWz"
+        assert str(channel) == "اوتلوز, Q8_OuTLaWz"
+
+    def test_names_falls_back_for_legacy_rows(self) -> None:
+        """Rows without display_names still fall back to the legacy field."""
+        channel = Channel.objects.create(
+            twitch_id="channel-legacy",
+            name="legacy",
+            display_name="Legacy Name",
+            display_names=[],
+        )
+
+        assert channel.names == ["Legacy Name"]
+        assert channel.names_display == "Legacy Name"
+
+    def test_channel_list_search_matches_any_display_name(self) -> None:
+        """Searching an alias should find the channel."""
+        Channel.objects.create(
+            twitch_id="channel-alias-search",
+            name="q8_outlawz",
+            display_name="اوتلوز",
+            display_names=["اوتلوز", "Q8_OuTLaWz"],
+        )
+
+        channels = list(Channel.for_list_view("Q8_OuTLaWz"))
+
+        assert [channel.twitch_id for channel in channels] == ["channel-alias-search"]
+
+
 class DropCampaignCleanNameTests(TestCase):
     """Tests for DropCampaign.clean_name."""
 

@@ -823,6 +823,7 @@ class HistoryResolver:
                     "twitch_id",
                     "name",
                     "display_name",
+                    "display_names",
                 )
             }
         benefit_ids: set[int] = self._collect_ids("benefit_id")
@@ -937,8 +938,10 @@ class HistoryResolver:
         if kind == "channel" and isinstance(value, int):
             row = self.channels.get(value)
             if row:
+                names = [str(name) for name in (row.get("display_names") or []) if name]
+                name = ", ".join(names) or str(row["name"])
                 return _Value(
-                    str(row["display_name"] or row["name"]),
+                    name,
                     reverse("twitch:channel_detail", args=[row["twitch_id"]]),
                 )
         if kind == "reward_campaign" and isinstance(value, int):
@@ -962,7 +965,10 @@ class HistoryResolver:
         event_model: str = str(event.get("pgh_model") or "")
         kind: str = _model_kind(event_model)
         data: dict[str, Any] = event.get("pgh_data") or {}
-        name: str = str(
+        display_names: list[str] = [
+            str(name) for name in (data.get("display_names") or []) if name
+        ]
+        name: str = ", ".join(display_names) or str(
             data.get("name") or data.get("display_name") or data.get("twitch_id") or "",
         )
         url: str = ""

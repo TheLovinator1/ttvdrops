@@ -202,6 +202,37 @@ def merge_display_names(
     return merged
 
 
+def merge_channel_names(
+    existing_display_name: str,
+    existing_display_names: list[str] | None,
+    *incoming: str,
+) -> tuple[str, list[str]]:
+    """Return the primary name and merged name list for a channel.
+
+    ``display_names`` is authoritative. The legacy ``display_name`` field is
+    only used as a seed when an old row has no name list yet, so replaying
+    historical imports cannot move the primary name backwards or overwrite a
+    richer list with a single stale value.
+
+    Args:
+        existing_display_name: Legacy singular display name.
+        existing_display_names: Existing list of all observed names.
+        *incoming: Newly observed names.
+
+    Returns:
+        The primary display name and the merged alias list.
+    """
+    names: list[str] = [
+        name.strip() for name in existing_display_names or [] if name and name.strip()
+    ]
+    if not names and existing_display_name:
+        names = [existing_display_name.strip()]
+
+    merged: list[str] = merge_display_names(names, *incoming)
+    primary: str = merged[0] if merged else (existing_display_name or "")
+    return primary, merged
+
+
 def prefer_display_name(existing: str, incoming: str, login: str) -> str:
     """Keep a real display name instead of replacing it with the login name.
 

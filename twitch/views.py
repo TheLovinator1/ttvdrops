@@ -1187,8 +1187,7 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
             {
                 "twitch_id": channel.twitch_id,
                 "name": channel.name,
-                "display_name": channel.display_name,
-                "display_names": channel.display_names,
+                "display_names": channel.names,
             }
             for channel in getattr(campaign, "channels_ordered", [])
         ],
@@ -2427,8 +2426,7 @@ class ChannelDetailView(DetailView):
         technical_details: dict[str, Any] = {
             "twitch_id": channel.twitch_id,
             "name": channel.name,
-            "display_name": channel.display_name,
-            "display_names": channel.display_names,
+            "display_names": channel.names,
             "allowed_campaign_count": channel.allowed_campaign_count,
             "added_at": _iso(channel.added_at),
             "updated_at": _iso(channel.updated_at),
@@ -3417,15 +3415,15 @@ def channel_history_view(request: HttpRequest, twitch_id: str) -> HttpResponse:
     channel: Channel = get_object_or_404(Channel, twitch_id=twitch_id)
     querysets: list[QuerySet] = channel_history_querysets(channel)
     entity_url: str = reverse("twitch:channel_detail", args=[channel.twitch_id])
-    display_name: str = channel.display_name or channel.name
+    names_display: str = channel.names_display
     return _render_entity_history(
         request,
         entity=channel,
-        entity_name=display_name,
+        entity_name=names_display,
         entity_url=entity_url,
-        title=f"{display_name} - Twitch Drop History",
+        title=f"{names_display} - Twitch Drop History",
         description=(
-            f"Timestamped history of {display_name} in the Twitch drops archive. "
+            f"Timestamped history of {names_display} in the Twitch drops archive. "
             "Follow changes via RSS feeds or query the full dataset with the "
             "JSON API."
         ),

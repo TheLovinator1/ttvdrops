@@ -22,6 +22,8 @@ from django.utils import timezone
 from pydantic import ValidationError
 from tqdm import tqdm
 
+from twitch.history_timestamps import backdate_context_events
+from twitch.history_timestamps import parse_filename_timestamp
 from twitch.models import Channel
 from twitch.models import DropBenefit
 from twitch.models import DropBenefitEdge
@@ -35,10 +37,9 @@ from twitch.schemas import GraphQLResponse
 from twitch.schemas import OrganizationSchema
 from twitch.utils import image_tasks_suppressed
 from twitch.utils import is_twitch_box_art_url
-from twitch.utils import merge_display_names
+from twitch.utils import merge_channel_names
 from twitch.utils import normalize_twitch_image_url
 from twitch.utils import parse_date
-from twitch.utils import prefer_display_name
 from twitch.utils import save_file_field
 
 if TYPE_CHECKING:
@@ -912,14 +913,16 @@ class Command(BaseCommand):
         # Use name as display_name fallback if displayName is None
         incoming_display_name: str = channel_info.display_name or channel_info.name
 
+        display_name, display_names = merge_channel_names(
+            "",
+            None,
+            incoming_display_name,
+            channel_info.name,
+        )
         defaults: dict[str, ModelFieldValue] = {
             "name": channel_info.name,
-            "display_name": incoming_display_name,
-            "display_names": merge_display_names(
-                None,
-                incoming_display_name,
-                channel_info.name,
-            ),
+            "display_name": display_name,
+            "display_names": display_names,
         }
 
         cache: dict[str, Channel] = getattr(self, "_channel_cache", {})
@@ -928,8 +931,9 @@ class Command(BaseCommand):
 
         cached_channel: Channel | None = cache.get(channel_info.twitch_id)
         if cached_channel is not None:
-            preferred_display_name: str = prefer_display_name(
+            display_name, display_names = merge_channel_names(
                 cached_channel.display_name,
+                cached_channel.display_names,
                 incoming_display_name,
                 channel_info.name,
             )
@@ -937,14 +941,8 @@ class Command(BaseCommand):
                 cached_channel,
                 {
                     "name": channel_info.name,
-                    "display_name": preferred_display_name,
-                    "display_names": merge_display_names(
-                        cached_channel.display_names,
-                        cached_channel.display_name,
-                        preferred_display_name,
-                        incoming_display_name,
-                        channel_info.name,
-                    ),
+                    "display_name": display_name,
+                    "display_names": display_names,
                 },
             )
             return cached_channel
@@ -954,8 +952,9 @@ class Command(BaseCommand):
             defaults=defaults,
         )
         if not created:
-            preferred_display_name = prefer_display_name(
+            display_name, display_names = merge_channel_names(
                 channel_obj.display_name,
+                channel_obj.display_names,
                 incoming_display_name,
                 channel_info.name,
             )
@@ -963,14 +962,8 @@ class Command(BaseCommand):
                 channel_obj,
                 {
                     "name": channel_info.name,
-                    "display_name": preferred_display_name,
-                    "display_names": merge_display_names(
-                        channel_obj.display_names,
-                        channel_obj.display_name,
-                        preferred_display_name,
-                        incoming_display_name,
-                        channel_info.name,
-                    ),
+                    "display_name": display_name,
+                    "display_names": display_names,
                 },
             )
         else:
@@ -1990,17 +1983,23 @@ class Command(BaseCommand):
 
         # Normalize and filter to dict responses only
         responses: list[dict[str, Any]] = self._normalize_responses(parsed_json)
+        source_timestamp = parse_filename_timestamp(file_path)
         with pghistory.context(
             command="better_import_drops",
             data_source="TwitchDropsMiner",
             source_file=str(file_path),
+            source_timestamp=(
+                source_timestamp.isoformat() if source_timestamp is not None else ""
+            ),
             operation_name=operation_name,
-        ):
+        ) as history_context:
             processed, broken_dir = self.process_responses(
                 responses=responses,
                 file_path=file_path,
                 options=options,
             )
+            if source_timestamp is not None:
+                backdate_context_events(history_context, source_timestamp)
 
         if not processed:
             # File was already moved to broken during validation
@@ -2143,17 +2142,23 @@ class Command(BaseCommand):
         # Normalize and filter to dict responses only
         responses: list[dict[str, Any]] = self._normalize_responses(parsed_json)
 
+        source_timestamp = parse_filename_timestamp(file_path)
         with pghistory.context(
             command="better_import_drops",
             data_source="TwitchDropsMiner",
             source_file=str(file_path),
+            source_timestamp=(
+                source_timestamp.isoformat() if source_timestamp is not None else ""
+            ),
             operation_name=operation_name,
-        ):
+        ) as history_context:
             processed, broken_dir = self.process_responses(
                 responses=responses,
                 file_path=file_path,
                 options=options,
             )
+            if source_timestamp is not None:
+                backdate_context_events(history_context, source_timestamp)
 
         if not processed:
             # File already moved during validation; nothing more to do here.

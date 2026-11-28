@@ -7,11 +7,11 @@
             <li><a href="{% url 'core:dashboard' %}">Home</a></li>
             <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
             <li><a href="{% url 'twitch:channel_list' %}">Channels</a></li>
-            <li aria-current="page">{{ channel.display_name }}</li>
+            <li aria-current="page">{{ channel.names_display }}</li>
         </ol>
     </nav>
     <header>
-        <h1>{{ channel.display_name }}</h1>
+        <h1>{{ channel.names_display }}</h1>
         <p>
             <small>
                 Twitch ID <data value="{{ channel.twitch_id }}">{{ channel.twitch_id }}</data>
@@ -24,17 +24,15 @@
             <a href="https://www.twitch.tv/{{ channel.name|urlencode }}"
                target="_blank"
                rel="noopener"
-               title="Watch {{ channel.display_name }} on Twitch">Watch on Twitch</a>
+               title="Watch {{ channel.names_display }} on Twitch">Watch on Twitch</a>
         </p>
         <dl>
-            {% if channel.display_name != channel.name %}
-                <dt>Username</dt>
-                <dd><code>{{ channel.name }}</code></dd>
-            {% endif %}
-            {% if channel.other_display_names %}
-                <dt>Also known as</dt>
+            <dt>Username</dt>
+            <dd><code>{{ channel.name }}</code></dd>
+            {% if channel.names|length > 1 %}
+                <dt>Display names</dt>
                 <dd>
-                    {% for name in channel.other_display_names %}
+                    {% for name in channel.names %}
                         {{ name }}{% if not forloop.last %}, {% endif %}
                     {% endfor %}
                 </dd>
@@ -73,7 +71,7 @@
     <section aria-label="Twitch stream">
         <h3>Live stream</h3>
         <iframe src="https://player.twitch.tv/?channel={{ channel.name }}&parent={{ request.get_host }}&muted=false"
-                title="{{ channel.display_name }} Twitch stream"
+                title="{{ channel.names_display }} Twitch stream"
                 width="854"
                 height="480"
                 allowfullscreen></iframe>
@@ -231,7 +229,7 @@
     <section aria-labelledby="history-heading">
         <header>
             <h3 id="history-heading">Change log</h3>
-            <p>Tracked changes for {{ channel.display_name }}, newest first. <a href="{% url 'twitch:channel_history' channel.twitch_id %}">View full history &rarr;</a></p>
+            <p>Tracked changes for {{ channel.names_display }}, newest first. <a href="{% url 'twitch:channel_history' channel.twitch_id %}">View full history &rarr;</a></p>
         </header>
         {% if history_events %}
             {% include "twitch/includes/history_table.html" with events=history_events %}

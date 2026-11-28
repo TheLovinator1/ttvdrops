@@ -1,4 +1,6 @@
 import json
+from datetime import UTC
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
@@ -1533,6 +1535,47 @@ class ProcessFileWorkerTests(TestCase):
         assert result["success"] is False
         assert result["broken_dir"] == "(skipped)"
         assert result["reason"] == "matched 'PlaybackAccessToken'"
+
+
+class ProcessFileHistoryTimestampTests(TestCase):
+    """Tests for backdating history to the source-file timestamp."""
+
+    def test_process_file_worker_uses_filename_timestamp(self) -> None:
+        """Live imports must record history at the file's capture time."""
+        repo_root: Path = Path(__file__).resolve().parents[2]
+        payload = json.loads(
+            (repo_root / "twitch" / "tests" / "example.json").read_text(),
+        )
+        with TemporaryDirectory() as temp_dir:
+            source: Path = Path(temp_dir) / "20261119T041604_555664.json"
+            source.write_text(json.dumps(payload), encoding="utf-8")
+
+            Command().process_file_worker(
+                file_path=source,
+                options={
+                    "crash_on_error": True,
+                    "skip_broken_moves": True,
+                    "skip_completed_moves": True,
+                },
+            )
+
+        campaign = DropCampaign.objects.get(
+            twitch_id="3b965979-ecd2-11f0-876e-0a58a9feac02",
+        )
+        event = DropCampaign.pgh_event_model.objects.get(
+            pgh_label="created",
+            pgh_obj=campaign,
+        )
+        assert event.pgh_created_at == datetime(
+            2026,
+            11,
+            19,
+            4,
+            16,
+            4,
+            555664,
+            tzinfo=UTC,
+        )
 
 
 class NormalizeResponsesTests(TestCase):
