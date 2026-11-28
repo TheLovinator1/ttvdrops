@@ -199,6 +199,82 @@ class CampaignPartialUpdateTests(TestCase):
         assert campaign.account_link_url == "https://example.com/link"
         assert campaign.api_status == "ACTIVE"
 
+    def test_empty_descriptive_fields_do_not_clear_reward_campaign(self) -> None:
+        """Reward campaign metadata must survive an empty partial response."""
+        campaign: RewardCampaign = RewardCampaign.objects.create(
+            twitch_id="partial-reward-campaign",
+            name="Partial Reward Campaign",
+            brand="Brand",
+            summary="Full summary",
+            instructions="Do the thing",
+            external_url="https://example.com/redeem",
+            about_url="https://example.com/about",
+            image_url="https://example.com/image.png",
+            status="ACTIVE",
+        )
+
+        Command()._save_reward_campaign_if_changed(
+            campaign,
+            {
+                "name": "",
+                "brand": "",
+                "summary": "",
+                "instructions": "",
+                "external_url": "",
+                "about_url": "",
+                "image_url": "",
+                "status": "",
+                "game": None,
+            },
+        )
+
+        campaign.refresh_from_db()
+        assert campaign.name == "Partial Reward Campaign"
+        assert campaign.brand == "Brand"
+        assert campaign.summary == "Full summary"
+        assert campaign.instructions == "Do the thing"
+        assert campaign.external_url == "https://example.com/redeem"
+        assert campaign.about_url == "https://example.com/about"
+        assert campaign.image_url == "https://example.com/image.png"
+        assert campaign.status == "ACTIVE"
+        assert campaign.game is None
+
+    def test_empty_descriptive_fields_do_not_clear_reward(self) -> None:
+        """Individual reward metadata must survive an empty partial response."""
+        campaign: RewardCampaign = RewardCampaign.objects.create(
+            twitch_id="partial-reward-parent",
+            name="Partial Reward Parent",
+            brand="Brand",
+            status="ACTIVE",
+        )
+        reward: Reward = Reward.objects.create(
+            twitch_id="partial-reward",
+            name="Partial Reward",
+            reward_campaign=campaign,
+            banner_image_url="https://example.com/banner.png",
+            thumbnail_image_url="https://example.com/thumbnail.png",
+            redemption_instructions="Redeem it",
+            redemption_url="https://example.com/redeem",
+        )
+
+        Command()._save_reward_if_changed(
+            reward,
+            {
+                "name": "",
+                "banner_image_url": "",
+                "thumbnail_image_url": "",
+                "redemption_instructions": "",
+                "redemption_url": "",
+            },
+        )
+
+        reward.refresh_from_db()
+        assert reward.name == "Partial Reward"
+        assert reward.banner_image_url == "https://example.com/banner.png"
+        assert reward.thumbnail_image_url == "https://example.com/thumbnail.png"
+        assert reward.redemption_instructions == "Redeem it"
+        assert reward.redemption_url == "https://example.com/redeem"
+
 
 class GetOrUpdateBenefitTests(TestCase):
     """Tests for the _get_or_update_benefit method in better_import_drops.Command."""

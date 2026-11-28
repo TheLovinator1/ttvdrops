@@ -626,16 +626,131 @@ class Command(BaseCommand):
         Returns:
             True if the object was saved, False if no changes were detected.
         """
+        return self._save_if_changed(
+            campaign_obj,
+            self._drop_empty_updates(
+                campaign_obj,
+                defaults,
+                (
+                    "account_link_url",
+                    "api_status",
+                    "description",
+                    "details_url",
+                    "end_at",
+                    "event_based_drops",
+                    "image_url",
+                    "name",
+                    "start_at",
+                ),
+            ),
+        )
+
+    def _save_time_based_drop_if_changed(
+        self,
+        drop_obj: TimeBasedDrop,
+        defaults: Mapping[str, ModelFieldValue],
+    ) -> bool:
+        """Save a drop without replacing its populated name with an empty one.
+
+        Args:
+            drop_obj: The existing drop to update.
+            defaults: Incoming field values.
+
+        Returns:
+            True if the object was saved, False if no changes were detected.
+        """
+        return self._save_if_changed(
+            drop_obj,
+            self._drop_empty_updates(drop_obj, defaults, ("name",)),
+        )
+
+    def _save_reward_campaign_if_changed(
+        self,
+        campaign_obj: RewardCampaign,
+        defaults: Mapping[str, ModelFieldValue],
+    ) -> bool:
+        """Save a reward campaign without erasing populated descriptive fields.
+
+        Args:
+            campaign_obj: The existing reward campaign to update.
+            defaults: Incoming field values.
+
+        Returns:
+            True if the object was saved, False if no changes were detected.
+        """
+        return self._save_if_changed(
+            campaign_obj,
+            self._drop_empty_updates(
+                campaign_obj,
+                defaults,
+                (
+                    "about_url",
+                    "brand",
+                    "ends_at",
+                    "external_url",
+                    "game",
+                    "image_url",
+                    "instructions",
+                    "name",
+                    "reward_value_url_param",
+                    "starts_at",
+                    "status",
+                    "summary",
+                ),
+            ),
+        )
+
+    def _save_reward_if_changed(
+        self,
+        reward_obj: Reward,
+        defaults: Mapping[str, ModelFieldValue],
+    ) -> bool:
+        """Save an individual reward without erasing populated fields.
+
+        Args:
+            reward_obj: The existing reward to update.
+            defaults: Incoming field values.
+
+        Returns:
+            True if the object was saved, False if no changes were detected.
+        """
+        return self._save_if_changed(
+            reward_obj,
+            self._drop_empty_updates(
+                reward_obj,
+                defaults,
+                (
+                    "banner_image_url",
+                    "earnable_until",
+                    "name",
+                    "redemption_instructions",
+                    "redemption_url",
+                    "thumbnail_image_url",
+                ),
+            ),
+        )
+
+    @staticmethod
+    def _drop_empty_updates(
+        obj: Model,
+        defaults: Mapping[str, ModelFieldValue],
+        field_names: tuple[str, ...],
+    ) -> dict[str, ModelFieldValue]:
+        """Ignore empty incoming values for fields that already have data.
+
+        Args:
+            obj: The existing model instance.
+            defaults: Incoming field values.
+            field_names: Fields that should never be cleared by an empty value.
+
+        Returns:
+            The filtered field values.
+        """
         filtered: dict[str, ModelFieldValue] = dict(defaults)
-        for field_name in (
-            "account_link_url",
-            "description",
-            "details_url",
-            "image_url",
-        ):
-            if not filtered.get(field_name) and getattr(campaign_obj, field_name, ""):
+        for field_name in field_names:
+            if not filtered.get(field_name) and getattr(obj, field_name, None):
                 filtered.pop(field_name, None)
-        return self._save_if_changed(campaign_obj, filtered)
+        return filtered
 
     def _get_or_create_organization(self, org_data: OrganizationSchema) -> Organization:
         """Get or create an organization.
@@ -1095,7 +1210,7 @@ class Command(BaseCommand):
 
             cached_drop: TimeBasedDrop | None = drop_cache.get(drop_schema.twitch_id)
             if cached_drop is not None:
-                self._save_if_changed(cached_drop, drop_defaults)
+                self._save_time_based_drop_if_changed(cached_drop, drop_defaults)
                 drop_obj = cached_drop
                 created = False
             else:
@@ -1109,7 +1224,7 @@ class Command(BaseCommand):
                         **drop_defaults,
                     )
                 else:
-                    self._save_if_changed(drop_obj, drop_defaults)
+                    self._save_time_based_drop_if_changed(drop_obj, drop_defaults)
                 drop_cache[drop_schema.twitch_id] = drop_obj
             if created:
                 tqdm.write(
@@ -1202,10 +1317,18 @@ class Command(BaseCommand):
         Returns:
             True if the object was saved, False otherwise.
         """
-        filtered: dict[str, ModelFieldValue] = dict(defaults)
-        if not filtered.get("image_asset_url") and benefit_obj.image_asset_url:
-            filtered.pop("image_asset_url", None)
-        return self._save_if_changed(benefit_obj, filtered)
+        return self._save_if_changed(
+            benefit_obj,
+            self._drop_empty_updates(
+                benefit_obj,
+                defaults,
+                (
+                    "distribution_type",
+                    "image_asset_url",
+                    "name",
+                ),
+            ),
+        )
 
     def _process_benefit_edges(
         self,
@@ -1399,7 +1522,7 @@ class Command(BaseCommand):
 
             updated: bool = False
             if not created:
-                updated = self._save_if_changed(reward_obj, defaults)
+                updated = self._save_reward_campaign_if_changed(reward_obj, defaults)
 
             if created or updated:
                 action: Literal["Imported new", "Updated"] = (
@@ -1494,7 +1617,7 @@ class Command(BaseCommand):
             defaults=defaults,
         )
         if not created:
-            self._save_if_changed(reward_obj, defaults)
+            self._save_reward_if_changed(reward_obj, defaults)
 
         if options.get("verbose") and created:
             tqdm.write(

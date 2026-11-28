@@ -457,6 +457,143 @@ class ImportTwitchDropsApiTests(TestCase):
         campaign = DropCampaign.objects.get(twitch_id="reward-campaign-1")
         assert campaign.data_source == "CustomSource"
 
+    @patch("httpx.Client")
+    def test_empty_descriptive_fields_do_not_clear_existing_campaign(
+        self,
+        mock_client: MagicMock,
+    ) -> None:
+        """An empty SunkwiBOT snapshot must not erase a richer campaign."""
+        game = Game.objects.create(
+            twitch_id="515025",
+            display_name="Overwatch 2",
+            name="Overwatch 2",
+        )
+        campaign = DropCampaign.objects.create(
+            twitch_id="reward-campaign-1",
+            name="Overwatch 2 x Twitch Drops",
+            description="Full description",
+            details_url="https://example.com/details",
+            account_link_url="https://example.com/link",
+            image_url="https://example.com/image.png",
+            api_status="ACTIVE",
+            event_based_drops=[{"id": "event-drop-1"}],
+            game=game,
+            data_source="TwitchDropsMiner",
+        )
+
+        partial_data = json.loads(json.dumps(SAMPLE_DROPS_JSON))
+        partial_reward = partial_data[0]["rewards"][0]
+        partial_reward["description"] = ""
+        partial_reward["detailsURL"] = ""
+        partial_reward["accountLinkURL"] = ""
+        partial_reward["imageURL"] = ""
+        partial_reward["status"] = ""
+        partial_reward["eventBasedDrops"] = []
+
+        mock_client.return_value = MockHttpxClient(
+            drops_data=partial_data,
+            rewards_data=[],
+        )
+        self.command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            drops_only=True,
+            rewards_only=False,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+            update_existing=True,
+        )
+
+        campaign.refresh_from_db()
+        assert campaign.description == "Full description"
+        assert campaign.details_url == "https://example.com/details"
+        assert campaign.account_link_url == "https://example.com/link"
+        assert campaign.image_url == "https://example.com/image.png"
+        assert campaign.api_status == "ACTIVE"
+        assert campaign.event_based_drops == [{"id": "event-drop-1"}]
+
+    def test_empty_descriptive_fields_do_not_clear_related_records(self) -> None:
+        """Empty SunkwiBOT values must not clear benefits or rewards either."""
+        command = Command()
+
+        benefit = DropBenefit.objects.create(
+            twitch_id="partial-benefit",
+            name="Partial Benefit",
+            image_asset_url="https://example.com/benefit.png",
+            distribution_type="BADGE",
+        )
+        command._save_benefit_if_changed(
+            benefit,
+            {"name": "", "image_asset_url": "", "distribution_type": ""},
+        )
+        benefit.refresh_from_db()
+        assert benefit.name == "Partial Benefit"
+        assert benefit.image_asset_url == "https://example.com/benefit.png"
+        assert benefit.distribution_type == "BADGE"
+
+        campaign = RewardCampaign.objects.create(
+            twitch_id="partial-reward-campaign",
+            name="Partial Reward Campaign",
+            brand="Brand",
+            summary="Full summary",
+            instructions="Do the thing",
+            external_url="https://example.com/redeem",
+            about_url="https://example.com/about",
+            image_url="https://example.com/image.png",
+            status="ACTIVE",
+        )
+        command._save_reward_campaign_if_changed(
+            campaign,
+            {
+                "name": "",
+                "brand": "",
+                "summary": "",
+                "instructions": "",
+                "external_url": "",
+                "about_url": "",
+                "image_url": "",
+                "status": "",
+                "game": None,
+            },
+        )
+        campaign.refresh_from_db()
+        assert campaign.name == "Partial Reward Campaign"
+        assert campaign.brand == "Brand"
+        assert campaign.summary == "Full summary"
+        assert campaign.instructions == "Do the thing"
+        assert campaign.external_url == "https://example.com/redeem"
+        assert campaign.about_url == "https://example.com/about"
+        assert campaign.image_url == "https://example.com/image.png"
+        assert campaign.status == "ACTIVE"
+        assert campaign.game is None
+
+        reward = Reward.objects.create(
+            twitch_id="partial-reward",
+            name="Partial Reward",
+            reward_campaign=campaign,
+            banner_image_url="https://example.com/banner.png",
+            thumbnail_image_url="https://example.com/thumbnail.png",
+            redemption_instructions="Redeem it",
+            redemption_url="https://example.com/redeem",
+        )
+        command._save_reward_if_changed(
+            reward,
+            {
+                "name": "",
+                "banner_image_url": "",
+                "thumbnail_image_url": "",
+                "redemption_instructions": "",
+                "redemption_url": "",
+            },
+        )
+        reward.refresh_from_db()
+        assert reward.name == "Partial Reward"
+        assert reward.banner_image_url == "https://example.com/banner.png"
+        assert reward.thumbnail_image_url == "https://example.com/thumbnail.png"
+        assert reward.redemption_instructions == "Redeem it"
+        assert reward.redemption_url == "https://example.com/redeem"
+
     # ------------------------------------------------------------------
     # rewards.json import tests
     # ------------------------------------------------------------------

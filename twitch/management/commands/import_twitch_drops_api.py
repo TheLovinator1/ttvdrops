@@ -1266,7 +1266,7 @@ class Command(BaseCommand):
             defaults=defaults,
         )
         if not created:
-            self._save_if_changed(campaign_obj, defaults)
+            self._save_campaign_if_changed(campaign_obj, defaults)
         self._append_operation_name(campaign_obj, source)
 
         if verbose:
@@ -1341,7 +1341,7 @@ class Command(BaseCommand):
             defaults=drop_defaults,
         )
         if not created:
-            self._save_if_changed(drop_obj, drop_defaults)
+            self._save_time_based_drop_if_changed(drop_obj, drop_defaults)
 
         if verbose and created:
             self.stdout.write(
@@ -1434,7 +1434,7 @@ class Command(BaseCommand):
                     verbose=verbose,
                 ),
             )
-            self._save_if_changed(benefit_obj, defaults)
+            self._save_benefit_if_changed(benefit_obj, defaults)
 
         self._benefit_cache[cache_key] = benefit_obj
 
@@ -1778,7 +1778,11 @@ class Command(BaseCommand):
             twitch_id=campaign.twitch_id,
             defaults=defaults,
         )
-        updated = self._save_if_changed(reward_obj, defaults) if not created else True
+        updated = (
+            self._save_reward_campaign_if_changed(reward_obj, defaults)
+            if not created
+            else True
+        )
 
         if verbose and (created or updated):
             action = "Created" if created else "Updated"
@@ -1903,7 +1907,7 @@ class Command(BaseCommand):
             defaults=defaults,
         )
         if not created:
-            self._save_if_changed(reward_obj, defaults)
+            self._save_reward_if_changed(reward_obj, defaults)
 
         if verbose and created:
             self.stdout.write(
@@ -1913,6 +1917,178 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------
     # Shared helpers
     # ------------------------------------------------------------------
+
+    def _save_campaign_if_changed(
+        self,
+        campaign_obj: DropCampaign,
+        defaults: dict[str, Any],
+    ) -> bool:
+        """Save a campaign without replacing populated fields with empty values.
+
+        SunkwiBOT snapshots can briefly omit descriptive fields that were
+        present in another response (for example an older SunkwiBOT commit or
+        a TwitchDropsMiner file). Those responses must not erase the richer
+        data already stored on the campaign.
+
+        Args:
+            campaign_obj: The existing campaign to update.
+            defaults: Incoming field values.
+
+        Returns:
+            True if the object was saved, False if no changes were detected.
+        """
+        return self._save_if_changed(
+            campaign_obj,
+            self._drop_empty_updates(
+                campaign_obj,
+                defaults,
+                (
+                    "account_link_url",
+                    "api_status",
+                    "description",
+                    "details_url",
+                    "end_at",
+                    "event_based_drops",
+                    "image_url",
+                    "name",
+                    "start_at",
+                ),
+            ),
+        )
+
+    def _save_time_based_drop_if_changed(
+        self,
+        drop_obj: TimeBasedDrop,
+        defaults: dict[str, Any],
+    ) -> bool:
+        """Save a drop without replacing its populated name with an empty one.
+
+        Args:
+            drop_obj: The existing drop to update.
+            defaults: Incoming field values.
+
+        Returns:
+            True if the object was saved, False if no changes were detected.
+        """
+        return self._save_if_changed(
+            drop_obj,
+            self._drop_empty_updates(drop_obj, defaults, ("name",)),
+        )
+
+    def _save_benefit_if_changed(
+        self,
+        benefit_obj: DropBenefit,
+        defaults: dict[str, Any],
+    ) -> bool:
+        """Save a benefit without erasing populated descriptive fields.
+
+        Args:
+            benefit_obj: The existing benefit to update.
+            defaults: Incoming field values.
+
+        Returns:
+            True if the object was saved, False if no changes were detected.
+        """
+        return self._save_if_changed(
+            benefit_obj,
+            self._drop_empty_updates(
+                benefit_obj,
+                defaults,
+                (
+                    "distribution_type",
+                    "image_asset_url",
+                    "name",
+                ),
+            ),
+        )
+
+    def _save_reward_campaign_if_changed(
+        self,
+        campaign_obj: RewardCampaign,
+        defaults: dict[str, Any],
+    ) -> bool:
+        """Save a reward campaign without erasing populated descriptive fields.
+
+        Args:
+            campaign_obj: The existing reward campaign to update.
+            defaults: Incoming field values.
+
+        Returns:
+            True if the object was saved, False if no changes were detected.
+        """
+        return self._save_if_changed(
+            campaign_obj,
+            self._drop_empty_updates(
+                campaign_obj,
+                defaults,
+                (
+                    "about_url",
+                    "brand",
+                    "ends_at",
+                    "external_url",
+                    "game",
+                    "image_url",
+                    "instructions",
+                    "name",
+                    "reward_value_url_param",
+                    "starts_at",
+                    "status",
+                    "summary",
+                ),
+            ),
+        )
+
+    def _save_reward_if_changed(
+        self,
+        reward_obj: Reward,
+        defaults: dict[str, Any],
+    ) -> bool:
+        """Save an individual reward without erasing populated fields.
+
+        Args:
+            reward_obj: The existing reward to update.
+            defaults: Incoming field values.
+
+        Returns:
+            True if the object was saved, False if no changes were detected.
+        """
+        return self._save_if_changed(
+            reward_obj,
+            self._drop_empty_updates(
+                reward_obj,
+                defaults,
+                (
+                    "banner_image_url",
+                    "earnable_until",
+                    "name",
+                    "redemption_instructions",
+                    "redemption_url",
+                    "thumbnail_image_url",
+                ),
+            ),
+        )
+
+    @staticmethod
+    def _drop_empty_updates(
+        obj: Model,  # type: ignore[valid-type]
+        defaults: dict[str, Any],
+        field_names: tuple[str, ...],
+    ) -> dict[str, Any]:
+        """Ignore empty incoming values for fields that already have data.
+
+        Args:
+            obj: The existing model instance.
+            defaults: Incoming field values.
+            field_names: Fields that should never be cleared by an empty value.
+
+        Returns:
+            The filtered field values.
+        """
+        filtered: dict[str, Any] = dict(defaults)
+        for field_name in field_names:
+            if not filtered.get(field_name) and getattr(obj, field_name, None):
+                filtered.pop(field_name, None)
+        return filtered
 
     def _save_if_changed(self, obj: Model, defaults: dict[str, Any]) -> bool:  # type: ignore[valid-type]
         """Save the model instance only when data actually changed.
@@ -2022,10 +2198,14 @@ class Command(BaseCommand):
         if cached is not None:
             self._save_if_changed(
                 cached,
-                {
-                    "display_name": display_name,
-                    "box_art": box_art_url,
-                },
+                self._drop_empty_updates(
+                    cached,
+                    {
+                        "display_name": display_name,
+                        "box_art": box_art_url,
+                    },
+                    ("display_name", "box_art"),
+                ),
             )
             return cached
 
@@ -2046,7 +2226,14 @@ class Command(BaseCommand):
             }
             if normalized_box_art:
                 update_defaults["box_art"] = normalized_box_art
-            self._save_if_changed(game_obj, update_defaults)
+            self._save_if_changed(
+                game_obj,
+                self._drop_empty_updates(
+                    game_obj,
+                    update_defaults,
+                    ("display_name", "name", "box_art"),
+                ),
+            )
         # Assign owner organization if provided
         if (
             org_obj is not None
