@@ -837,6 +837,21 @@ class SunkwiBotDropGroupSchema(BaseModel):
     rewards: list[SunkwiBotRewardSchema]
     start_at: str = Field(alias="startAt")
 
+    @field_validator("game_box_art_url", mode="before")
+    @classmethod
+    def normalize_box_art_url(cls, v: str | None) -> str | None:
+        """Normalize Twitch box art URLs to the largest available variant.
+
+        Args:
+            v: The raw game_box_art_url value (str or None).
+
+        Returns:
+            The normalized URL, or None if the input was None.
+        """
+        if v:
+            return normalize_twitch_image_url(v)
+        return v
+
     model_config = {
         "extra": "forbid",
         "validate_assignment": True,

@@ -513,6 +513,28 @@ class ImportTwitchDropsApiTests(TestCase):
         assert campaign.api_status == "ACTIVE"
         assert campaign.event_based_drops == [{"id": "event-drop-1"}]
 
+    def test_cached_game_box_art_is_normalized(self) -> None:
+        """Cached games must not be updated with thumbnail box art URLs."""
+        game = Game.objects.create(
+            twitch_id="cached-game",
+            display_name="Cached Game",
+            name="Cached Game",
+            box_art="https://static-cdn.jtvnw.net/ttv-boxart/123_IGDB.jpg",
+        )
+        command = Command()
+        command._game_cache = {"cached-game": game}
+
+        command._get_or_create_game(
+            twitch_id="cached-game",
+            display_name="Cached Game",
+            box_art_url="https://static-cdn.jtvnw.net/ttv-boxart/123_IGDB-120x160.jpg",
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+        )
+
+        game.refresh_from_db()
+        assert game.box_art == "https://static-cdn.jtvnw.net/ttv-boxart/123_IGDB.jpg"
+
     def test_empty_descriptive_fields_do_not_clear_related_records(self) -> None:
         """Empty SunkwiBOT values must not clear benefits or rewards either."""
         command = Command()

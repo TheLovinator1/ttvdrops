@@ -2194,6 +2194,8 @@ class Command(BaseCommand):
         Returns:
             Game instance.
         """
+        normalized_box_art: str = normalize_twitch_image_url(box_art_url)
+
         cached = self._game_cache.get(twitch_id)
         if cached is not None:
             self._save_if_changed(
@@ -2202,14 +2204,13 @@ class Command(BaseCommand):
                     cached,
                     {
                         "display_name": display_name,
-                        "box_art": box_art_url,
+                        "box_art": normalized_box_art,
                     },
                     ("display_name", "box_art"),
                 ),
             )
             return cached
 
-        normalized_box_art: str = normalize_twitch_image_url(box_art_url)
         defaults: dict[str, Any] = {
             "display_name": display_name,
             "name": display_name,
