@@ -14,6 +14,9 @@ if TYPE_CHECKING:
     from datetime import datetime
     from urllib.parse import ParseResult
 
+    from django.core.files.base import ContentFile
+    from django.db.models.fields.files import FieldFile
+
 TWITCH_BOX_ART_HOST = "static-cdn.jtvnw.net"
 TWITCH_BOX_ART_PATH_PREFIX = "/ttv-boxart/"
 TWITCH_BOX_ART_SIZE_PATTERN: re.Pattern[str] = re.compile(
@@ -24,6 +27,27 @@ _IMAGE_TASKS_SUPPRESSED: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "twitch_image_tasks_suppressed",
     default=False,
 )
+
+
+def save_file_field(
+    file_field: FieldFile,
+    file_name: str,
+    content: ContentFile,
+) -> None:
+    """Persist a file field without saving every stale in-memory model field.
+
+    A plain ``file_field.save(..., save=True)`` writes the whole model instance.
+    If that instance was loaded before another process updated the row, it can
+    silently overwrite unrelated fields such as a game's slug. Saving only the
+    file field avoids that lost-update problem.
+
+    Args:
+        file_field: The FileField/ImageField value to write.
+        file_name: Name to give the stored file.
+        content: File content to store.
+    """
+    file_field.save(file_name, content, save=False)
+    file_field.instance.save(update_fields=[file_field.field.name])  # type: ignore[union-attr]
 
 
 @contextmanager

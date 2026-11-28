@@ -11,6 +11,7 @@ from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 
 from kick.models import KickReward
+from twitch.utils import save_file_field
 
 if TYPE_CHECKING:
     from django.core.management.base import CommandParser
@@ -83,10 +84,10 @@ class Command(BaseCommand):
 
                 suffix: str = Path(urlparse(image_url).path).suffix.lower() or ".png"
                 file_name: str = f"reward-{reward.kick_id}{suffix}"
-                reward.image_file.save(
+                save_file_field(
+                    reward.image_file,
                     file_name,
                     ContentFile(response.content),
-                    save=True,
                 )
                 downloaded += 1
 

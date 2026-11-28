@@ -12,6 +12,7 @@ from PIL import Image
 from twitch.models import Game
 from twitch.utils import is_twitch_box_art_url
 from twitch.utils import normalize_twitch_box_art_url
+from twitch.utils import save_file_field
 
 if TYPE_CHECKING:
     from urllib.parse import ParseResult
@@ -101,10 +102,10 @@ class Command(BaseCommand):
                     failed += 1
                     continue
 
-                game.box_art_file.save(
+                save_file_field(
+                    game.box_art_file,
                     file_name,
                     ContentFile(response.content),
-                    save=True,
                 )
 
                 # Auto-convert to WebP and AVIF

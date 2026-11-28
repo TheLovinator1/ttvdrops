@@ -39,6 +39,7 @@ from twitch.utils import merge_display_names
 from twitch.utils import normalize_twitch_image_url
 from twitch.utils import parse_date
 from twitch.utils import prefer_display_name
+from twitch.utils import save_file_field
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -893,7 +894,11 @@ class Command(BaseCommand):
         if game_obj.box_art_file is None:
             return
 
-        game_obj.box_art_file.save(file_name, ContentFile(response.content), save=True)
+        save_file_field(
+            game_obj.box_art_file,
+            file_name,
+            ContentFile(response.content),
+        )
 
     def _get_or_create_channel(self, channel_info: ChannelInfoSchema) -> Channel:
         """Get or create a channel.

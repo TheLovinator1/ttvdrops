@@ -113,6 +113,7 @@ def test_download_and_save_saves_downloaded_content() -> None:
     file_field = MagicMock()
     file_field.name = ""
     file_field.path = "C:/cache/game-1.png"
+    file_field.field.name = "box_art_file"
 
     response = MagicMock()
     response.content = b"img-bytes"
@@ -136,7 +137,10 @@ def test_download_and_save_saves_downloaded_content() -> None:
     assert result is True
     file_field.save.assert_called_once()
     assert file_field.save.call_args.args[0] == "game-1.png"
-    assert file_field.save.call_args.kwargs["save"] is True
+    assert file_field.save.call_args.kwargs["save"] is False
+    file_field.instance.save.assert_called_once_with(
+        update_fields=["box_art_file"],
+    )
     convert_mock.assert_called_once_with(Path("C:/cache/game-1.png"))
 
 

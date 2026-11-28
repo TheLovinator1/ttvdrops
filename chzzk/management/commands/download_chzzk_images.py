@@ -12,6 +12,7 @@ from django.core.management.base import BaseCommand
 
 from chzzk.models import ChzzkCampaign
 from chzzk.models import ChzzkReward
+from twitch.utils import save_file_field
 
 if TYPE_CHECKING:
     from django.core.management.base import CommandParser
@@ -293,7 +294,7 @@ class Command(BaseCommand):
             True when the image was saved, False otherwise.
         """
         try:
-            file_field.save(file_name, ContentFile(content), save=True)
+            save_file_field(file_field, file_name, ContentFile(content))
         except Exception as exc:  # ruff:ignore[blind-except]
             self.stdout.write(
                 self.style.WARNING(f"Failed to save image {file_name}: {exc}"),

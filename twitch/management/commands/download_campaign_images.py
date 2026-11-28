@@ -15,6 +15,7 @@ from twitch.models import DropBenefit
 from twitch.models import DropCampaign
 from twitch.models import Reward
 from twitch.models import RewardCampaign
+from twitch.utils import save_file_field
 
 if TYPE_CHECKING:
     from urllib.parse import ParseResult
@@ -374,7 +375,11 @@ class Command(BaseCommand):
 
         # Save the image to the FileField
         if hasattr(file_field, "save"):
-            file_field.save(file_name, ContentFile(response.content), save=True)
+            save_file_field(
+                file_field,
+                file_name,
+                ContentFile(response.content),
+            )
 
             # Auto-convert to WebP and AVIF
             image_path: str | None = getattr(file_field, "path", None)

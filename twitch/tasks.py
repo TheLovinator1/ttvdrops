@@ -11,6 +11,8 @@ from celery import shared_task
 from django.core.files.base import ContentFile
 from django.core.management import call_command
 
+from twitch.utils import save_file_field
+
 if TYPE_CHECKING:
     from urllib.parse import ParseResult
 
@@ -87,7 +89,7 @@ def _download_and_save(url: str, name: str, file_field: ImageFieldFile) -> bool:
         logger.warning("HTTP error downloading image for %r.", name)
         return False
 
-    file_field.save(file_name, ContentFile(response.content), save=True)  # type: ignore[union-attr]
+    save_file_field(file_field, file_name, ContentFile(response.content))
 
     image_path: str | None = getattr(file_field, "path", None)
     if image_path:
