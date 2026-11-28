@@ -33,7 +33,7 @@
                 {% endif %}
             </div>
             <div class="detail-body">
-                <h2>{{ category.name }}</h2>
+                <h1>{{ category.name }}</h1>
                     <p>
                         <small>
                             <data value="{{ total_campaigns }}">{{ total_campaigns }}</data> campaign{{ total_campaigns|pluralize }}
@@ -50,12 +50,6 @@
                             <time datetime="{{ category.added_at|date:'c' }}"
                                   title="{{ category.added_at|date:'DATETIME_FORMAT' }}">{{ category.added_at|date:"M d, Y H:i" }}</time>
                             <small>({{ category.added_at|timesince }} ago)</small>
-                        </dd>
-                        <dt>Last updated</dt>
-                        <dd>
-                            <time datetime="{{ category.updated_at|date:'c' }}"
-                                  title="{{ category.updated_at|date:'DATETIME_FORMAT' }}">{{ category.updated_at|date:"M d, Y H:i" }}</time>
-                            <small>({{ category.updated_at|timesince }} ago)</small>
                         </dd>
                     </dl>
                     <footer class="detail-links" aria-label="Links">

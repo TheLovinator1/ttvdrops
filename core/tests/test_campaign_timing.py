@@ -13,7 +13,7 @@ def test_campaign_timing_stats_handles_empty_history() -> None:
 
 
 def test_campaign_timing_stats_returns_last_end_and_average_gap() -> None:
-    """Average gaps are measured between consecutive campaign starts."""
+    """Average gaps are measured between separate campaign periods."""
     start = datetime(2026, 1, 1, tzinfo=UTC)
     campaigns = [
         (start, start + timedelta(days=2)),
@@ -24,10 +24,57 @@ def test_campaign_timing_stats_returns_last_end_and_average_gap() -> None:
     last_end, average_gap = campaign_timing_stats(campaigns)
 
     assert last_end == start + timedelta(days=32)
+    assert average_gap == pytest.approx(13.0)
+
+
+def test_campaign_timing_stats_ignores_concurrent_campaigns() -> None:
+    """Campaigns running at the same time count as one active period."""
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    campaigns = [
+        (start, start + timedelta(days=2)),
+        (start + timedelta(minutes=10), start + timedelta(days=2)),
+        (start + timedelta(minutes=20), start + timedelta(days=2)),
+        (start + timedelta(days=30), start + timedelta(days=32)),
+    ]
+
+    last_end, average_gap = campaign_timing_stats(campaigns)
+
+    assert last_end == start + timedelta(days=32)
+    assert average_gap == pytest.approx(28.0)
+
+
+def test_campaign_timing_stats_merges_overlapping_campaigns() -> None:
+    """A rolling event with overlapping campaigns is one period."""
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    campaigns = [
+        (start, start + timedelta(days=10)),
+        (start + timedelta(days=3), start + timedelta(days=20)),
+        (start + timedelta(days=20), start + timedelta(days=25)),
+        (start + timedelta(days=40), start + timedelta(days=45)),
+    ]
+
+    last_end, average_gap = campaign_timing_stats(campaigns)
+
+    assert last_end == start + timedelta(days=45)
     assert average_gap == pytest.approx(15.0)
 
 
-def test_campaign_timing_stats_needs_two_starts_for_average() -> None:
+def test_campaign_timing_stats_ignores_campaigns_without_dates() -> None:
+    """Campaigns missing a start or end cannot form a period."""
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    campaigns = [
+        (start, None),
+        (None, start + timedelta(days=2)),
+        (start + timedelta(days=10), start + timedelta(days=12)),
+    ]
+
+    last_end, average_gap = campaign_timing_stats(campaigns)
+
+    assert last_end == start + timedelta(days=12)
+    assert average_gap is None
+
+
+def test_campaign_timing_stats_needs_two_periods_for_average() -> None:
     """A single campaign has no interval to average."""
     start = datetime(2026, 1, 1, tzinfo=UTC)
 

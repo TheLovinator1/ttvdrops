@@ -8,7 +8,7 @@
                 <img src="{{ campaign.image_url }}"
                      alt="Campaign artwork for {{ campaign.name }}"
                      width="240"
-                     height="135"
+                     height="240"
                      loading="lazy" />
             </a>
         {% else %}
@@ -21,7 +21,7 @@
         </p>
     {% endif %}
     <p>
-        <strong>{{ status_label }}</strong>
+        <strong{% if status_key == "expired" %} class="status-expired"{% endif %}>{{ status_label }}</strong>
         {% if campaign.rule_name %} | {{ campaign.rule_name }}{% endif %}
         {% if campaign.duration %} | {{ campaign.duration }}{% endif %}
     </p>

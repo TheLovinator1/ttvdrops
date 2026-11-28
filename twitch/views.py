@@ -33,6 +33,9 @@ from core.campaign_timing import campaign_timing_stats
 from core.discord_embed import TWITCH_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.discord_embed import escape_markdown
+from core.seo import MAX_META_DESCRIPTION_LENGTH
+from core.seo import build_meta_description
+from core.seo import truncate_description
 from twitch.history import MODEL_FILTER_LABELS
 from twitch.history import HistoryPage
 from twitch.history import build_event_detail
@@ -72,8 +75,6 @@ MIN_QUERY_LENGTH_FOR_FTS = 3
 MIN_SEARCH_RANK = 0.05
 MAX_EMBED_CHANNELS = 8
 DEFAULT_SITE_DESCRIPTION = "Archive of Twitch drops, campaigns, rewards, and more."
-MIN_META_DESCRIPTION_LENGTH = 120
-MAX_META_DESCRIPTION_LENGTH = 160
 META_DESCRIPTION_PADDING = (
     "Explore the Twitch drops archive, follow new campaigns via RSS feeds, "
     "and query rewards with the free JSON API on ttvdrops."
@@ -163,47 +164,25 @@ def _build_image_object(
     }
 
 
-def _truncate_description(text: str, max_length: int = 160) -> str:
+def _truncate_description(
+    text: str,
+    max_length: int = MAX_META_DESCRIPTION_LENGTH,
+) -> str:
     """Truncate text to a reasonable description length (for meta tags).
-
-    Args:
-        text: The text to truncate.
-        max_length: Maximum length for the description.
 
     Returns:
         Truncated text with ellipsis if needed.
     """
-    if not text:
-        return ""
-    text = text.strip()
-    if len(text) <= max_length:
-        return text
-    return text[:max_length].rsplit(" ", 1)[0] + "…"
+    return truncate_description(text, max_length)
 
 
 def _meta_description(text: str | None) -> str:
-    """Return a meta description long enough to be useful in search results.
-
-    Bing flags descriptions shorter than roughly 50 characters, so every Twitch
-    page gets a description of at least ``MIN_META_DESCRIPTION_LENGTH``
-    characters. Short descriptions are extended with a site-wide explanation,
-    while longer ones are capped so search engines can show the full snippet.
-
-    Args:
-        text: Page-specific description, or None to use the site default.
-
-    Returns:
-        str: Description between the minimum and maximum supported lengths.
-    """
-    description: str = (text or DEFAULT_SITE_DESCRIPTION).strip()
-    if description and description[-1] not in ".!?…":
-        description += "."
-
-    while len(description) < MIN_META_DESCRIPTION_LENGTH:
-        separator: str = " " if description else ""
-        description = f"{description}{separator}{META_DESCRIPTION_PADDING}"
-
-    return _truncate_description(description, MAX_META_DESCRIPTION_LENGTH)
+    """Return a meta description long enough to be useful in search results."""
+    return build_meta_description(
+        text,
+        default=DEFAULT_SITE_DESCRIPTION,
+        padding=META_DESCRIPTION_PADDING,
+    )
 
 
 def _discord_timestamp(value: datetime.datetime | None, style: str = "F") -> str:
@@ -783,7 +762,7 @@ def organization_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespon
         org_game_summary = f"{org_name} has no games in the TTVDrops archive yet."
     elif len(game_names) == 1:
         org_game_summary = f"{org_name} is the owner of {game_names[0]}."
-    elif len(game_names) == 2:  # ruff:ignore[magic-value-comparison]
+    elif len(game_names) == 2:
         org_game_summary = (
             f"{org_name} is the owner of {game_names[0]} and {game_names[1]}."
         )
@@ -994,7 +973,7 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
             pass
 
     # Build base URL for pagination
-    base_url = "/campaigns/"
+    base_url = "/twitch/campaigns/"
     query_params: dict[str, str] = {
         key: value
         for key, value in (
@@ -1539,12 +1518,10 @@ class GameDetailView(DetailView):
         )
 
         game_name: str = game.get_game_name
-        active_count: int = len(active_campaigns)
-        upcoming_count: int = len(upcoming_campaigns)
         campaign_count: int = len(campaigns_list)
         reward_count: int = len(all_reward_campaigns)
         if owners:
-            owner_phrase: str = f" by {owners[0].name or owners[0].twitch_id}"
+            owner_phrase: str = f" from {owners[0].name or owners[0].twitch_id}"
         else:
             owner_phrase = ""
 
@@ -1567,15 +1544,19 @@ class GameDetailView(DetailView):
         else:
             campaign_phrase = ""
 
-        game_summary: str = (
-            f"{game_name} is a Twitch game{owner_phrase} with {active_count} active "
-            f"and {upcoming_count} upcoming drop campaigns, out of {campaign_count} "
-            f"archived campaign{'' if campaign_count == 1 else 's'}"
-            f"{campaign_phrase}."
-        )
+        if campaign_count:
+            game_summary = (
+                f"{game_name}{owner_phrase} has {campaign_count} archived Twitch drop "
+                f"campaign{'' if campaign_count == 1 else 's'}{campaign_phrase}."
+            )
+        else:
+            game_summary = (
+                f"{game_name}{owner_phrase} has no Twitch drop campaigns in the "
+                "TTVDrops archive yet."
+            )
         game_description: str = (
-            f"{game_summary} Browse active, upcoming and past drops with rewards, "
-            "watch requirements, start and end dates, and participating channels."
+            f"{game_summary} Browse rewards, watch requirements, start and end dates, "
+            "and participating channels."
         )
         game_image: str | None = game.box_art_best_url
         game_image_width: int | None = game.box_art_width if game.box_art_file else None
@@ -1661,10 +1642,37 @@ class GameDetailView(DetailView):
                 else None,
             },
         )
-        seo_context["discord_embed_buttons"] = embed_buttons(
+        campaign_details_urls: set[str] = {
+            campaign.details_url for campaign in campaigns_list if campaign.details_url
+        }
+        campaign_connect_urls: set[str] = {
+            campaign.account_link_url
+            for campaign in campaigns_list
+            if campaign.account_link_url
+        }
+        common_details_url: str = (
+            next(iter(campaign_details_urls))
+            if campaigns_list
+            and len(campaign_details_urls) == 1
+            and all(campaign.details_url for campaign in campaigns_list)
+            else ""
+        )
+        common_connect_url: str = (
+            next(iter(campaign_connect_urls))
+            if campaigns_list
+            and len(campaign_connect_urls) == 1
+            and all(campaign.account_link_url for campaign in campaigns_list)
+            else ""
+        )
+        embed_button_options: list[tuple[str, str]] = [
             ("Twitch streams", game.twitch_directory_url),
             ("Twitch", "https://www.twitch.tv/drops/campaigns"),
-        )
+        ]
+        if common_details_url:
+            embed_button_options.append(("Details", common_details_url))
+        if common_connect_url:
+            embed_button_options.append(("Connect", common_connect_url))
+        seo_context["discord_embed_buttons"] = embed_buttons(*embed_button_options)
         # Compute campaign date range from all campaigns
         campaign_dates: list[datetime.datetime] = [
             c.start_at for c in campaigns_list if c.start_at is not None
@@ -2150,6 +2158,54 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
     seo_context["discord_embed_gallery"] = _gallery_items(
         ((reward.name, reward.image_best_url) for reward in rewards[:6]),
     )
+
+    def _iso(value: datetime.datetime | None) -> str | None:
+        """Return an ISO timestamp for JSON output."""
+        return value.isoformat() if value else None
+
+    technical_details: dict[str, Any] = {
+        "twitch_id": reward_campaign.twitch_id,
+        "name": reward_campaign.name,
+        "brand": reward_campaign.brand,
+        "status": reward_campaign.status,
+        "summary": reward_campaign.summary,
+        "instructions": reward_campaign.instructions,
+        "starts_at": _iso(reward_campaign.starts_at),
+        "ends_at": _iso(reward_campaign.ends_at),
+        "external_url": reward_campaign.external_url,
+        "about_url": reward_campaign.about_url,
+        "reward_value_url_param": reward_campaign.reward_value_url_param,
+        "image_url": reward_campaign.image_url,
+        "image_best_url": reward_campaign.image_best_url,
+        "is_sitewide": reward_campaign.is_sitewide,
+        "data_source": reward_campaign.data_source,
+        "added_at": _iso(reward_campaign.added_at),
+        "updated_at": _iso(reward_campaign.updated_at),
+        "game": (
+            {
+                "twitch_id": reward_campaign.game.twitch_id,
+                "slug": reward_campaign.game.slug,
+                "name": reward_campaign.game.name,
+                "display_name": reward_campaign.game.display_name,
+            }
+            if reward_campaign.game
+            else None
+        ),
+        "rewards": [
+            {
+                "twitch_id": reward.twitch_id,
+                "name": reward.name,
+                "earnable_until": _iso(reward.earnable_until),
+                "redemption_url": reward.redemption_url,
+                "redemption_instructions": reward.redemption_instructions,
+                "banner_image_url": reward.banner_image_url,
+                "thumbnail_image_url": reward.thumbnail_image_url,
+                "image_best_url": reward.image_best_url,
+            }
+            for reward in rewards
+        ],
+    }
+
     context: dict[str, Any] = {
         "reward_campaign": reward_campaign,
         "rewards": rewards,
@@ -2159,6 +2215,11 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         "reward_progress_percent": reward_progress_percent,
         "history_events": history_events,
         "history_event_count": history_event_count,
+        "technical_details_json": json.dumps(
+            technical_details,
+            indent=2,
+            ensure_ascii=False,
+        ),
         **seo_context,
     }
 

@@ -134,20 +134,21 @@ def index(request: HttpRequest) -> HttpResponse:
         for position, group in enumerate(organization_groups, start=1)
     ]
 
+    page_url: str = build_absolute_uri("/youtube/")
     schema: dict[str, Any] = {
         "@context": "https://schema.org",
         "@type": "ItemList",
         "name": PAGE_TITLE,
         "description": PAGE_DESCRIPTION,
-        "url": build_absolute_uri(request=request),
+        "url": page_url,
         "itemListElement": list_items,
     }
 
     context: dict[str, Any] = {
+        "page_url": page_url,
         "page_title": PAGE_TITLE,
         "page_description": PAGE_DESCRIPTION,
         "organization_groups": organization_groups,
-        "channel_count": len(channels),
         "schema_data": json.dumps(schema),
         "discord_embed_buttons": embed_buttons(
             ("YouTube", "https://www.youtube.com/"),

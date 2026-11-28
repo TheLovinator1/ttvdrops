@@ -1,6 +1,8 @@
 <script>
     (() => {
-        const tabs = Array.from(document.querySelectorAll(".page-tab"));
+        const tabs = Array.from(
+            document.querySelectorAll(".page-tab[data-tab-target]"),
+        );
         const panels = document.querySelectorAll("[role='tabpanel']");
         const defaultTab = tabs[0];
 

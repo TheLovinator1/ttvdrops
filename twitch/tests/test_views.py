@@ -17,6 +17,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.discord_embed import MAX_EMBED_BYTES
+from core.seo import MAX_META_DESCRIPTION_LENGTH
+from core.seo import MIN_META_DESCRIPTION_LENGTH
 from kick.models import KickCategory
 from kick.models import KickDropCampaign
 from kick.models import KickOrganization
@@ -32,8 +34,6 @@ from twitch.models import Organization
 from twitch.models import Reward
 from twitch.models import RewardCampaign
 from twitch.models import TimeBasedDrop
-from twitch.views import MAX_META_DESCRIPTION_LENGTH
-from twitch.views import MIN_META_DESCRIPTION_LENGTH
 from twitch.views import _build_breadcrumb_schema
 from twitch.views import _build_pagination_info
 from twitch.views import _build_seo_context
@@ -2764,6 +2764,31 @@ class TestRewardCampaignViews:
         assert reward.about_url in content
         assert response.context["is_active"] is True
 
+    def test_reward_campaign_detail_has_tabs_and_json_panel(
+        self,
+        client: Client,
+    ) -> None:
+        """Reward campaign detail should match other detail pages with tabs."""
+        game: Game = self._create_game("reward-tabs-game", "Reward Tabs Game")
+        reward = self._create_reward_campaign(
+            "reward-tabs",
+            brand="Tabs Brand",
+            name="Tabs Reward",
+            game=game,
+            starts_delta=-timedelta(days=1),
+            ends_delta=timedelta(days=1),
+        )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:reward_campaign_detail", args=[reward.twitch_id]),
+        )
+
+        content: str = response.content.decode()
+        assert 'id="rewards-panel"' in content
+        assert 'id="history-panel"' in content
+        assert 'id="json-panel"' in content
+        assert reward.twitch_id in response.context["technical_details_json"]
+
     def test_reward_campaign_detail_renders_individual_rewards(
         self,
         client: Client,
@@ -3755,10 +3780,33 @@ class TestSEOMetaTags:
 
         description: str = response.context["page_description"]
         assert description.startswith("Test Game")
-        assert "1 active" in description
-        assert "1 upcoming" in description
-        assert "out of 3 archived campaigns" in description
+        assert "Test Org" in description
+        assert "3 archived Twitch drop campaigns" in description
+        assert "including Test Campaign" in description
         assert len(description) >= MIN_META_DESCRIPTION_LENGTH
+
+    def test_game_detail_embed_adds_shared_campaign_links(
+        self,
+        client: Client,
+        game_with_campaign: dict[str, Any],
+    ) -> None:
+        """Shared details and connect links should become embed buttons."""
+        game: Game = game_with_campaign["game"]
+        campaign: DropCampaign = game_with_campaign["campaign"]
+        campaign.details_url = "https://example.com/details"
+        campaign.account_link_url = "https://example.com/connect"
+        campaign.save(update_fields=["details_url", "account_link_url"])
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:game_detail", args=[game.twitch_id]),
+        )
+        buttons: dict[str, str] = {
+            button["label"]: button["url"]
+            for button in response.context["discord_embed_buttons"]
+        }
+
+        assert buttons["Details"] == "https://example.com/details"
+        assert buttons["Connect"] == "https://example.com/connect"
 
     def test_game_detail_embed_buttons_are_game_specific(
         self,

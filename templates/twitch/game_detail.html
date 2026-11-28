@@ -46,10 +46,10 @@
                 {% endif %}
             </div>
             <div class="detail-body">
-                <h2>
+                <h1>
                         {{ game.display_name }}
                         {% if game.display_name != game.name and game.name %}<small>({{ game.name }})</small>{% endif %}
-                    </h2>
+                    </h1>
                     <p>{{ game_summary }}</p>
                     <dl>
                         {% if owners %}
@@ -60,18 +60,6 @@
                                 {% endfor %}
                             </dd>
                         {% endif %}
-                        <dt>Published</dt>
-                        <dd>
-                            <time datetime="{{ game.added_at|date:'c' }}"
-                                  title="{{ game.added_at|date:'DATETIME_FORMAT' }}">{{ game.added_at|date:"M d, Y H:i" }}</time>
-                            <small>({{ game.added_at|timesince }} ago)</small>
-                        </dd>
-                        <dt>Last updated</dt>
-                        <dd>
-                            <time datetime="{{ game.updated_at|date:'c' }}"
-                                  title="{{ game.updated_at|date:'DATETIME_FORMAT' }}">{{ game.updated_at|date:"M d, Y H:i" }}</time>
-                            <small>({{ game.updated_at|timesince }} ago)</small>
-                        </dd>
                     </dl>
                     <footer class="detail-links" aria-label="Links">
                         <div class="detail-links-grid">

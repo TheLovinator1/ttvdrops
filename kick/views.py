@@ -18,11 +18,13 @@ from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from core.base_url import build_absolute_uri
 from core.campaign_timing import campaign_timing_stats
 from core.discord_embed import KICK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
+from core.seo import build_meta_description
 from kick.models import KickCategory
 from kick.models import KickDropCampaign
 from kick.models import KickOrganization
@@ -40,6 +42,12 @@ if TYPE_CHECKING:
     from kick.models import KickReward
 
 logger: logging.Logger = logging.getLogger("ttvdrops.kick.views")
+
+DEFAULT_SITE_DESCRIPTION = "Archive of Kick drops, campaigns, rewards, and more."
+META_DESCRIPTION_PADDING = (
+    "Explore the Kick drops archive, follow new campaigns via RSS feeds, "
+    "and query rewards with the free JSON API on ttvdrops."
+)
 
 
 def _build_seo_context(
@@ -59,7 +67,11 @@ def _build_seo_context(
     """
     context: dict[str, Any] = {
         "page_title": page_title,
-        "page_description": page_description or "Archive of Kick drops.",
+        "page_description": build_meta_description(
+            page_description,
+            default=DEFAULT_SITE_DESCRIPTION,
+            padding=META_DESCRIPTION_PADDING,
+        ),
         "og_type": "website",
         "robots_directive": "index, follow",
         "discord_embed_accent_color": KICK_ACCENT_COLOR,
@@ -83,9 +95,32 @@ def _build_seo_context(
         if robots_directive:
             context["robots_directive"] = robots_directive
 
+        page_image: str | None = seo_meta.get("page_image")
+        if page_image:
+            context["page_image"] = page_image
+            page_image_width: int | None = seo_meta.get("page_image_width")
+            page_image_height: int | None = seo_meta.get("page_image_height")
+            if page_image_width and page_image_height:
+                context["page_image_width"] = page_image_width
+                context["page_image_height"] = page_image_height
+
         schema_data: dict[str, Any] | None = seo_meta.get("schema_data")
         if schema_data:
             context["schema_data"] = json.dumps(schema_data)
+
+        breadcrumb_schema: dict[str, Any] | None = seo_meta.get("breadcrumb_schema")
+        if breadcrumb_schema:
+            context["breadcrumb_schema"] = json.dumps(breadcrumb_schema)
+
+        pagination_info: list[dict[str, str]] | None = seo_meta.get(
+            "pagination_info",
+        )
+        if pagination_info:
+            context["pagination_info"] = pagination_info
+
+        feed_links: list[dict[str, str]] | None = seo_meta.get("feed_links")
+        if feed_links:
+            context["feed_links"] = feed_links
 
         published_date: str | None = seo_meta.get("published_date")
         if published_date:
@@ -120,6 +155,284 @@ def _build_breadcrumb_schema(items: list[dict[str, str]]) -> str:
         "@type": "BreadcrumbList",
         "itemListElement": breadcrumb_items,
     })
+
+
+def _join_names(names: list[str]) -> str:
+    """Join human-readable names with commas and a final "and".
+
+    Returns:
+        The names as a sentence fragment, or an empty string for no names.
+    """
+    if not names:
+        return ""
+    *head, last = names
+    if not head:
+        return last
+    return f"{', '.join(head)} and {last}"
+
+
+def _reward_names(rewards: list[KickReward], limit: int = 4) -> list[str]:
+    """Return up to ``limit`` unique reward names, preserving order.
+
+    Returns:
+        Unique reward names, capped at ``limit`` entries.
+    """
+    names: list[str] = []
+    seen: set[str] = set()
+    for reward in rewards:
+        name: str = " ".join((reward.name or "").split())
+        key: str = name.casefold()
+        if not name or key in seen:
+            continue
+        seen.add(key)
+        names.append(name)
+        if len(names) >= limit:
+            break
+    return names
+
+
+def _format_day(value: datetime.datetime | None) -> str:
+    """Format a datetime as a short, human-readable day.
+
+    Returns:
+        The formatted day, or an empty string when no date is given.
+    """
+    if value is None:
+        return ""
+    return date_format(timezone.localtime(value), "j M Y")
+
+
+def _format_date_range(
+    start: datetime.datetime | None,
+    end: datetime.datetime | None,
+) -> str:
+    """Format a campaign window as a compact human-readable range.
+
+    Returns:
+        The formatted range, or an empty string when no dates are available.
+    """
+    if start and end:
+        local_start = timezone.localtime(start)
+        local_end = timezone.localtime(end)
+        if local_start.date() == local_end.date():
+            return _format_day(end)
+        if (local_start.year, local_start.month) == (
+            local_end.year,
+            local_end.month,
+        ):
+            return (
+                f"{local_start.day}\u2013{local_end.day} "
+                f"{date_format(local_end, 'M Y')}"
+            )
+        return f"{_format_day(start)} \u2013 {_format_day(end)}"
+    if end:
+        return f"until {_format_day(end)}"
+    if start:
+        return f"from {_format_day(start)}"
+    return ""
+
+
+def _campaign_meta_description(
+    campaign: KickDropCampaign,
+    rewards: list[KickReward],
+    now: datetime.datetime,
+) -> str:
+    """Build a descriptive, keyword-rich meta description for a campaign.
+
+    Returns:
+        A description naming the rewards, organizer and campaign window.
+    """
+    name: str = " ".join((campaign.name or "").split()) or "This campaign"
+    reward_names: list[str] = _reward_names(rewards)
+    if reward_names:
+        description: str = (
+            f"Earn {_join_names(reward_names)} in {name}, a Kick drop campaign"
+        )
+    else:
+        description = f"{name} is a Kick drop campaign"
+
+    if campaign.organization and campaign.organization.name:
+        description += f" by {campaign.organization.name}"
+    if (
+        campaign.category
+        and campaign.category.name
+        and (
+            not campaign.organization
+            or campaign.category.name != campaign.organization.name
+        )
+    ):
+        description += f" for {campaign.category.name}"
+
+    period: str = _format_date_range(campaign.starts_at, campaign.ends_at)
+    if period:
+        if campaign.starts_at and campaign.starts_at > now:
+            description += f"; starts {period}"
+        elif campaign.ends_at and campaign.ends_at < now:
+            description += f"; ran {period}"
+        else:
+            description += f"; runs {period}"
+
+    description += "."
+    if not reward_names:
+        description += " Watch Kick streams to earn rewards."
+    return description
+
+
+def _organization_meta_description(
+    org: KickOrganization,
+    campaigns: list[KickDropCampaign],
+    now: datetime.datetime,
+) -> str:
+    """Build a descriptive, keyword-rich meta description for an organization.
+
+    Returns:
+        A description summarizing the organization's campaigns and rewards.
+    """
+    name: str = " ".join((org.name or "").split()) or "This organization"
+    campaign_count: int = len(campaigns)
+    if campaign_count == 0:
+        return (
+            f"{name} has no Kick drop campaigns in the archive yet. "
+            "Browse other Kick drops, rewards and watch requirements."
+        )
+
+    plural: str = "" if campaign_count == 1 else "s"
+    description: str = f"{name} runs {campaign_count} Kick drop campaign{plural}"
+
+    active_count: int = sum(
+        1
+        for campaign in campaigns
+        if campaign.starts_at
+        and campaign.starts_at <= now
+        and (campaign.ends_at is None or campaign.ends_at >= now)
+    )
+    upcoming_count: int = sum(
+        1 for campaign in campaigns if campaign.starts_at and campaign.starts_at > now
+    )
+    expired_count: int = sum(
+        1 for campaign in campaigns if campaign.ends_at and campaign.ends_at < now
+    )
+    status_bits: list[str] = []
+    if active_count:
+        status_bits.append(f"{active_count} active")
+    if upcoming_count:
+        status_bits.append(f"{upcoming_count} upcoming")
+    if expired_count:
+        status_bits.append(f"{expired_count} archived")
+    if status_bits:
+        description += f" ({', '.join(status_bits)})"
+    description += "."
+
+    reward_names: list[str] = _reward_names([
+        reward for campaign in campaigns for reward in campaign.rewards.all()
+    ])
+    if reward_names:
+        description += f" Rewards include {_join_names(reward_names)}."
+
+    latest = campaigns[0]
+    latest_name: str = " ".join((latest.name or "").split())
+    period: str = _format_date_range(latest.starts_at, latest.ends_at)
+    if period and latest_name:
+        description += f" Latest: {latest_name} ({period})."
+    return description
+
+
+def _category_meta_description(
+    category: KickCategory,
+    campaigns: list[KickDropCampaign],
+    active_count: int,
+    upcoming_count: int,
+    expired_count: int,
+) -> str:
+    """Build a descriptive meta description for a Kick game category.
+
+    Returns:
+        A description summarizing the game's campaigns, rewards and dates.
+    """
+    name: str = " ".join((category.name or "").split()) or "This game"
+    campaign_count: int = len(campaigns)
+    if campaign_count == 0:
+        return (
+            f"{name} has no Kick drop campaigns in the archive yet. "
+            "Browse other Kick drops, rewards and watch requirements."
+        )
+
+    plural: str = "" if campaign_count == 1 else "s"
+    description: str = f"{name} has {campaign_count} Kick drop campaign{plural}"
+    status_bits: list[str] = []
+    if active_count:
+        status_bits.append(f"{active_count} active")
+    if upcoming_count:
+        status_bits.append(f"{upcoming_count} upcoming")
+    if expired_count:
+        status_bits.append(f"{expired_count} archived")
+    if status_bits:
+        description += f" ({', '.join(status_bits)})"
+    description += "."
+
+    reward_names: list[str] = _reward_names([
+        reward for campaign in campaigns for reward in campaign.rewards.all()
+    ])
+    if reward_names:
+        description += f" Rewards include {_join_names(reward_names)}."
+
+    latest = campaigns[0]
+    latest_name: str = " ".join((latest.name or "").split())
+    period: str = _format_date_range(latest.starts_at, latest.ends_at)
+    if period and latest_name:
+        description += f" Latest: {latest_name} ({period})."
+    return description
+
+
+def _collection_schema(
+    *,
+    name: str,
+    description: str,
+    url: str,
+    items: list[tuple[str, str]],
+) -> dict[str, Any]:
+    """Build a CollectionPage schema with an optional ItemList.
+
+    Returns:
+        Schema.org JSON-LD data for a list or landing page.
+    """
+    schema: dict[str, Any] = {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": name,
+        "description": description,
+        "url": url,
+    }
+    if items:
+        schema["mainEntity"] = {
+            "@type": "ItemList",
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": position,
+                    "name": item_name,
+                    "url": item_url,
+                }
+                for position, (item_name, item_url) in enumerate(items, start=1)
+            ],
+        }
+    return schema
+
+
+def _feed_link(name: str, title: str, *args: str) -> dict[str, str]:
+    """Build a rel="alternate" link for a Kick RSS or Atom feed.
+
+    Returns:
+        Feed link attributes for the SEO context.
+    """
+    atom_feed: bool = "atom" in name or "discord" in name
+    feed_type: str = "application/atom+xml" if atom_feed else "application/rss+xml"
+    return {
+        "rel": "alternate",
+        "type": feed_type,
+        "title": title,
+        "href": build_absolute_uri(reverse(f"kick:{name}", args=args or None)),
+    }
 
 
 def _build_pagination_info(
@@ -157,7 +470,7 @@ def _build_pagination_info(
 
 
 # MARK: /kick/
-def dashboard(request: HttpRequest) -> HttpResponse:
+def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals]
     """Dashboard showing currently active Kick drop campaigns.
 
     This view focuses on active campaigns, showing them in order of start date.
@@ -222,9 +535,44 @@ def dashboard(request: HttpRequest) -> HttpResponse:
             "watch_range": watch_range,
         })
 
-    seo_context: dict[str, str] = _build_seo_context(
+    active_count: int = len(active_campaigns)
+    game_count: int = len(kick_campaigns_by_game)
+    campaign_names: list[str] = [
+        " ".join((campaign.name or "").split())
+        for campaign in active_campaigns[:3]
+        if campaign.name
+    ]
+    plural: str = "" if active_count == 1 else "s"
+    description: str = (
+        f"Track {active_count} active Kick drop campaign{plural} "
+        f"from {game_count} game{'' if game_count == 1 else 's'}"
+    )
+    if campaign_names:
+        description += f", including {_join_names(campaign_names)}"
+    description += ". Find watch requirements, rewards and end dates for every drop."
+
+    dashboard_url: str = build_absolute_uri(reverse("kick:dashboard"))
+    dashboard_schema: dict[str, Any] = _collection_schema(
+        name="Active Kick Drop Campaigns",
+        description=description,
+        url=dashboard_url,
+        items=[
+            (
+                " ".join((campaign.name or "").split()),
+                build_absolute_uri(
+                    reverse("kick:campaign_detail", args=[campaign.kick_id]),
+                ),
+            )
+            for campaign in active_campaigns[:25]
+        ],
+    )
+    seo_context: dict[str, Any] = _build_seo_context(
         page_title="Kick Drops, Reward Campaigns and Drop Archive",
-        page_description="Overview of active Kick drop campaigns.",
+        page_description=description,
+        seo_meta={
+            "page_url": dashboard_url,
+            "schema_data": dashboard_schema,
+        },
     )
     return render(
         request,
@@ -239,7 +587,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:
 
 
 # MARK: /kick/campaigns/
-def campaign_list_view(request: HttpRequest) -> HttpResponse:
+def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals]
     """Paginated list of all Kick campaigns with optional filtering.
 
     Supports searching, filtering by game and status (active/upcoming/expired) via
@@ -288,8 +636,14 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:
     except EmptyPage:
         campaigns = paginator.page(paginator.num_pages)
 
+    games: list[KickCategory] = list(KickCategory.objects.order_by("name"))
+    selected_game: KickCategory | None = next(
+        (game for game in games if str(game.kick_id) == str(game_filter)),
+        None,
+    )
+
     title = "Kick Drop Campaigns, Rewards and Drop Archive"
-    if status_filter:
+    if status_filter in {"active", "upcoming", "expired"}:
         title += f" ({status_filter.capitalize()})"
 
     base_url = "/kick/campaigns/"
@@ -311,10 +665,49 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:
         base_url,
     )
 
-    seo_context: dict[str, str] = _build_seo_context(
+    campaign_count: int = campaigns.paginator.count
+    status_label: str = (
+        status_filter if status_filter in {"active", "upcoming", "expired"} else ""
+    )
+    description_parts: list[str] = [
+        "Browse",
+        f"{campaign_count}",
+    ]
+    if status_label:
+        description_parts.append(status_label)
+    description_parts.append(
+        f"Kick drop campaign{'' if campaign_count == 1 else 's'}",
+    )
+    if selected_game:
+        description_parts.append(f"for {selected_game.name}")
+    if search_query:
+        description_parts.append(f'matching "{search_query}"')
+    campaign_description: str = (
+        " ".join(description_parts) + " with rewards, watch requirements and dates."
+    )
+
+    list_url: str = build_absolute_uri(base_url)
+    campaign_list_schema: dict[str, Any] = _collection_schema(
+        name=title,
+        description=campaign_description,
+        url=list_url,
+        items=[
+            (
+                " ".join((campaign.name or "").split()),
+                build_absolute_uri(
+                    reverse("kick:campaign_detail", args=[campaign.kick_id]),
+                ),
+            )
+            for campaign in campaigns
+        ],
+    )
+    seo_context: dict[str, Any] = _build_seo_context(
         page_title=title,
-        page_description="Browse Kick drop campaigns.",
-        seo_meta={"page_url": build_absolute_uri(base_url)},
+        page_description=campaign_description,
+        seo_meta={
+            "page_url": list_url,
+            "schema_data": campaign_list_schema,
+        },
     )
     return render(
         request,
@@ -323,7 +716,7 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:
             "campaigns": campaigns,
             "page_obj": campaigns,
             "is_paginated": campaigns.has_other_pages(),
-            "games": KickCategory.objects.order_by("name"),
+            "games": games,
             "status_options": ["active", "upcoming", "expired"],
             "now": now,
             "selected_game": game_filter or "",
@@ -379,6 +772,15 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
             total: float = (campaign.ends_at - campaign.starts_at).total_seconds()
             campaign_progress_percent = round(elapsed / total * 100)
 
+    campaign_name: str = " ".join((campaign.name or "").split()) or campaign.kick_id
+    category_name: str = (
+        " ".join(campaign.category.name.split())
+        if campaign.category and campaign.category.name
+        else ""
+    )
+    campaign_url: str = build_absolute_uri(
+        reverse("kick:campaign_detail", args=[campaign.kick_id]),
+    )
     breadcrumb_schema: str = _build_breadcrumb_schema([
         {"name": "Home", "url": build_absolute_uri("/")},
         {
@@ -390,25 +792,27 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
             "url": build_absolute_uri(reverse("kick:campaign_list")),
         },
         {
-            "name": campaign.name,
-            "url": build_absolute_uri(
-                reverse("kick:campaign_detail", args=[campaign.kick_id]),
-            ),
+            "name": campaign_name,
+            "url": campaign_url,
         },
     ])
 
-    campaign_url: str = build_absolute_uri(
-        reverse("kick:campaign_detail", args=[campaign.kick_id]),
+    campaign_description: str = _campaign_meta_description(campaign, rewards, now)
+    campaign_image: str = (
+        build_absolute_uri(campaign.image_url) if campaign.image_url else ""
     )
+
     campaign_event: dict[str, Any] = {
         "@type": "Event",
-        "name": campaign.name,
-        "description": f"Kick drop campaign: {campaign.name}.",
+        "name": campaign_name,
+        "description": campaign_description,
         "url": campaign_url,
         "eventStatus": "https://schema.org/EventScheduled",
         "eventAttendanceMode": "https://schema.org/OnlineEventAttendanceMode",
         "location": {"@type": "VirtualLocation", "url": "https://kick.com"},
     }
+    if campaign_image:
+        campaign_event["image"] = campaign_image
     if campaign.starts_at:
         campaign_event["startDate"] = campaign.starts_at.isoformat()
     if campaign.ends_at:
@@ -417,6 +821,12 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         campaign_event["organizer"] = {
             "@type": "Organization",
             "name": campaign.organization.name,
+            "url": build_absolute_uri(
+                reverse(
+                    "kick:organization_detail",
+                    args=[campaign.organization.kick_id],
+                ),
+            ),
         }
 
     webpage_node: dict[str, Any] = {
@@ -425,20 +835,46 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         "datePublished": campaign.added_at.isoformat(),
         "dateModified": campaign.updated_at.isoformat(),
     }
+    campaign_event["mainEntityOfPage"] = webpage_node
 
     campaign_schema: dict[str, Any] = {
         "@context": "https://schema.org",
-        "@graph": [
-            campaign_event,
-            webpage_node,
-        ],
+        **campaign_event,
     }
 
+    feed_links: list[dict[str, str]] = []
+    if campaign.category and category_name:
+        feed_links.extend((
+            _feed_link(
+                "game_campaign_feed",
+                f"{category_name} drops (RSS)",
+                str(campaign.category.kick_id),
+            ),
+            _feed_link(
+                "game_campaign_feed_atom",
+                f"{category_name} drops (Atom)",
+                str(campaign.category.kick_id),
+            ),
+            _feed_link(
+                "game_campaign_feed_discord",
+                f"{category_name} drops (Discord)",
+                str(campaign.category.kick_id),
+            ),
+        ))
+
+    page_title: str = (
+        f"{campaign_name} - {category_name} Kick Drops and Rewards"
+        if category_name
+        else f"{campaign_name} - Kick Drops and Rewards"
+    )
     seo_context: dict[str, Any] = _build_seo_context(
-        page_title=f"{campaign.name} - Kick Drops Campaign and Rewards",
-        page_description=f"Kick drop campaign: {campaign.name}.",
+        page_title=page_title,
+        page_description=campaign_description,
         seo_meta={
+            "page_url": campaign_url,
+            "page_image": campaign_image,
             "schema_data": campaign_schema,
+            "feed_links": feed_links,
             "published_date": campaign.added_at.isoformat(),
             "modified_date": campaign.updated_at.isoformat(),
         },
@@ -578,15 +1014,49 @@ def category_list_view(request: HttpRequest) -> HttpResponse:
     Returns:
         An HttpResponse rendering the category list template with all games and their campaign counts.
     """
-    seo_context: dict[str, str] = _build_seo_context(
+    categories: list[KickCategory] = list(_game_list_categories())
+    category_count: int = len(categories)
+    category_names: list[str] = [
+        " ".join((category.name or "").split())
+        for category in categories[:3]
+        if category.name
+    ]
+    description: str = (
+        f"Browse {category_count} Kick game{'' if category_count == 1 else 's'} "
+        "with drop campaigns"
+    )
+    if category_names:
+        description += f", including {_join_names(category_names)}"
+    description += ". Compare rewards and watch requirements across every game."
+
+    games_url: str = build_absolute_uri(reverse("kick:game_list"))
+    games_schema: dict[str, Any] = _collection_schema(
+        name="Kick Games with Drops",
+        description=description,
+        url=games_url,
+        items=[
+            (
+                " ".join((category.name or "").split()),
+                build_absolute_uri(
+                    reverse("kick:game_detail", args=[category.kick_id]),
+                ),
+            )
+            for category in categories[:100]
+        ],
+    )
+    seo_context: dict[str, Any] = _build_seo_context(
         page_title="Kick Games with Drops, Rewards and Campaigns",
-        page_description="Games on Kick that have drop campaigns.",
+        page_description=description,
+        seo_meta={
+            "page_url": games_url,
+            "schema_data": games_schema,
+        },
     )
     return render(
         request,
         "kick/category_list.html",
         {
-            "categories": _game_list_categories(),
+            "categories": categories,
             **seo_context,
         },
     )
@@ -598,22 +1068,43 @@ def category_list_table_view(request: HttpRequest) -> HttpResponse:
     Returns:
         An HttpResponse rendering the Kick games list view.
     """
-    seo_context: dict[str, str] = _build_seo_context(
+    categories: list[KickCategory] = list(_game_list_categories())
+    category_count: int = len(categories)
+    category_names: list[str] = [
+        " ".join((category.name or "").split())
+        for category in categories[:3]
+        if category.name
+    ]
+    description: str = (
+        f"Browse {category_count} Kick game{'' if category_count == 1 else 's'} "
+        "with drop campaigns"
+    )
+    if category_names:
+        description += f", including {_join_names(category_names)}"
+    description += ". Compare rewards and watch requirements across every game."
+
+    seo_context: dict[str, Any] = _build_seo_context(
         page_title="Kick Games List with Drops, Rewards and Campaigns",
-        page_description="Games on Kick that have drop campaigns.",
+        page_description=description,
+        seo_meta={
+            "page_url": build_absolute_uri(reverse("kick:game_list")),
+        },
     )
     return render(
         request,
         "kick/category_list_table.html",
         {
-            "categories": _game_list_categories(),
+            "categories": categories,
             **seo_context,
         },
     )
 
 
 # MARK: /kick/games/<kick_id>/
-def category_detail_view(request: HttpRequest, kick_id: int) -> HttpResponse:
+def category_detail_view(  # ruff:ignore[too-many-locals]
+    request: HttpRequest,
+    kick_id: int,
+) -> HttpResponse:
     """Detail view for a Kick game with its drop campaigns.
 
     Args:
@@ -677,20 +1168,44 @@ def category_detail_view(request: HttpRequest, kick_id: int) -> HttpResponse:
     category_url: str = build_absolute_uri(
         reverse("kick:game_detail", args=[category.kick_id]),
     )
-    category_schema: dict[str, Any] = {
-        "@context": "https://schema.org",
-        "@type": "CollectionPage",
-        "name": category.name,
-        "description": f"Kick drop campaigns for {category.name}.",
-        "url": category_url,
-        "datePublished": category.added_at.isoformat(),
-        "dateModified": category.updated_at.isoformat(),
-    }
+    category_name: str = " ".join((category.name or "").split()) or str(
+        category.kick_id,
+    )
+    category_description: str = _category_meta_description(
+        category,
+        all_campaigns,
+        len(active_campaigns),
+        len(upcoming_campaigns),
+        len(expired_campaigns),
+    )
+    category_image: str = (
+        build_absolute_uri(category.image_url) if category.image_url else ""
+    )
+    category_schema: dict[str, Any] = _collection_schema(
+        name=f"{category_name} Kick drop campaigns",
+        description=category_description,
+        url=category_url,
+        items=[
+            (
+                " ".join((campaign.name or "").split()),
+                build_absolute_uri(
+                    reverse("kick:campaign_detail", args=[campaign.kick_id]),
+                ),
+            )
+            for campaign in all_campaigns[:50]
+        ],
+    )
+    category_schema["datePublished"] = category.added_at.isoformat()
+    category_schema["dateModified"] = category.updated_at.isoformat()
+    if category_image:
+        category_schema["image"] = category_image
 
     seo_context: dict[str, Any] = _build_seo_context(
-        page_title=f"{category.name} - Kick Drops and Campaigns",
-        page_description=f"Kick drop campaigns for {category.name}.",
+        page_title=f"{category_name} - Kick Drops and Campaigns",
+        page_description=category_description,
         seo_meta={
+            "page_url": category_url,
+            "page_image": category_image,
             "schema_data": category_schema,
             "published_date": category.added_at.isoformat(),
             "modified_date": category.updated_at.isoformat(),
@@ -760,13 +1275,48 @@ def organization_list_view(request: HttpRequest) -> HttpResponse:
     Returns:
         An HttpResponse rendering the organization list template with all organizations and their campaign counts.
     """
-    orgs: QuerySet[KickOrganization] = KickOrganization.objects.annotate(
-        campaign_count=Count("campaigns", distinct=True),
-    ).order_by("name")
+    orgs: list[KickOrganization] = list(
+        KickOrganization.objects.annotate(
+            campaign_count=Count("campaigns", distinct=True),
+        ).order_by("name"),
+    )
 
-    seo_context: dict[str, str] = _build_seo_context(
+    org_count: int = len(orgs)
+    org_names: list[str] = [
+        " ".join((org.name or "").split()) for org in orgs[:3] if org.name
+    ]
+    description: str = (
+        f"Browse {org_count} Kick organization{'' if org_count == 1 else 's'} "
+        "that run drop campaigns"
+    )
+    if org_names:
+        description += f", including {_join_names(org_names)}"
+    description += ". See their rewards, watch requirements and campaign history."
+
+    organizations_url: str = build_absolute_uri(
+        reverse("kick:organization_list"),
+    )
+    organizations_schema: dict[str, Any] = _collection_schema(
+        name="Kick Organizations with Drop Campaigns",
+        description=description,
+        url=organizations_url,
+        items=[
+            (
+                " ".join((org.name or "").split()),
+                build_absolute_uri(
+                    reverse("kick:organization_detail", args=[org.kick_id]),
+                ),
+            )
+            for org in orgs[:100]
+        ],
+    )
+    seo_context: dict[str, Any] = _build_seo_context(
         page_title="Kick Organizations with Drop Campaigns",
-        page_description="Organizations that run Kick drop campaigns.",
+        page_description=description,
+        seo_meta={
+            "page_url": organizations_url,
+            "schema_data": organizations_schema,
+        },
     )
     return render(
         request,
@@ -779,7 +1329,10 @@ def organization_list_view(request: HttpRequest) -> HttpResponse:
 
 
 # MARK: /kick/organizations/<kick_id>/
-def organization_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:
+def organization_detail_view(
+    request: HttpRequest,
+    kick_id: str,
+) -> HttpResponse:
     """Detail view for a Kick organization with its campaigns.
 
     Args:
@@ -807,6 +1360,10 @@ def organization_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse
         .order_by("-starts_at"),
     )
 
+    org_name: str = " ".join((org.name or "").split()) or org.kick_id
+    org_url: str = build_absolute_uri(
+        reverse("kick:organization_detail", args=[org.kick_id]),
+    )
     breadcrumb_schema: str = _build_breadcrumb_schema([
         {"name": "Home", "url": build_absolute_uri("/")},
         {
@@ -818,40 +1375,65 @@ def organization_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse
             "url": build_absolute_uri(reverse("kick:organization_list")),
         },
         {
-            "name": org.name,
-            "url": build_absolute_uri(
-                reverse("kick:organization_detail", args=[org.kick_id]),
-            ),
+            "name": org_name,
+            "url": org_url,
         },
     ])
 
-    org_url: str = build_absolute_uri(
-        reverse("kick:organization_detail", args=[org.kick_id]),
-    )
+    org_description: str = _organization_meta_description(org, campaigns, now)
+    org_image: str = build_absolute_uri(org.logo_url) if org.logo_url else ""
+
     organization_node: dict[str, Any] = {
         "@type": "Organization",
-        "name": org.name,
+        "name": org_name,
         "url": org_url,
-        "description": f"Kick drop campaigns by {org.name}.",
+        "description": org_description,
     }
+    if org_image:
+        organization_node["logo"] = org_image
+    if org.url:
+        organization_node["sameAs"] = org.url
+
     webpage_node: dict[str, Any] = {
         "@type": "WebPage",
         "url": org_url,
         "datePublished": org.added_at.isoformat(),
         "dateModified": org.updated_at.isoformat(),
     }
+    organization_node["mainEntityOfPage"] = webpage_node
+
+    graph: list[dict[str, Any]] = [organization_node]
+    if campaigns:
+        graph.append({
+            "@type": "ItemList",
+            "name": f"{org_name} Kick drop campaigns",
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": index,
+                    "name": " ".join((campaign.name or "").split()),
+                    "url": build_absolute_uri(
+                        reverse(
+                            "kick:campaign_detail",
+                            args=[campaign.kick_id],
+                        ),
+                    ),
+                }
+                for index, campaign in enumerate(campaigns, start=1)
+            ],
+        })
+
     org_schema: dict[str, Any] = {
         "@context": "https://schema.org",
-        "@graph": [
-            organization_node,
-            webpage_node,
-        ],
+        "@graph": graph,
     }
 
     seo_context: dict[str, Any] = _build_seo_context(
-        page_title=f"{org.name} - Kick Drops and Campaigns",
-        page_description=f"Kick drop campaigns by {org.name}.",
+        page_title=f"{org_name} - Kick Drop Campaigns and Rewards",
+        page_description=org_description,
         seo_meta={
+            "page_url": org_url,
+            "page_image": org_image,
             "schema_data": org_schema,
             "published_date": org.added_at.isoformat(),
             "modified_date": org.updated_at.isoformat(),

@@ -1067,6 +1067,8 @@ class DropCampaign(auto_prefetch.Model):
                 "name",
                 "start_at",
                 "end_at",
+                "details_url",
+                "account_link_url",
                 "game",
                 "game__twitch_id",
                 "game__name",
@@ -1991,8 +1993,9 @@ class DropCampaign(auto_prefetch.Model):
     def reward_summary(self) -> str:
         """Human-readable sentence listing the campaign's rewards.
 
-        Badge rewards get a "badge" suffix unless their name already ends
-        with the word "badge".
+        The campaign name is included so the sentence stands on its own, for
+        example in feeds and search results. Badge rewards get a "badge" suffix
+        unless their name already ends with the word "badge".
 
         Returns:
             A summary sentence, or an empty string when there are no rewards.
@@ -2036,7 +2039,14 @@ class DropCampaign(auto_prefetch.Model):
         else:
             rewards_text = f"{', '.join(reward_names[:-1])} and {reward_names[-1]}"
 
-        return f"Campaign gives {rewards_text}"
+        campaign_name: str = " ".join((self.name or "").split())
+        if not campaign_name:
+            return f"Campaign gives {rewards_text}"
+
+        campaign_suffix: str = (
+            "" if campaign_name.casefold().endswith("campaign") else " campaign"
+        )
+        return f"{campaign_name}{campaign_suffix} gives {rewards_text}"
 
     @property
     def description_with_links(self) -> str:

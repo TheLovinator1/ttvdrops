@@ -20,7 +20,7 @@
         {% if benefit.created_at %}
             <p class="benefit-created">
                 <small>
-                    <abbr title="Created on Twitch">Created</abbr>
+                    Created on Twitch
                     <time datetime="{{ benefit.created_at|date:'c' }}"
                           title="{{ benefit.created_at|date:'DATETIME_FORMAT' }}">{{ benefit.created_at|date:"M d, Y H:i" }}</time>
                 </small>

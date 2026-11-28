@@ -96,6 +96,7 @@ lint.ignore = [
     "unconventional-import-alias",      # Checks for imports that are typically imported using a common convention, like import pandas as pd, and enforces that convention.
     "undocumented-public-init",         # Checks for public __init__ method definitions that are missing docstrings.
     "too-many-arguments",               # Checks for function definitions that include too many arguments.
+    "magic-value-comparison",           # Checks for magic values in comparisons; literal numbers are fine.
 
     # Conflicting lint rules when using Ruff's formatter
     # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
@@ -122,7 +123,6 @@ lint.ignore = [
     "undocumented-public-method",
     "FBT",
     "too-many-public-methods",
-    "magic-value-comparison",
     "no-self-use",
     "assert",
     "hardcoded-password-string",

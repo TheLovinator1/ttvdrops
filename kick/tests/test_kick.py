@@ -381,6 +381,49 @@ class KickDropCampaignIsActiveTest(TestCase):
         assert not campaign.is_active
 
 
+class KickDropCampaignRewardSummaryTest(TestCase):
+    """Tests for KickDropCampaign.reward_summary."""
+
+    def _make_campaign(self, name: str = "Rust Isles") -> KickDropCampaign:
+        return KickDropCampaign.objects.create(
+            kick_id="camp-summary",
+            name=name,
+            rule_id=1,
+            rule_name="Watch to redeem",
+        )
+
+    def test_lists_rewards_in_order(self) -> None:
+        """The summary should name every reward in watch-time order."""
+        campaign: KickDropCampaign = self._make_campaign()
+        for index, name in enumerate(["Kick Beanie", "Kick Eye Patch"], start=1):
+            KickReward.objects.create(
+                kick_id=f"summary-reward-{index}",
+                name=name,
+                required_units=index * 60,
+                campaign=campaign,
+            )
+
+        assert campaign.reward_summary == (
+            "Rust Isles campaign gives Kick Beanie and Kick Eye Patch"
+        )
+
+    def test_does_not_repeat_the_word_campaign(self) -> None:
+        """Campaign names that already end in "campaign" should not double up."""
+        campaign: KickDropCampaign = self._make_campaign("Test Campaign")
+        KickReward.objects.create(
+            kick_id="summary-reward-one",
+            name="Kick Beanie",
+            required_units=60,
+            campaign=campaign,
+        )
+
+        assert campaign.reward_summary == "Test Campaign gives Kick Beanie"
+
+    def test_returns_empty_string_without_rewards(self) -> None:
+        """A campaign without rewards has no summary."""
+        assert not self._make_campaign().reward_summary
+
+
 class KickDropCampaignMergedRewardsTest(TestCase):
     """Tests for KickDropCampaign.merged_rewards property."""
 
@@ -1048,6 +1091,34 @@ class KickCampaignDetailViewTest(TestCase):
         assert response.status_code == 200
         assert campaign.name in response.content.decode()
 
+    def test_campaign_detail_has_rich_seo(self) -> None:
+        """Campaign detail SEO should name the rewards, organizer and dates."""
+        campaign: KickDropCampaign = self._make_campaign()
+        campaign.starts_at = timezone.now() - timedelta(days=1)
+        campaign.ends_at = timezone.now() + timedelta(days=10)
+        campaign.save(update_fields=["starts_at", "ends_at"])
+        KickReward.objects.create(
+            kick_id="reward-seo-1",
+            name="Kick Beanie",
+            campaign=campaign,
+            required_units=120,
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:campaign_detail", kwargs={"kick_id": campaign.kick_id}),
+        )
+
+        description: str = response.context["page_description"]
+        assert "Kick Beanie" in description
+        assert "Detail Org" in description
+        assert 120 <= len(description) <= 160
+        assert campaign.name in response.context["page_title"]
+        assert response.context["page_url"].endswith(
+            f"/kick/campaigns/{campaign.kick_id}/",
+        )
+        assert '"@type": "Event"' in response.context["schema_data"]
+        assert response.context["feed_links"]
+
     def test_campaign_detail_404_for_unknown(self) -> None:
         """Campaign detail view should return HTTP 404 status code for unknown campaign."""
         response: _MonkeyPatchedWSGIResponse = self.client.get(
@@ -1244,6 +1315,35 @@ class KickOrganizationDetailViewTest(TestCase):
             reverse("kick:organization_detail", kwargs={"kick_id": org.kick_id}),
         )
         assert org.name in response.content.decode()
+
+    def test_organization_detail_has_rich_seo(self) -> None:
+        """Organization detail SEO should summarize its campaigns and rewards."""
+        org: KickOrganization = self._make_org()
+        campaign: KickDropCampaign = KickDropCampaign.objects.get(
+            kick_id="camp-orgdet-1",
+        )
+        campaign.starts_at = timezone.now() - timedelta(days=1)
+        campaign.ends_at = timezone.now() + timedelta(days=10)
+        campaign.save(update_fields=["starts_at", "ends_at"])
+        KickReward.objects.create(
+            kick_id="reward-org-seo-1",
+            name="Org Reward",
+            campaign=campaign,
+            required_units=60,
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:organization_detail", kwargs={"kick_id": org.kick_id}),
+        )
+
+        description: str = response.context["page_description"]
+        assert org.name in description
+        assert "Org Reward" in description
+        assert 120 <= len(description) <= 160
+        assert response.context["page_url"].endswith(
+            f"/kick/organizations/{org.kick_id}/",
+        )
+        assert '"@type": "ItemList"' in response.context["schema_data"]
 
     def test_organization_detail_404_for_unknown(self) -> None:
         """Organization detail view should return HTTP 404 status code for unknown organization."""

@@ -513,12 +513,24 @@ def about_view(request: HttpRequest) -> HttpResponse:
     Returns:
         HttpResponse: The rendered about page.
     """
+    about_url: str = build_absolute_uri(reverse("core:about"))
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="About TTVDrops - Twitch, Kick and Chzzk Drops Archive",
         page_description=(
             "Track limited-time free rewards across Twitch, Kick, Chzzk, and YouTube."
         ),
+        page_url=about_url,
         robots_directive="index, follow",
+        schema_data={
+            "@context": "https://schema.org",
+            "@type": "AboutPage",
+            "name": "About TTVDrops",
+            "url": about_url,
+            "description": (
+                "Track limited-time free rewards across Twitch, Kick, Chzzk, "
+                "and YouTube."
+            ),
+        },
     )
 
     return render(
@@ -716,6 +728,7 @@ def dataset_backups_view(request: HttpRequest) -> HttpResponse:
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Download Twitch and Kick Drops Datasets (JSON, SQL)",
         page_description="Twitch/Kick datasets available for download, including historical drop campaign data and more.",
+        page_url=build_absolute_uri(reverse("core:dataset_backups")),
         schema_data=dataset_schema,
     )
     context: dict[str, Any] = {
@@ -1141,6 +1154,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
             "Live and archived drops, rewards and campaigns for Twitch, Kick and "
             "Chzzk. Browse campaigns, follow RSS feeds, or query the free JSON API."
         ),
+        page_url=build_absolute_uri(reverse("core:dashboard")),
         og_type="website",
         schema_data=website_schema,
     )

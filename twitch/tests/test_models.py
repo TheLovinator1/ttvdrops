@@ -143,7 +143,8 @@ class DropCampaignRewardSummaryTests(TestCase):
         ).get(pk=campaign.pk)
 
         assert campaign.reward_summary == (
-            "Campaign gives KawaiiDozer badge, Clover badge, Pearl badge and Joy badge"
+            "Reward Summary Campaign gives KawaiiDozer badge, Clover badge, "
+            "Pearl badge and Joy badge"
         )
 
     def test_normalizes_fullwidth_parentheses_in_reward_names(self) -> None:
@@ -160,7 +161,9 @@ class DropCampaignRewardSummaryTests(TestCase):
             "time_based_drops__benefits",
         ).get(pk=campaign.pk)
 
-        assert campaign.reward_summary == ("Campaign gives Secret Crate:S15 (Epic)")
+        assert campaign.reward_summary == (
+            "Reward Summary Campaign gives Secret Crate:S15 (Epic)"
+        )
 
     def test_keeps_direct_entitlement_names_and_order(self) -> None:
         """Non-badge rewards should keep their names and campaign order."""
@@ -180,6 +183,34 @@ class DropCampaignRewardSummaryTests(TestCase):
         ).get(pk=campaign.pk)
 
         assert campaign.reward_summary == (
-            "Campaign gives 1 Moonlight Lucky Bag, 5,000 Coppers, "
+            "Reward Summary Campaign gives 1 Moonlight Lucky Bag, 5,000 Coppers, "
             "1 Sphere of Innocence and 1 Sunshine Lucky Bag"
         )
+
+    def test_appends_campaign_to_names_without_the_word(self) -> None:
+        """Campaign names are followed by the word "campaign"."""
+        campaign = self._make_campaign()
+        campaign.name = "Once Human S5 Drops"
+        campaign.save(update_fields=["name"])
+        self._add_drop(campaign, 1, "Wilderness Outlaw Hood", "DIRECT_ENTITLEMENT")
+
+        campaign = DropCampaign.objects.prefetch_related(
+            "time_based_drops__benefits",
+        ).get(pk=campaign.pk)
+
+        assert campaign.reward_summary == (
+            "Once Human S5 Drops campaign gives Wilderness Outlaw Hood"
+        )
+
+    def test_falls_back_when_campaign_has_no_name(self) -> None:
+        """An unnamed campaign still gets a usable summary."""
+        campaign = self._make_campaign()
+        campaign.name = ""
+        campaign.save(update_fields=["name"])
+        self._add_drop(campaign, 1, "Wilderness Outlaw Hood", "DIRECT_ENTITLEMENT")
+
+        campaign = DropCampaign.objects.prefetch_related(
+            "time_based_drops__benefits",
+        ).get(pk=campaign.pk)
+
+        assert campaign.reward_summary == "Campaign gives Wilderness Outlaw Hood"

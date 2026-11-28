@@ -1,18 +1,71 @@
-<header>
+<header class="site-header">
     <nav aria-label="Main navigation">
-        <a href="{% url 'core:dashboard' %}">Dashboard</a> |
-        <a href="{% url 'core:docs_rss' %}">RSS</a> |
-        <a href="{% url 'core:dataset_backups' %}">Dataset</a> |
-        <a href="https://github.com/TheLovinator1/ttvdrops/issues">Issues</a> |
-        <a href="https://github.com/sponsors/TheLovinator1">Donate</a> |
-        <a href="https://github.com/TheLovinator1/ttvdrops">GitHub</a> |
-        <a href="{% url 'api-v1:openapi-view' %}">API Docs</a> |
-        <a href="{% url 'core:docs_mcp' %}">MCP</a> |
-        <a href="{% url 'core:about' %}">About</a> |
-        <form action="{% url 'core:search' %}"
-              method="get"
-              role="search"
-              style="display: inline">
+        <a href="{% url 'core:dashboard' %}">Dashboard</a>
+        <a href="{% url 'core:docs_rss' %}">RSS</a>
+        <a href="{% url 'core:dataset_backups' %}">Dataset</a>
+        <details class="nav-dropdown">
+            <summary>Twitch</summary>
+            <div class="nav-dropdown-menu">
+                <a href="{% url 'twitch:campaign_list' %}">Drops</a>
+                <a href="{% url 'twitch:reward_campaign_list' %}">Rewards</a>
+                <a href="{% url 'twitch:games_grid' %}">Games</a>
+                <a href="{% url 'twitch:org_list' %}">Organizations</a>
+                <a href="{% url 'twitch:channel_list' %}">Channels</a>
+                <a href="{% url 'twitch:badge_list' %}">Badges</a>
+                <a href="{% url 'twitch:emote_gallery' %}">Emotes</a>
+                <a href="{% url 'twitch:stats' %}">Stats</a>
+                <a href="{% url 'twitch:history' %}">History</a>
+                <a href="https://www.twitch.tv/drops/inventory"
+                   title="Open the Twitch Drops Inventory on an external site">
+                    Inventory
+                    <svg viewBox="0 0 24 24"
+                         width="1em"
+                         height="1em"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         stroke-linecap="round"
+                         stroke-linejoin="round"
+                         aria-hidden="true">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                        <polyline points="15 3 21 3 21 9" />
+                        <line x1="10" y1="14" x2="21" y2="3" />
+                    </svg>
+                </a>
+            </div>
+        </details>
+        <details class="nav-dropdown">
+            <summary>Kick</summary>
+            <div class="nav-dropdown-menu">
+                <a href="{% url 'kick:dashboard' %}">Drops</a>
+                <a href="{% url 'kick:campaign_list' %}">Campaigns</a>
+                <a href="{% url 'kick:game_list' %}">Games</a>
+                <a href="{% url 'kick:organization_list' %}">Organizations</a>
+            </div>
+        </details>
+        <details class="nav-dropdown">
+            <summary>Chzzk</summary>
+            <div class="nav-dropdown-menu">
+                <a href="{% url 'chzzk:dashboard' %}">Drops</a>
+                <a href="{% url 'chzzk:campaign_list' %}">Campaigns</a>
+                <a href="{% url 'chzzk:game_list' %}">Games</a>
+            </div>
+        </details>
+        <details class="nav-dropdown">
+            <summary>Other</summary>
+            <div class="nav-dropdown-menu">
+                <a href="{% url 'youtube:index' %}">YouTube</a>
+            </div>
+        </details>
+        <details class="nav-dropdown">
+            <summary>API</summary>
+            <div class="nav-dropdown-menu">
+                <a href="{% url 'api-v1:openapi-view' %}">API Docs</a>
+                <a href="{% url 'core:docs_mcp' %}">MCP</a>
+            </div>
+        </details>
+        <a href="{% url 'core:about' %}">About</a>
+        <form action="{% url 'core:search' %}" method="get" role="search">
             <input type="search"
                    id="site-search"
                    name="q"
@@ -21,47 +74,31 @@
                    value="{{ request.GET.q }}" />
             <button type="submit">Search</button>
         </form>
-        <br />
-        <strong>Twitch</strong>
-        <a href="{% url 'twitch:campaign_list' %}">Campaigns</a> |
-        <a href="{% url 'twitch:reward_campaign_list' %}">Rewards</a> |
-        <a href="{% url 'twitch:games_grid' %}">Games</a> |
-        <a href="{% url 'twitch:org_list' %}">Orgs</a> |
-        <a href="{% url 'twitch:channel_list' %}">Channels</a> |
-        <a href="{% url 'twitch:badge_list' %}">Badges</a> |
-        <a href="{% url 'twitch:emote_gallery' %}">Emotes</a> |
-        <a href="{% url 'twitch:stats' %}">Stats</a> |
-        <a href="{% url 'twitch:history' %}">History</a> |
-        <a href="https://www.twitch.tv/drops/inventory"
-           title="Open the Twitch Drops Inventory on an external site">
-            Inventory
-            <svg viewBox="0 0 24 24"
-                 width="1em"
-                 height="1em"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="2"
-                 stroke-linecap="round"
-                 stroke-linejoin="round"
-                 aria-hidden="true">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                <polyline points="15 3 21 3 21 9" />
-                <line x1="10" y1="14" x2="21" y2="3" />
-            </svg>
-        </a>
-        <br />
-        <strong>Kick</strong>
-        <a href="{% url 'kick:dashboard' %}">Dashboard</a> |
-        <a href="{% url 'kick:campaign_list' %}">Campaigns</a> |
-        <a href="{% url 'kick:game_list' %}">Games</a> |
-        <a href="{% url 'kick:organization_list' %}">Organizations</a>
-        <br />
-        <strong>Chzzk</strong>
-        <a href="{% url 'chzzk:dashboard' %}">Dashboard</a> |
-        <a href="{% url 'chzzk:campaign_list' %}">Campaigns</a> |
-        <a href="{% url 'chzzk:game_list' %}">Games</a>
-        <br />
-        <strong>Other sites</strong>
-        <a href="{% url 'youtube:index' %}">YouTube</a>
+        <div class="nav-actions">
+            <a href="https://github.com/sponsors/TheLovinator1"
+               class="nav-icon nav-donate"
+               aria-label="Donate"
+               title="Donate">
+                <svg viewBox="0 0 24 24"
+                     width="1.15em"
+                     height="1.15em"
+                     fill="currentColor"
+                     aria-hidden="true">
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+                </svg>
+            </a>
+            <a href="https://github.com/TheLovinator1/ttvdrops"
+               class="nav-icon nav-github"
+               aria-label="GitHub"
+               title="GitHub">
+                <svg viewBox="0 0 16 16"
+                     width="1.15em"
+                     height="1.15em"
+                     fill="currentColor"
+                     aria-hidden="true">
+                    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+                </svg>
+            </a>
+        </div>
     </nav>
 </header>

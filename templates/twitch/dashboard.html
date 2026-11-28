@@ -22,10 +22,10 @@
         </ol>
     </nav>
     <header>
-        <h2>Twitch Drops, Campaigns &amp; Rewards</h2>
+        <h1>Twitch Drops, Campaigns &amp; Rewards</h1>
         <p>
             Active drops, upcoming campaigns, rewards and the full archive. Follow updates
-            with <abbr title="Really Simple Syndication">RSS</abbr> or use the free JSON API.
+            with RSS or use the free JSON API.
         </p>
         <p>
             <a href="{% url 'twitch:campaign_list' %}?status=active">Browse active drops</a> |
@@ -75,7 +75,6 @@
         </header>
         {% if featured_campaigns %}
             <table>
-                <caption>Featured active Twitch campaigns</caption>
                 <thead>
                     <tr>
                         <th scope="col">Artwork</th>

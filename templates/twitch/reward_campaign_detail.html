@@ -16,16 +16,16 @@
           href="{% url 'core:reward_campaign_feed_discord' %}" />
 {% endblock extra_head %}
 {% block content %}
-    <nav aria-label="Breadcrumb">
-        <ol>
-            <li><a href="{% url 'core:dashboard' %}">Home</a></li>
-            <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
-            <li><a href="{% url 'twitch:reward_campaign_list' %}">Reward Campaigns</a></li>
-            <li aria-current="page">{{ reward_campaign.name }}</li>
-        </ol>
-    </nav>
     <article>
         <header>
+            <nav aria-label="Breadcrumb">
+                <ol>
+                    <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                    <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
+                    <li><a href="{% url 'twitch:reward_campaign_list' %}">Reward Campaigns</a></li>
+                    <li aria-current="page">{{ reward_campaign.name }}</li>
+                </ol>
+            </nav>
             <div class="detail-header">
                 <div class="detail-media">
                     {% if reward_campaign.image_best_url %}
@@ -35,33 +35,69 @@
                     {% endif %}
                 </div>
                 <div class="detail-body">
-                    <h2>{% if reward_campaign.brand %}{{ reward_campaign.brand }}: {% endif %}{{ reward_campaign.name }}</h2>
+                    <h1>{% if reward_campaign.brand %}{{ reward_campaign.brand }}: {% endif %}{{ reward_campaign.name }}</h1>
                         <p>
                             {% if is_active %}
-                                <strong>Active</strong>
-                                {% if reward_campaign.ends_at %}
-                                    - ends in <time datetime="{{ reward_campaign.ends_at|date:'c' }}">{{ reward_campaign.ends_at|timeuntil }}</time>
-                                {% endif %}
+                                <strong class="status-active">Active</strong>
                             {% elif reward_campaign.starts_at and reward_campaign.starts_at > now %}
-                                <strong>Upcoming</strong> - starts in
-                                <time datetime="{{ reward_campaign.starts_at|date:'c' }}">{{ reward_campaign.starts_at|timeuntil }}</time>
+                                <strong>Upcoming</strong>
                             {% elif reward_campaign.ends_at and reward_campaign.ends_at < now %}
-                                <strong>Expired</strong>
+                                <strong class="status-expired">Expired</strong>
                             {% else %}
                                 <strong>Unknown</strong>
                             {% endif %}
                             {% if reward_campaign.is_sitewide %} | Site-wide{% endif %}
-                        </p>
-                        <p>
-                            Game eligibility:
-                            {% if reward_campaign.game %}
-                                <a href="{% url 'twitch:game_detail' reward_campaign.game.twitch_id %}">{{ reward_campaign.game.display_name }}</a>
-                            {% elif reward_campaign.is_sitewide %}
-                                Site-wide
-                            {% else %}
-                                <em>None</em>
+                            {% if reward_campaign.starts_at and reward_campaign.ends_at and reward_progress_percent < 100 %}
+                                 | Campaign progress:
+                                <progress id="reward-progress"
+                                          value="{{ reward_progress_percent }}"
+                                          max="100"></progress>
+                                {{ reward_progress_percent }}%
                             {% endif %}
                         </p>
+                        <section aria-label="Campaign dates">
+                            <dl>
+                                <dt>Starts</dt>
+                                <dd>
+                                    {% if reward_campaign.starts_at %}
+                                        <time datetime="{{ reward_campaign.starts_at|date:'c' }}"
+                                              title="{{ reward_campaign.starts_at|date:'DATETIME_FORMAT' }}">{{ reward_campaign.starts_at|date:"M d, Y H:i" }}</time>
+                                        <small>{% if reward_campaign.starts_at > now %}(in {{ reward_campaign.starts_at|timeuntil }}){% else %}({{ reward_campaign.starts_at|timesince }} ago){% endif %}</small>
+                                    {% else %}
+                                        <em>Not available</em>
+                                    {% endif %}
+                                </dd>
+                                <dt>Ends</dt>
+                                <dd>
+                                    {% if reward_campaign.ends_at %}
+                                        <time datetime="{{ reward_campaign.ends_at|date:'c' }}"
+                                              title="{{ reward_campaign.ends_at|date:'DATETIME_FORMAT' }}">{{ reward_campaign.ends_at|date:"M d, Y H:i" }}</time>
+                                        <small>{% if reward_campaign.ends_at > now %}(in {{ reward_campaign.ends_at|timeuntil }}){% else %}({{ reward_campaign.ends_at|timesince }} ago){% endif %}</small>
+                                    {% else %}
+                                        <em>Not available</em>
+                                    {% endif %}
+                                </dd>
+                                <dt>Duration</dt>
+                                <dd>
+                                    {% if reward_campaign.starts_at and reward_campaign.ends_at %}
+                                        {{ reward_campaign.ends_at|timeuntil:reward_campaign.starts_at }}
+                                    {% else %}
+                                        <em>Not available</em>
+                                    {% endif %}
+                                </dd>
+                            </dl>
+                        </section>
+                        {% if reward_campaign.game %}
+                            <p>
+                                Game eligibility:
+                                <a href="{% url 'twitch:game_detail' reward_campaign.game.twitch_id %}">{{ reward_campaign.game.display_name }}</a>
+                            </p>
+                        {% elif not reward_campaign.is_sitewide %}
+                            <p>
+                                Game eligibility:
+                                <em>None</em>
+                            </p>
+                        {% endif %}
                         {% if reward_campaign.summary %}
                             <p>{{ reward_campaign.summary|linebreaksbr }}</p>
                         {% else %}
@@ -111,236 +147,130 @@
                 </div>
             </div>
         </header>
-        <hr />
-        <section aria-labelledby="rewards-title">
-            <h3 id="rewards-title">Rewards (<data value="{{ rewards|length }}">{{ rewards|length }}</data>)</h3>
-            {% if rewards %}
-                {% for reward in rewards %}
-                    <article id="reward-{{ reward.twitch_id }}">
-                        <div class="media-row">
-                            <div class="media">
-                                {% if reward.image_best_url %}
-                                    <img src="{{ reward.image_best_url }}"
-                                         alt="Artwork for {{ reward.name }}"
-                                         width="96"
-                                         height="96"
-                                         loading="lazy" />
-                                {% else %}
-                                    <small>No image</small>
-                                {% endif %}
-                            </div>
-                            <div class="body">
-                                <h4>{{ reward.name }}</h4>
-                                    <dl>
-                                        <dt>Earnable until</dt>
-                                        <dd>
-                                            {% if reward.earnable_until %}
-                                                <time datetime="{{ reward.earnable_until|date:'c' }}"
-                                                      title="{{ reward.earnable_until|date:'DATETIME_FORMAT' }}">{{ reward.earnable_until|date:"M d, Y H:i" }}</time>
-                                                <small>
-                                                    {% if reward.earnable_until > now %}(in {{ reward.earnable_until|timeuntil }}){% else %}({{ reward.earnable_until|timesince }} ago){% endif %}
-                                                </small>
-                                            {% else %}
-                                                <em>Not available</em>
-                                            {% endif %}
-                                        </dd>
-                                        <dt>Redemption instructions</dt>
-                                        <dd>{{ reward.redemption_instructions|default:"None"|linebreaksbr }}</dd>
-                                        <dt>Redemption URL</dt>
-                                        <dd>
-                                            {% if reward.redemption_url %}
-                                                {% if common_redemption_url %}
-                                                    {{ reward.redemption_url }}
-                                                {% else %}
-                                                    <a href="{{ reward.redemption_url }}" target="_blank" rel="noopener" title="Redeem {{ reward.name }}">Redeem</a>
-                                                {% endif %}
-                                            {% else %}
-                                                <em>Not available</em>
-                                            {% endif %}
-                                        </dd>
-                                    </dl>
-                                    <details>
-                                        <summary>Reward details</summary>
+        <div class="page-tabs" role="tablist" aria-label="Reward campaign sections">
+            <button type="button"
+                    class="page-tab"
+                    id="rewards-tab"
+                    role="tab"
+                    aria-selected="true"
+                    aria-controls="rewards-panel"
+                    data-tab-target="rewards-panel"
+                    data-tab-name="rewards">Rewards</button>
+            <button type="button"
+                    class="page-tab"
+                    id="history-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="history-panel"
+                    data-tab-target="history-panel"
+                    data-tab-name="history">History{% if history_events %} ({{ history_events|length }}){% endif %}</button>
+            <button type="button"
+                    class="page-tab"
+                    id="json-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="json-panel"
+                    data-tab-target="json-panel"
+                    data-tab-name="json">JSON</button>
+        </div>
+        <div id="rewards-panel"
+             role="tabpanel"
+             aria-labelledby="rewards-tab">
+            <section aria-labelledby="rewards-title">
+                <h3 id="rewards-title">Rewards (<data value="{{ rewards|length }}">{{ rewards|length }}</data>)</h3>
+                {% if rewards %}
+                    {% for reward in rewards %}
+                        <article id="reward-{{ reward.twitch_id }}">
+                            <div class="media-row">
+                                <div class="media">
+                                    {% if reward.image_best_url %}
+                                        <img src="{{ reward.image_best_url }}"
+                                             alt="Artwork for {{ reward.name }}"
+                                             width="96"
+                                             height="96"
+                                             loading="lazy" />
+                                    {% else %}
+                                        <small>No image</small>
+                                    {% endif %}
+                                </div>
+                                <div class="body">
+                                    <h4>{{ reward.name }}</h4>
                                         <dl>
-                                            <dt>Twitch ID</dt>
-                                            <dd><code>{{ reward.twitch_id }}</code></dd>
-                                            <dt>Banner image</dt>
-                                            <dd>
-                                                {% if reward.banner_image_url %}
-                                                    <a href="{{ reward.banner_image_url }}" target="_blank" rel="noopener" title="{{ reward.banner_image_url }}">Open banner</a>
-                                                {% else %}
-                                                    <em>Not available</em>
-                                                {% endif %}
-                                            </dd>
-                                            <dt>Thumbnail image</dt>
-                                            <dd>
-                                                {% if reward.thumbnail_image_url %}
-                                                    <a href="{{ reward.thumbnail_image_url }}" target="_blank" rel="noopener" title="{{ reward.thumbnail_image_url }}">Open thumbnail</a>
-                                                {% else %}
-                                                    <em>Not available</em>
-                                                {% endif %}
-                                            </dd>
-                                            <dt>Image URL</dt>
-                                            <dd>
-                                                {% if reward.image_best_url %}
-                                                    <a href="{{ reward.image_best_url }}" target="_blank" rel="noopener" title="{{ reward.image_best_url }}">Open image</a>
-                                                {% else %}
-                                                    <em>Not available</em>
-                                                {% endif %}
-                                            </dd>
+                                            {% if reward.earnable_until and reward.earnable_until != reward_campaign.ends_at %}
+                                                <dt>Earnable until</dt>
+                                                <dd>
+                                                    <time datetime="{{ reward.earnable_until|date:'c' }}"
+                                                          title="{{ reward.earnable_until|date:'DATETIME_FORMAT' }}">{{ reward.earnable_until|date:"M d, Y H:i" }}</time>
+                                                    <small>
+                                                        {% if reward.earnable_until > now %}(in {{ reward.earnable_until|timeuntil }}){% else %}({{ reward.earnable_until|timesince }} ago){% endif %}
+                                                    </small>
+                                                </dd>
+                                            {% endif %}
+                                            {% if reward.redemption_instructions %}
+                                                <dt>Redemption instructions</dt>
+                                                <dd>{{ reward.redemption_instructions|linebreaksbr }}</dd>
+                                            {% endif %}
+                                            {% if reward.redemption_url and reward.redemption_url != common_redemption_url %}
+                                                <dt>Redemption URL</dt>
+                                                <dd>
+                                                    <a href="{{ reward.redemption_url }}" target="_blank" rel="noopener" title="Redeem {{ reward.name }}">Redeem</a>
+                                                </dd>
+                                            {% endif %}
                                         </dl>
-                                </details>
+                                </div>
                             </div>
-                        </div>
-                    </article>
-                {% endfor %}
-            {% else %}
-                <h4>No Rewards</h4>
-                <p>No individual rewards are listed for this campaign.</p>
-            {% endif %}
-        </section>
-        <hr />
-        <section aria-labelledby="campaign-dates-heading">
-            <h3 id="campaign-dates-heading">Campaign dates</h3>
-            <dl>
-                <dt>Starts</dt>
-                <dd>
-                    {% if reward_campaign.starts_at %}
-                        <time datetime="{{ reward_campaign.starts_at|date:'c' }}"
-                              title="{{ reward_campaign.starts_at|date:'DATETIME_FORMAT' }}">{{ reward_campaign.starts_at|date:"M d, Y H:i" }}</time>
-                        <small>{% if reward_campaign.starts_at > now %}(in {{ reward_campaign.starts_at|timeuntil }}){% else %}({{ reward_campaign.starts_at|timesince }} ago){% endif %}</small>
-                    {% else %}
-                        <em>Not available</em>
-                    {% endif %}
-                </dd>
-                <dt>Ends</dt>
-                <dd>
-                    {% if reward_campaign.ends_at %}
-                        <time datetime="{{ reward_campaign.ends_at|date:'c' }}"
-                              title="{{ reward_campaign.ends_at|date:'DATETIME_FORMAT' }}">{{ reward_campaign.ends_at|date:"M d, Y H:i" }}</time>
-                        <small>{% if reward_campaign.ends_at > now %}(in {{ reward_campaign.ends_at|timeuntil }}){% else %}({{ reward_campaign.ends_at|timesince }} ago){% endif %}</small>
-                    {% else %}
-                        <em>Not available</em>
-                    {% endif %}
-                </dd>
-                <dt>Duration</dt>
-                <dd>
-                    {% if reward_campaign.starts_at and reward_campaign.ends_at %}
-                        {{ reward_campaign.ends_at|timeuntil:reward_campaign.starts_at }}
-                    {% else %}
-                        <em>Not available</em>
-                    {% endif %}
-                </dd>
-            </dl>
-            {% if reward_campaign.starts_at and reward_campaign.ends_at %}
-                <p>
-                    <label for="reward-progress">Campaign progress:</label>
-                    <progress id="reward-progress"
-                              value="{{ reward_progress_percent }}"
-                              max="100">{{ reward_progress_percent }}%</progress>
-                    <small>
-                        {% if is_active %}
-                            {{ reward_progress_percent }}% elapsed &middot; ends in {{ reward_campaign.ends_at|timeuntil }}
-                        {% elif reward_campaign.starts_at > now %}
-                            Starts in {{ reward_campaign.starts_at|timeuntil }}
-                        {% else %}
-                            Campaign ended
-                        {% endif %}
-                    </small>
-                </p>
-            {% endif %}
-        </section>
-        {% if reward_campaign.game %}
-            <section aria-labelledby="game-details-heading">
-                <h3 id="game-details-heading">Game</h3>
-                <div class="media-row">
-                    <div class="media">
-                        {% if reward_campaign.game.box_art_best_url %}
-                            {% picture reward_campaign.game.box_art_best_url alt="Box art for "|add:reward_campaign.game.get_game_name width=96 %}
-                        {% else %}
-                            <small>No image</small>
-                        {% endif %}
-                    </div>
-                    <div class="body">
-                        <h4><a href="{% url 'twitch:game_detail' reward_campaign.game.twitch_id %}">{{ reward_campaign.game.display_name }}</a></h4>
-                        <p><a href="{% url 'twitch:game_detail' reward_campaign.game.twitch_id %}">View all campaigns for this game &rarr;</a></p>
-                    </div>
-                </div>
-            </section>
-        {% endif %}
-        <details>
-            <summary>Technical details</summary>
-            <dl>
-                <dt>Twitch ID</dt>
-                <dd><code>{{ reward_campaign.twitch_id }}</code></dd>
-                <dt>Brand</dt>
-                <dd>{{ reward_campaign.brand|default:"None" }}</dd>
-                <dt>Raw status</dt>
-                <dd>{{ reward_campaign.status }}</dd>
-                <dt>Site-wide</dt>
-                <dd>{{ reward_campaign.is_sitewide|yesno:"Yes,No" }}</dd>
-                <dt>Instructions</dt>
-                <dd>{{ reward_campaign.instructions|default:"None"|linebreaksbr }}</dd>
-                <dt>External URL</dt>
-                <dd>
-                    {% if reward_campaign.external_url %}
-                        <a href="{{ reward_campaign.external_url }}" target="_blank" rel="noopener">{{ reward_campaign.external_url }}</a>
-                    {% else %}
-                        <em>Not available</em>
-                    {% endif %}
-                </dd>
-                <dt>About URL</dt>
-                <dd>
-                    {% if reward_campaign.about_url %}
-                        <a href="{{ reward_campaign.about_url }}" target="_blank" rel="noopener">{{ reward_campaign.about_url }}</a>
-                    {% else %}
-                        <em>Not available</em>
-                    {% endif %}
-                </dd>
-                <dt>Reward value URL param</dt>
-                <dd>{{ reward_campaign.reward_value_url_param|default:"None" }}</dd>
-                <dt>Image URL</dt>
-                <dd>
-                    {% if reward_campaign.image_best_url %}
-                        <a href="{{ reward_campaign.image_best_url }}" target="_blank" rel="noopener" title="{{ reward_campaign.image_best_url }}">Open image</a>
-                    {% else %}
-                        <em>Not available</em>
-                    {% endif %}
-                </dd>
-                {% if reward_campaign.game %}
-                    <dt>Game slug</dt>
-                    <dd><code>{{ reward_campaign.game.slug|default:"Unknown" }}</code></dd>
-                    <dt>Game Twitch ID</dt>
-                    <dd><code>{{ reward_campaign.game.twitch_id }}</code></dd>
+                        </article>
+                    {% endfor %}
+                {% else %}
+                    <h4>No Rewards</h4>
+                    <p>No individual rewards are listed for this campaign.</p>
                 {% endif %}
-                <dt>Added</dt>
-                <dd>
-                    <time datetime="{{ reward_campaign.added_at|date:'c' }}"
-                          title="{{ reward_campaign.added_at|date:'DATETIME_FORMAT' }}">{{ reward_campaign.added_at|date:"M d, Y H:i" }}</time>
-                    <small>({{ reward_campaign.added_at|timesince }} ago)</small>
-                </dd>
-                <dt>Last updated</dt>
-                <dd>
-                    <time datetime="{{ reward_campaign.updated_at|date:'c' }}"
-                          title="{{ reward_campaign.updated_at|date:'DATETIME_FORMAT' }}">{{ reward_campaign.updated_at|date:"M d, Y H:i" }}</time>
-                    <small>({{ reward_campaign.updated_at|timesince }} ago)</small>
-                </dd>
-                <dt>Data source</dt>
-                <dd>{{ reward_campaign.data_source }}</dd>
-            </dl>
-        </details>
+            </section>
+            {% if reward_campaign.game %}
+                <section aria-labelledby="game-details-heading">
+                    <h3 id="game-details-heading">Game</h3>
+                    <div class="media-row">
+                        <div class="media">
+                            {% if reward_campaign.game.box_art_best_url %}
+                                {% picture reward_campaign.game.box_art_best_url alt="Box art for "|add:reward_campaign.game.get_game_name width=96 %}
+                            {% else %}
+                                <small>No image</small>
+                            {% endif %}
+                        </div>
+                        <div class="body">
+                            <h4><a href="{% url 'twitch:game_detail' reward_campaign.game.twitch_id %}">{{ reward_campaign.game.display_name }}</a></h4>
+                            <p><a href="{% url 'twitch:game_detail' reward_campaign.game.twitch_id %}">View all campaigns for this game &rarr;</a></p>
+                        </div>
+                    </div>
+                </section>
+            {% endif %}
+        </div>
+        <div id="history-panel"
+             role="tabpanel"
+             aria-labelledby="history-tab"
+             hidden>
+            <section aria-labelledby="history-heading">
+                <header>
+                    <h3 id="history-heading">Change log</h3>
+                    <p>Tracked changes for {{ reward_campaign.name }}, newest first. <a href="{% url 'twitch:reward_campaign_history' reward_campaign.twitch_id %}">View full history &rarr;</a></p>
+                </header>
+                {% if history_events %}
+                    {% include "twitch/includes/history_table.html" with events=history_events %}
+                {% else %}
+                    <h4>No history events</h4>
+                    <p>No changes have been recorded for this reward campaign yet.</p>
+                {% endif %}
+            </section>
+        </div>
+        <div id="json-panel"
+             role="tabpanel"
+             aria-labelledby="json-tab"
+             hidden>
+            <section aria-labelledby="technical-heading">
+                <h3 id="technical-heading">Technical details</h3>
+                <pre><code>{{ technical_details_json }}</code></pre>
+            </section>
+        </div>
+        {% include "includes/tab_script.html" %}
     </article>
-    <hr />
-    <section aria-labelledby="history-heading">
-        <header>
-            <h3 id="history-heading">Change log</h3>
-            <p>Tracked changes for {{ reward_campaign.name }}, newest first. <a href="{% url 'twitch:reward_campaign_history' reward_campaign.twitch_id %}">View full history &rarr;</a></p>
-        </header>
-        {% if history_events %}
-            {% include "twitch/includes/history_table.html" with events=history_events %}
-        {% else %}
-            <h4>No history events</h4>
-            <p>No changes have been recorded for this reward campaign yet.</p>
-        {% endif %}
-    </section>
 {% endblock content %}

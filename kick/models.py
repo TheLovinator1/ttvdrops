@@ -392,6 +392,40 @@ class KickDropCampaign(auto_prefetch.Model):
 
         return list(rewards_by_name.values())
 
+    @property
+    def reward_summary(self) -> str:
+        """Human-readable sentence listing the campaign's rewards.
+
+        Returns:
+            A summary sentence, or an empty string when there are no rewards.
+        """
+        names: list[str] = []
+        seen: set[str] = set()
+        for reward in self.merged_rewards:
+            name: str = " ".join((reward.name or "").split())
+            key: str = name.casefold()
+            if not name or key in seen:
+                continue
+            seen.add(key)
+            names.append(name)
+
+        if not names:
+            return ""
+
+        if len(names) == 1:
+            rewards_text: str = names[0]
+        else:
+            rewards_text = f"{', '.join(names[:-1])} and {names[-1]}"
+
+        campaign_name: str = " ".join((self.name or "").split())
+        if not campaign_name:
+            return f"Campaign gives {rewards_text}"
+
+        campaign_suffix: str = (
+            "" if campaign_name.casefold().endswith("campaign") else " campaign"
+        )
+        return f"{campaign_name}{campaign_suffix} gives {rewards_text}"
+
 
 # MARK: KickReward
 class KickReward(auto_prefetch.Model):

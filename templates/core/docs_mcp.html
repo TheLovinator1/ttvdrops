@@ -7,11 +7,11 @@
         </ol>
     </nav>
     <header>
-        <h2><abbr title="Model Context Protocol">MCP</abbr> Server Documentation</h2>
+        <h1>MCP Server Documentation</h1>
         <p>
             The TTVDrops
-            <a href="https://modelcontextprotocol.io/"><abbr title="Model Context Protocol">MCP</abbr></a>
-            server lets <abbr title="Artificial Intelligence">AI</abbr> clients search the archive
+            <a href="https://modelcontextprotocol.io/">MCP</a>
+            server lets AI clients search the archive
             of Twitch, Kick and Chzzk drop campaigns. It is read-only and unauthenticated,
             matching the public website and JSON API. The endpoint is
             <code>{{ mcp_url }}</code>.
@@ -44,8 +44,8 @@
         <h3>Available tools</h3>
         <p>
             Every tool is read-only and returns structured data. Dates are
-            <abbr title="International Organization for Standardization">ISO</abbr> 8601, and
-            timestamps are <abbr title="Coordinated Universal Time">UTC</abbr> unless an offset
+            ISO 8601, and timestamps are
+            UTC unless an offset
             is given. Searches return at most 100 campaigns per call; use the
             <code>limit</code> parameter to narrow large result sets.
         </p>

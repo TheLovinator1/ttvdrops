@@ -7,38 +7,49 @@ if TYPE_CHECKING:
     import datetime
     from collections.abc import Iterable
 
-MIN_STARTS_FOR_AVERAGE = 2
-
 
 def campaign_timing_stats(
     campaigns: Iterable[tuple[datetime.datetime | None, datetime.datetime | None]],
 ) -> tuple[datetime.datetime | None, float | None]:
-    """Return the last campaign end and the average gap between campaigns.
+    """Return the last campaign end and the average gap between campaign periods.
 
-    The average gap is measured between consecutive campaign start dates,
-    ignoring campaigns without a start date.
+    Overlapping campaigns are merged into a single active period first, because
+    one event usually launches several campaigns that run at the same time (one
+    per reward). The average gap is the idle time between the end of one period
+    and the start of the next, so it answers "how long do we usually wait
+    between campaign periods?".
+
+    Campaigns without a start or end date cannot be merged and are ignored for
+    the average, but still count towards the last end date.
 
     Returns:
-        A tuple of (last campaign end, average days between campaign starts).
+        A tuple of (last campaign end, average idle days between periods).
     """
-    starts: list[datetime.datetime] = []
     ends: list[datetime.datetime] = []
+    periods: list[tuple[datetime.datetime, datetime.datetime]] = []
 
     for start, end in campaigns:
-        if start is not None:
-            starts.append(start)
         if end is not None:
             ends.append(end)
+        if start is not None and end is not None and end >= start:
+            periods.append((start, end))
 
     last_end: datetime.datetime | None = max(ends) if ends else None
-    if len(starts) < MIN_STARTS_FOR_AVERAGE:
+
+    merged: list[list[datetime.datetime]] = []
+    for start, end in sorted(periods):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+
+    if len(merged) < 2:
         return last_end, None
 
-    starts.sort()
     total_gap_seconds: float = sum(
-        (later - earlier).total_seconds()
-        for earlier, later in itertools.pairwise(starts)
+        (later_start - earlier_end).total_seconds()
+        for (_, earlier_end), (later_start, _) in itertools.pairwise(merged)
     )
-    average_gap_days: float = total_gap_seconds / (len(starts) - 1) / 86400
+    average_gap_days: float = total_gap_seconds / (len(merged) - 1) / 86400
 
     return last_end, average_gap_days

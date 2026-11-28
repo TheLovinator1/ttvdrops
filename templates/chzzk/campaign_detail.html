@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load duration_tags %}
 {% block extra_head %}
     <link rel="alternate"
           type="application/rss+xml"
@@ -40,57 +41,54 @@
                     </nav>
                         <p>
                             {% if campaign_status == "active" %}
-                                <strong>Active</strong>
-                                {% if campaign.end_date %}
-                                    - ends in <time datetime="{{ campaign.end_date|date:'c' }}">{{ campaign.end_date|timeuntil }}</time>
-                                {% endif %}
+                                <strong class="status-active">Active</strong>
                             {% elif campaign_status == "upcoming" %}
                                 <strong>Upcoming</strong>
-                                {% if campaign.start_date %}
-                                    - starts in <time datetime="{{ campaign.start_date|date:'c' }}">{{ campaign.start_date|timeuntil }}</time>
-                                {% endif %}
                             {% else %}
-                                <strong>Expired</strong>
+                                <strong class="status-expired">Expired</strong>
+                            {% endif %}
+                            {% if campaign_progress_percent < 100 %}
+                                 | Campaign progress:
+                                <progress id="campaign-progress"
+                                          value="{{ campaign_progress_percent }}"
+                                          max="100"></progress>
+                                {{ campaign_progress_percent }}%
                             {% endif %}
                         </p>
+                        <section aria-label="Campaign dates">
+                            <dl>
+                                <dt>Starts</dt>
+                                <dd>
+                                    <time datetime="{{ campaign.start_date|date:'c' }}"
+                                          title="{{ campaign.start_date|date:'DATETIME_FORMAT' }}">{{ campaign.start_date|date:"M d, Y H:i" }}</time>
+                                    <small>{% if campaign.start_date > now %}(in {{ campaign.start_date|timeuntil }}){% else %}({{ campaign.start_date|timesince }} ago){% endif %}</small>
+                                </dd>
+                                <dt>Ends</dt>
+                                <dd>
+                                    <time datetime="{{ campaign.end_date|date:'c' }}"
+                                          title="{{ campaign.end_date|date:'DATETIME_FORMAT' }}">{{ campaign.end_date|date:"M d, Y H:i" }}</time>
+                                    <small>{% if campaign.end_date < now %}({{ campaign.end_date|timesince }} ago){% else %}(in {{ campaign.end_date|timeuntil }}){% endif %}</small>
+                                </dd>
+                                <dt>Duration</dt>
+                                <dd>{{ campaign.end_date|timeuntil:campaign.start_date }}</dd>
+                            </dl>
+                        </section>
                         <p>
                             {% if campaign.category_display %}
                                 <a href="{{ campaign.category_url }}">{{ campaign.category_display }}</a>
                             {% endif %}
                             {% if campaign.reward_type %}| {{ campaign.reward_type }}{% endif %}
+                            {% if campaign.campaign_reward_type and campaign.campaign_reward_type != campaign.reward_type %}
+                                | {{ campaign.campaign_reward_type }}
+                            {% endif %}
                             | {{ rewards|length }} reward{{ rewards|length|pluralize }}
                         </p>
                         {% if campaign.description %}
                             <p>{{ campaign.description|linebreaksbr }}</p>
                         {% endif %}
-                        <dl>
-                            <dt>Scraped</dt>
-                            <dd>
-                                <time datetime="{{ campaign.scraped_at|date:'c' }}"
-                                      title="{{ campaign.scraped_at|date:'DATETIME_FORMAT' }}">{{ campaign.scraped_at|date:"M d, Y H:i" }}</time>
-                                <small>({{ campaign.scraped_at|timesince }} ago)</small>
-                            </dd>
-                            <dt>{% if campaign.start_date > now %}Starts in{% else %}Started{% endif %}</dt>
-                            <dd>
-                                <time datetime="{{ campaign.start_date|date:'c' }}"
-                                      title="{{ campaign.start_date|date:'DATETIME_FORMAT' }}">{{ campaign.start_date|date:"M d, Y H:i" }}</time>
-                                <small>{% if campaign.start_date > now %}(in {{ campaign.start_date|timeuntil }}){% else %}({{ campaign.start_date|timesince }} ago){% endif %}</small>
-                            </dd>
-                            <dt>{% if campaign.end_date > now %}Ends in{% else %}Ended{% endif %}</dt>
-                            <dd>
-                                <time datetime="{{ campaign.end_date|date:'c' }}"
-                                      title="{{ campaign.end_date|date:'DATETIME_FORMAT' }}">{{ campaign.end_date|date:"M d, Y H:i" }}</time>
-                                <small>{% if campaign.end_date > now %}(in {{ campaign.end_date|timeuntil }}){% else %}({{ campaign.end_date|timesince }} ago){% endif %}</small>
-                            </dd>
-                            <dt>Duration</dt>
-                            <dd>{{ campaign.end_date|timeuntil:campaign.start_date }}</dd>
-                            <dt>Reward type</dt>
-                            <dd>{{ campaign.reward_type|default:"Unknown" }}</dd>
-                            {% if campaign.campaign_reward_type %}
-                                <dt>Campaign reward type</dt>
-                                <dd>{{ campaign.campaign_reward_type }}</dd>
-                            {% endif %}
-                        </dl>
+                        {% with reward_summary=campaign.reward_summary %}
+                            {% if reward_summary %}<p>{{ reward_summary }}</p>{% endif %}
+                        {% endwith %}
                         <footer class="detail-links" aria-label="Links">
                             <div class="detail-links-grid">
                                 <div>
@@ -179,7 +177,7 @@
                         </div>
                         <p class="drop-requirement">
                             {% if reward.condition_for_minutes %}
-                                {{ reward.condition_for_minutes }} minutes watched
+                                {{ reward.condition_for_minutes|watch_time }} watched
                             {% else %}
                                 No watch-time requirement
                             {% endif %}

@@ -16,6 +16,55 @@ if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse
 
 
+class ChzzkCampaignRewardSummaryTests(TestCase):
+    """Tests for ChzzkCampaign.reward_summary."""
+
+    def _make_campaign(self, title: str = "Once Human S5 Drops") -> ChzzkCampaign:
+        now = timezone.now()
+        return ChzzkCampaign.objects.create(
+            campaign_no=8001,
+            title=title,
+            description="",
+            category_type="GAME",
+            category_id="once_human",
+            category_value="Once Human",
+            service_id="chzzk",
+            state="ACTIVE",
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=1),
+            has_ios_based_reward=False,
+            drops_campaign_not_started=False,
+            source_api="unit-test",
+        )
+
+    def _add_reward(self, campaign: ChzzkCampaign, number: int, title: str) -> None:
+        campaign.rewards.create(  # pyright: ignore[reportAttributeAccessIssue]
+            reward_no=number,
+            title=title,
+            reward_type="ITEM",
+            campaign_reward_type="Standard",
+            condition_type="watch",
+            condition_for_minutes=30,
+            ios_based_reward=False,
+            code_remaining_count=10,
+        )
+
+    def test_lists_rewards(self) -> None:
+        """The summary should name every reward."""
+        campaign: ChzzkCampaign = self._make_campaign()
+        self._add_reward(campaign, 1, "Wilderness Outlaw Hood")
+        self._add_reward(campaign, 2, "Stinger Bulbfly")
+
+        assert campaign.reward_summary == (
+            "Once Human S5 Drops campaign gives Wilderness Outlaw Hood "
+            "and Stinger Bulbfly"
+        )
+
+    def test_returns_empty_string_without_rewards(self) -> None:
+        """A campaign without rewards has no summary."""
+        assert not self._make_campaign().reward_summary
+
+
 class ChzzkDashboardViewTests(TestCase):
     """Test cases for the dashboard view of the chzzk app."""
 

@@ -21,7 +21,7 @@
         {% elif campaign.start_date > now %}
             <strong>Upcoming</strong>
         {% else %}
-            <strong>Expired</strong>
+            <strong class="status-expired">Expired</strong>
         {% endif %}
     </p>
     {% if show_category %}

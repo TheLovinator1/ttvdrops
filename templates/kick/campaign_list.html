@@ -22,7 +22,7 @@
                 <li aria-current="page">Campaigns</li>
             </ol>
         </nav>
-        <h2>Kick Drop Campaigns</h2>
+        <h1>Kick Drop Campaigns</h1>
         <p>
             <small>
                 {% if is_paginated %}{{ page_obj.paginator.count }}{% else %}{{ campaigns|length }}{% endif %}
@@ -80,7 +80,7 @@
                                 <img src="{{ campaign.image_url }}"
                                      alt="Campaign artwork for {{ campaign.name }}"
                                      width="240"
-                                     height="135"
+                                     height="240"
                                      loading="lazy" />
                             </a>
                         {% else %}

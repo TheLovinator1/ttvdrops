@@ -39,6 +39,42 @@
                             <li aria-current="page">{{ campaign.clean_name }}</li>
                         </ol>
                     </nav>
+                    {% if campaign.start_at and campaign.end_at %}
+                        <p>
+                            {% if campaign.end_at < now %}
+                                <strong class="status-expired">Expired</strong>
+                            {% elif campaign.start_at > now %}
+                                <strong>Upcoming</strong>
+                            {% else %}
+                                <strong class="status-active">Active</strong>
+                            {% endif %}
+                            {% if campaign_progress_percent < 100 %}
+                                 | Campaign progress:
+                                <progress id="campaign-progress"
+                                          value="{{ campaign_progress_percent }}"
+                                          max="100"></progress>
+                                {{ campaign_progress_percent }}%
+                            {% endif %}
+                        </p>
+                        <section aria-label="Campaign dates">
+                            <dl>
+                                <dt>Starts</dt>
+                                <dd>
+                                    <time datetime="{{ campaign.start_at|date:'c' }}"
+                                          title="{{ campaign.start_at|date:'DATETIME_FORMAT' }}">{{ campaign.start_at|date:"M d, Y H:i" }}</time>
+                                    <small>{% if campaign.start_at > now %}(in {{ campaign.start_at|timeuntil }}){% else %}({{ campaign.start_at|timesince }} ago){% endif %}</small>
+                                </dd>
+                                <dt>Ends</dt>
+                                <dd>
+                                    <time datetime="{{ campaign.end_at|date:'c' }}"
+                                          title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|date:"M d, Y H:i" }}</time>
+                                    <small>{% if campaign.end_at < now %}({{ campaign.end_at|timesince }} ago){% else %}(in {{ campaign.end_at|timeuntil }}){% endif %}</small>
+                                </dd>
+                                <dt>Duration</dt>
+                                <dd>{{ campaign.end_at|timeuntil:campaign.start_at }}</dd>
+                            </dl>
+                        </section>
+                    {% endif %}
                     {% if owners %}
                         <p>
                             Owned by
@@ -55,40 +91,6 @@
                     {% with reward_summary=campaign.reward_summary %}
                         {% if reward_summary %}<p>{{ reward_summary }}</p>{% endif %}
                     {% endwith %}
-                    <dl>
-                        <dt>Published</dt>
-                        <dd>
-                            <time datetime="{{ campaign.added_at|date:'c' }}"
-                                  title="{{ campaign.added_at|date:'DATETIME_FORMAT' }}">{{ campaign.added_at|date:"M d, Y H:i" }}</time>
-                            <small>({{ campaign.added_at|timesince }} ago)</small>
-                        </dd>
-                        <dt>Last updated</dt>
-                        <dd>
-                            <time datetime="{{ campaign.updated_at|date:'c' }}"
-                                  title="{{ campaign.updated_at|date:'DATETIME_FORMAT' }}">{{ campaign.updated_at|date:"M d, Y H:i" }}</time>
-                            <small>({{ campaign.updated_at|timesince }} ago)</small>
-                        </dd>
-                        <dt>{% if campaign.end_at < now %}Ended{% else %}Ends in{% endif %}</dt>
-                        <dd>
-                            <time datetime="{{ campaign.end_at|date:'c' }}"
-                                  title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|date:"M d, Y H:i" }}</time>
-                            <small>
-                                {% if campaign.end_at < now %}({{ campaign.end_at|timesince }} ago){% else %}(in {{ campaign.end_at|timeuntil }}){% endif %}
-                            </small>
-                        </dd>
-                        <dt>{% if campaign.start_at > now %}Starts in{% else %}Started{% endif %}</dt>
-                        <dd>
-                            <time datetime="{{ campaign.start_at|date:'c' }}"
-                                  title="{{ campaign.start_at|date:'DATETIME_FORMAT' }}">{{ campaign.start_at|date:"M d, Y H:i" }}</time>
-                            <small>
-                                {% if campaign.start_at > now %}(in {{ campaign.start_at|timeuntil }}){% else %}({{ campaign.start_at|timesince }} ago){% endif %}
-                            </small>
-                        </dd>
-                        <dt>Duration</dt>
-                        <dd>{{ campaign.end_at|timeuntil:campaign.start_at }}</dd>
-                        <dt>Data source</dt>
-                        <dd>{{ campaign.data_source|default:"Unknown" }}</dd>
-                    </dl>
                     <footer class="detail-links" aria-label="Links">
                         <div class="detail-links-grid">
                             <div>

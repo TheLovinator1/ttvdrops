@@ -22,7 +22,7 @@
                 <li aria-current="page">Organizations</li>
             </ol>
         </nav>
-        <h2>Kick Organizations</h2>
+        <h1>Kick Organizations</h1>
         <p><small>{{ orgs|length }} organization{{ orgs|length|pluralize }}</small></p>
         {% include "includes/link_footer.html" with rss_url_name="kick:organization_feed" atom_url_name="kick:organization_feed_atom" discord_url_name="kick:organization_feed_discord" api_url_name="api-v1:kick-api-v1_list_organizations" docs_url_name="core:docs_rss" %}
     </header>

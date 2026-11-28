@@ -129,6 +129,40 @@ class ChzzkCampaign(models.Model):
             args=[self.category_type, self.category_id],
         )
 
+    @property
+    def reward_summary(self) -> str:
+        """Human-readable sentence listing the campaign's rewards.
+
+        Returns:
+            A summary sentence, or an empty string when there are no rewards.
+        """
+        names: list[str] = []
+        seen: set[str] = set()
+        for reward in self.rewards.all():  # pyright: ignore[reportAttributeAccessIssue]
+            name: str = " ".join((reward.title or "").split())
+            key: str = name.casefold()
+            if not name or key in seen:
+                continue
+            seen.add(key)
+            names.append(name)
+
+        if not names:
+            return ""
+
+        if len(names) == 1:
+            rewards_text: str = names[0]
+        else:
+            rewards_text = f"{', '.join(names[:-1])} and {names[-1]}"
+
+        campaign_name: str = " ".join((self.title or "").split())
+        if not campaign_name:
+            return f"Campaign gives {rewards_text}"
+
+        campaign_suffix: str = (
+            "" if campaign_name.casefold().endswith("campaign") else " campaign"
+        )
+        return f"{campaign_name}{campaign_suffix} gives {rewards_text}"
+
 
 class ChzzkReward(models.Model):
     """Chzzk reward belonging to a campaign."""
