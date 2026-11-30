@@ -31,7 +31,6 @@
             <a href="{% url 'chzzk:campaign_list' %}">Browse all campaigns</a> |
             <a href="https://chzzk.naver.com/" target="_blank" rel="noopener">Visit Chzzk</a>
         </p>
-        {% include "includes/link_footer.html" with rss_url_name="chzzk:campaign_feed" atom_url_name="chzzk:campaign_feed_atom" discord_url_name="chzzk:campaign_feed_discord" api_url_name="api-v1:chzzk-api-v1_stats" docs_url_name="core:docs_rss" %}
     </header>
     <div class="dashboard-layout">
         <aside class="dashboard-toc" aria-label="Chzzk page contents">
@@ -41,9 +40,20 @@
                     {% for game in dashboard_games %}
                         <li>
                             <a class="dashboard-toc-game"
-                               href="{{ game.url }}"
+                               href="#chzzk-game-{{ game.id }}"
                                title="{{ game.name }}"
                                aria-label="Jump to Chzzk game {{ game.name }} section">{{ game.name }}</a>
+                            {% if game.campaigns %}
+                                <ul class="dashboard-toc-sub">
+                                    {% for campaign in game.campaigns %}
+                                        <li>
+                                            <a href="#chzzk-campaign-{{ campaign.campaign_no }}"
+                                               title="{{ campaign.title }}"
+                                               aria-label="Jump to Chzzk campaign {{ campaign.title }}">{{ campaign.title }}</a>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
                         </li>
                     {% endfor %}
                 </ul>
@@ -51,7 +61,10 @@
         </aside>
         <div class="dashboard-content">
             <section aria-labelledby="stats-heading">
-                <h3 id="stats-heading">Archive statistics</h3>
+                <header>
+                    <h3 id="stats-heading">Chzzk campaigns</h3>
+                    {% include "includes/link_footer.html" with rss_url_name="chzzk:campaign_feed" atom_url_name="chzzk:campaign_feed_atom" discord_url_name="chzzk:campaign_feed_discord" api_url_name="api-v1:chzzk-api-v1_stats" docs_url_name="core:docs_rss" %}
+                </header>
                 <div class="stat-grid">
                     <div class="stat-card">
                         <span class="stat-label">Active campaigns</span>
@@ -71,11 +84,20 @@
             <section aria-labelledby="active-campaigns-heading">
                 <header>
                     <h3 id="active-campaigns-heading">Active campaigns (<data value="{{ active_campaigns|length }}">{{ active_campaigns|length }}</data>)</h3>
-                    <p><a href="{% url 'chzzk:campaign_list' %}">View all campaigns &rarr;</a></p>
+                    <p><a href="{% url 'chzzk:campaign_list' %}">View all campaigns →</a></p>
                 </header>
-                {% if active_campaigns %}
-                    {% for campaign in active_campaigns %}
-                        {% include "chzzk/includes/dashboard_campaign.html" with campaign=campaign %}
+                {% if dashboard_games %}
+                    {% for game in dashboard_games %}
+                        <section class="dashboard-game-section"
+                                 id="chzzk-game-{{ game.id }}"
+                                 aria-labelledby="chzzk-game-heading-{{ game.id }}">
+                            <h3 id="chzzk-game-heading-{{ game.id }}">
+                                <a href="{{ game.url }}">{{ game.name }}</a>
+                            </h3>
+                            {% for campaign in game.campaigns %}
+                                {% include "chzzk/includes/dashboard_campaign.html" with campaign=campaign %}
+                            {% endfor %}
+                        </section>
                     {% endfor %}
                 {% else %}
                     <h4>No active Chzzk campaigns right now</h4>

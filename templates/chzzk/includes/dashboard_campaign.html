@@ -3,7 +3,8 @@
         {% if campaign.image_best_url %}
             <a class="dashboard-campaign-image"
                href="{% url 'chzzk:campaign_detail' campaign.campaign_no %}">
-                <img src="{{ campaign.image_best_url }}"
+                <img class="chzzk-campaign-art"
+                     src="{{ campaign.image_best_url }}"
                      alt="Artwork for {{ campaign.title }}"
                      width="120"
                      loading="lazy" />

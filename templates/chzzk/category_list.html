@@ -34,10 +34,11 @@
                         <div>
                             {% if game.image_best_url %}
                                 <a href="{{ game.category_url }}">
-                                    <img src="{{ game.image_best_url }}"
+                                    <img class="chzzk-campaign-art"
+                                         src="{{ game.image_best_url }}"
                                          alt="Artwork for {{ game.category_value }}"
                                          width="180"
-                                         height="240"
+                                         height="180"
                                          loading="lazy" />
                                 </a>
                             {% else %}

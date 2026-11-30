@@ -44,7 +44,6 @@
     <section aria-labelledby="stats-heading">
         <h3 id="stats-heading">Archive statistics</h3>
         <table>
-            <caption>Twitch archive totals</caption>
             <tbody>
                 <tr>
                     <th scope="row">Active drops</th>
@@ -71,7 +70,7 @@
     <section aria-labelledby="active-drops-heading">
         <header>
             <h3 id="active-drops-heading">Active right now</h3>
-            <p>Drops you can still earn, ending soonest first. <a href="{% url 'twitch:campaign_list' %}?status=active">View all campaigns &rarr;</a></p>
+            <p>Drops you can still earn, ending soonest first. <a href="{% url 'twitch:campaign_list' %}?status=active">View all campaigns →</a></p>
         </header>
         {% if featured_campaigns %}
             <table>
@@ -145,7 +144,7 @@
                 <h3 id="reward-campaigns-heading">Open reward campaigns</h3>
                 <p>
                     Limited-time offers from brands that you can unlock by buying or gifting
-                    Twitch subscriptions. <a href="{% url 'twitch:reward_campaign_list' %}">View all rewards &rarr;</a>
+                    Twitch subscriptions. <a href="{% url 'twitch:reward_campaign_list' %}">View all rewards →</a>
                 </p>
             </header>
             <table>
@@ -199,25 +198,45 @@
         <p>Jump straight into campaigns, games, channels and historical data.</p>
         <dl>
             <dt><a href="{% url 'twitch:campaign_list' %}">Campaigns</a></dt>
-            <dd>Active, upcoming and expired drops with rewards.</dd>
+            <dd>
+                Active, upcoming and expired drops with rewards.
+            </dd>
             <dt><a href="{% url 'twitch:reward_campaign_list' %}">Reward campaigns</a></dt>
-            <dd>Brand offers you can claim after linking your account.</dd>
+            <dd>
+                Brand offers you can claim after linking your account.
+            </dd>
             <dt><a href="{% url 'twitch:benefit_list' %}">Benefits</a></dt>
-            <dd>Every reward offered across drop campaigns.</dd>
+            <dd>
+                Every reward offered across drop campaigns.
+            </dd>
             <dt><a href="{% url 'twitch:games_grid' %}">Games</a></dt>
-            <dd>Every game with a campaign in the archive.</dd>
+            <dd>
+                Every game with a campaign in the archive.
+            </dd>
             <dt><a href="{% url 'twitch:org_list' %}">Organizations</a></dt>
-            <dd>Publishers and brands behind drop campaigns.</dd>
+            <dd>
+                Publishers and brands behind drop campaigns.
+            </dd>
             <dt><a href="{% url 'twitch:channel_list' %}">Channels</a></dt>
-            <dd>Participating channels and their campaigns.</dd>
+            <dd>
+                Participating channels and their campaigns.
+            </dd>
             <dt><a href="{% url 'twitch:history' %}">History</a></dt>
-            <dd>A changelog of campaign and reward updates.</dd>
+            <dd>
+                A changelog of campaign and reward updates.
+            </dd>
             <dt><a href="{% url 'twitch:stats' %}">Stats</a></dt>
-            <dd>Archive totals, records and leaderboards.</dd>
+            <dd>
+                Archive totals, records and leaderboards.
+            </dd>
             <dt><a href="{% url 'twitch:badge_list' %}">Badges</a></dt>
-            <dd>Global Twitch chat badges from the API.</dd>
+            <dd>
+                Global Twitch chat badges from the API.
+            </dd>
             <dt><a href="{% url 'twitch:emote_gallery' %}">Emotes</a></dt>
-            <dd>Emotes earned as drop rewards.</dd>
+            <dd>
+                Emotes earned as drop rewards.
+            </dd>
         </dl>
     </section>
     <hr />
@@ -240,7 +259,9 @@
             <ol>
                 <li>Watch participating channels for the required amount of time.</li>
                 <li>Link your game account when the campaign asks for it.</li>
-                <li>Claim the reward from your <a href="https://www.twitch.tv/drops/inventory" target="_blank" rel="noopener">Drops Inventory</a>.</li>
+                <li>Claim the reward from your <a href="https://www.twitch.tv/drops/inventory"
+                                                  target="_blank"
+                                                  rel="noopener">Drops Inventory</a>.</li>
             </ol>
             <p><a href="{% url 'core:about' %}">Learn more about drops</a>.</p>
         </aside>

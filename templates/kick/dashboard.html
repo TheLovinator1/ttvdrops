@@ -27,7 +27,6 @@
             Drop campaigns currently running on Kick, with rewards, participating channels and
             end times. <small>{{ active_campaigns|length }} active campaign{{ active_campaigns|length|pluralize }}.</small>
         </p>
-        {% include "includes/link_footer.html" with rss_url_name="kick:campaign_feed" atom_url_name="kick:campaign_feed_atom" discord_url_name="kick:campaign_feed_discord" api_url_name="api-v1:kick-api-v1_list_campaigns" docs_url_name="core:docs_rss" external_url="https://web.kick.com/api/v1/drops/campaigns" external_label="upstream api" %}
     </header>
     <div class="dashboard-layout">
         <aside class="dashboard-toc" aria-label="Kick drops table of contents">
@@ -48,6 +47,10 @@
             </nav>
         </aside>
         <div class="dashboard-content">
+            <header>
+                <h2>Active campaigns (<data value="{{ active_campaigns|length }}">{{ active_campaigns|length }}</data>)</h2>
+                {% include "includes/link_footer.html" with rss_url_name="kick:campaign_feed" atom_url_name="kick:campaign_feed_atom" discord_url_name="kick:campaign_feed_discord" api_url_name="api-v1:kick-api-v1_list_campaigns" docs_url_name="core:docs_rss" external_url="https://web.kick.com/api/v1/drops/campaigns" external_label="upstream api" %}
+            </header>
             {% if kick_campaigns_by_game %}
                 {% for game_id, game_data in kick_campaigns_by_game.items %}
                     {% include "kick/includes/dashboard_game.html" with game_id=game_id game_data=game_data %}

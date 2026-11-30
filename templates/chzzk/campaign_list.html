@@ -47,10 +47,11 @@
                 <article class="campaign-card">
                     {% if c.image_best_url %}
                         <a href="{% url 'chzzk:campaign_detail' c.campaign_no %}">
-                            <img src="{{ c.image_best_url }}"
+                            <img class="chzzk-campaign-art"
+                                 src="{{ c.image_best_url }}"
                                  alt="Artwork for {{ c.title }}"
                                  width="240"
-                                 height="135"
+                                 height="240"
                                  loading="lazy" />
                         </a>
                     {% else %}

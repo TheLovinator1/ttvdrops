@@ -247,13 +247,18 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         ).count(),
         "total_rewards": models.ChzzkReward.objects.count(),
     }
-    dashboard_games: OrderedDict[str, dict[str, str]] = OrderedDict()
+    dashboard_games: OrderedDict[str, dict[str, Any]] = OrderedDict()
     for campaign in active_campaigns:
-        if campaign.category_id not in dashboard_games:
-            dashboard_games[campaign.category_id] = {
+        game = dashboard_games.setdefault(
+            campaign.category_id,
+            {
+                "id": campaign.category_id,
                 "name": campaign.category_display,
                 "url": campaign.category_url,
-            }
+                "campaigns": [],
+            },
+        )
+        game["campaigns"].append(campaign)
 
     active_count: int = counts["active_campaigns"]
     game_count: int = len(dashboard_games)
@@ -763,7 +768,7 @@ def campaign_detail_view(  # ruff:ignore[too-many-locals]
         HttpResponse: The HTTP response containing the rendered campaign detail page.
     """
     campaign: models.ChzzkCampaign = get_object_or_404(
-        models.ChzzkCampaign,
+        models.ChzzkCampaign.objects.prefetch_related("rewards"),
         campaign_no=campaign_no,
     )
     now = timezone.now()

@@ -1126,16 +1126,11 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         elif min_watch:
             watch_range = format_minutes_range(min_watch, min_watch)
 
-        # Get the publisher (first owner, if any)
-        owners: list[Organization] = getattr(game, "owners_for_dashboard", [])
-        publisher: str = owners[0].name if owners else ""
-
         twitch_campaigns_by_game[game_id]["campaigns"].append({
             "campaign": campaign,
             "allowed_channels": getattr(campaign, "channels_ordered", []),
             "benefits": benefits_list,
             "watch_range": watch_range,
-            "publisher": publisher,
         })
 
     active_kick_campaigns: QuerySet[KickDropCampaign] = (

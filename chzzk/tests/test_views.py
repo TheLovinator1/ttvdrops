@@ -244,6 +244,46 @@ class ChzzkDashboardViewTests(TestCase):
         assert "100" in content
         assert "No" in content  # ios_based_reward=False
 
+    def test_campaign_detail_view_fetches_rewards_once(self) -> None:
+        """Rendering a campaign detail page should query rewards only once."""
+        now: datetime = timezone.now()
+        campaign: ChzzkCampaign = ChzzkCampaign.objects.create(
+            campaign_no=2002,
+            title="Campaign Detail Query Test",
+            description="",
+            category_type="game",
+            category_id="1",
+            category_value="TestGame",
+            service_id="chzzk",
+            state="ACTIVE",
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=1),
+            has_ios_based_reward=False,
+            drops_campaign_not_started=False,
+            source_api="unit-test",
+        )
+        campaign.rewards.create(  # pyright: ignore[reportAttributeAccessIssue]
+            reward_no=11,
+            title="Reward B",
+            reward_type="ITEM",
+            campaign_reward_type="Standard",
+            condition_type="watch",
+            condition_for_minutes=15,
+            ios_based_reward=False,
+            code_remaining_count=100,
+        )
+
+        with CaptureQueriesContext(connection) as queries:
+            response: _MonkeyPatchedWSGIResponse = self.client.get(
+                reverse("chzzk:campaign_detail", args=[campaign.campaign_no]),
+            )
+
+        assert response.status_code == 200
+        reward_queries: list[str] = [
+            query["sql"] for query in queries if "chzzk_chzzkreward" in query["sql"]
+        ]
+        assert len(reward_queries) == 1
+
     def test_campaign_feed_only_includes_campaigns_with_raw_json(self) -> None:
         """Test that the RSS feed only includes campaigns with raw JSON data."""
         now: datetime = timezone.now()
