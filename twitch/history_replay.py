@@ -29,6 +29,7 @@ from twitch.models import TimeBasedDrop
 from twitch.utils import merge_channel_names
 from twitch.utils import normalize_twitch_image_url
 from twitch.utils import parse_date
+from twitch.utils import prefer_earliest_benefit_snapshot
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -407,6 +408,22 @@ class HistoryReplay:
             )
             if org is not None:
                 updates["owner_organization_id"] = org.pk
+
+        previous: dict[str, Any] | None = self._snapshots.get(
+            (DropBenefit, int(live_benefit.pk)),
+        )
+        existing_created_at = (
+            previous.get("created_at")
+            if previous is not None
+            else live_benefit.created_at
+        )
+        if not prefer_earliest_benefit_snapshot(
+            existing_created_at,
+            updates.get("created_at"),
+        ):
+            updates.pop("created_at", None)
+            updates.pop("is_ios_available", None)
+
         self._emit(DropBenefit, live_benefit, updates)
 
         live_edge = self._live_edge(drop, live_benefit)

@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% load image_tags %}
+{% load twitch_tags %}
+{% block content %}
+    <header>
+        <nav aria-label="Breadcrumb">
+            <ol>
+                <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
+                <li aria-current="page">Benefits</li>
+            </ol>
+        </nav>
+        <h1>Twitch Drop Benefits</h1>
+        <p>
+            Every reward offered by Twitch drop campaigns, including emotes, badges, skins, and in-game items.
+            <small>
+                {% if benefits.paginator %}
+                    {{ benefits.paginator.count }} benefit{{ benefits.paginator.count|pluralize }}
+                {% else %}
+                    {{ benefits|length }} benefit{{ benefits|length|pluralize }}
+                {% endif %}
+            </small>
+        </p>
+    </header>
+    <section aria-label="Filters">
+        <h3>Search benefits</h3>
+        <form method="get" action="{% url 'twitch:benefit_list' %}">
+            <p>
+                <label for="benefit-search">Search benefits:</label>
+                <input type="search"
+                       id="benefit-search"
+                       name="search"
+                       value="{{ search_query|default:'' }}"
+                       placeholder="Search by name, type, or Twitch ID..." />
+                <button type="submit">Search</button>
+                {% if search_query %}<a href="{% url 'twitch:benefit_list' %}">Reset</a>{% endif %}
+            </p>
+        </form>
+    </section>
+    <nav aria-label="Sort benefits">
+        <p>
+            Sort by:
+            <a href="{% url 'twitch:benefit_list' %}?sort=created{% if search_query %}&search={{ search_query|urlencode }}{% endif %}"
+               {% if selected_sort == "created" %}aria-current="true"{% endif %}>Newest</a>
+            |
+            <a href="{% url 'twitch:benefit_list' %}?sort=campaigns{% if search_query %}&search={{ search_query|urlencode }}{% endif %}"
+               {% if selected_sort == "campaigns" %}aria-current="true"{% endif %}>Campaigns</a>
+            |
+            <a href="{% url 'twitch:benefit_list' %}?sort=drops{% if search_query %}&search={{ search_query|urlencode }}{% endif %}"
+               {% if selected_sort == "drops" %}aria-current="true"{% endif %}>Drops</a>
+            |
+            <a href="{% url 'twitch:benefit_list' %}?sort=name{% if search_query %}&search={{ search_query|urlencode }}{% endif %}"
+               {% if selected_sort == "name" %}aria-current="true"{% endif %}>Name</a>
+        </p>
+    </nav>
+    {% if benefits %}
+        <table>
+            <caption>Twitch drop benefits in the archive</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Benefit</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">iOS</th>
+                    <th scope="col">Campaigns</th>
+                    <th scope="col">Drops</th>
+                    <th scope="col">Created on Twitch</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for benefit in benefits %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">
+                                {% if benefit.image_best_url %}
+                                    {% picture benefit.image_best_url alt=benefit.name width=32 height=32 %}
+                                {% endif %}
+                                <strong>{{ benefit.name }}</strong>
+                            </a>
+                        </td>
+                        <td>
+                            {% if benefit.distribution_type %}
+                                <span class="badge">{{ benefit.distribution_type|humanize_code }}</span>
+                            {% else %}
+                                <small>Unknown</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if benefit.is_ios_available %}
+                                Yes
+                            {% else %}
+                                <small>No</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <data value="{{ benefit.campaign_count }}">{{ benefit.campaign_count }}</data>
+                        </td>
+                        <td>
+                            <data value="{{ benefit.drop_count }}">{{ benefit.drop_count }}</data>
+                        </td>
+                        <td>
+                            {% if benefit.created_at %}
+                                <time datetime="{{ benefit.created_at|date:'c' }}"
+                                      title="{{ benefit.created_at|date:'DATETIME_FORMAT' }}">{{ benefit.created_at|date:"M j, Y H:i" }}</time>
+                            {% else %}
+                                <small>Unknown</small>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <h3>No Benefits Found</h3>
+        {% if search_query %}
+            <p>No benefits match your search for &ldquo;{{ search_query }}&rdquo;. Try a different search term.</p>
+            <p><a href="{% url 'twitch:benefit_list' %}">Clear Search</a></p>
+        {% else %}
+            <p>No Twitch drop benefits are available yet.</p>
+        {% endif %}
+    {% endif %}
+    {% if benefits.has_other_pages %}
+        <nav aria-label="Benefit pages">
+            <p>
+                {% if benefits.has_previous %}
+                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page=1" aria-label="First page">&laquo;</a>
+                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ benefits.previous_page_number }}" aria-label="Previous">Previous</a>
+                {% else %}
+                    &laquo; Previous
+                {% endif %}
+                {% for num in benefits.paginator.page_range %}
+                    {% if benefits.number == num %}
+                        <strong aria-current="page">{{ num }}</strong>
+                    {% elif num > benefits.number|add:"-10" and num < benefits.number|add:"10" %}
+                        <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ num }}">{{ num }}</a>
+                    {% elif num == 1 or num == benefits.paginator.num_pages %}
+                        <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ num }}">{{ num }}</a>
+                    {% elif num == benefits.number|add:"-10" or num == benefits.number|add:"10" %}
+                        &hellip;
+                    {% endif %}
+                {% endfor %}
+                {% if benefits.has_next %}
+                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ benefits.next_page_number }}">Next</a>
+                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ benefits.paginator.num_pages }}" aria-label="Last page">&raquo;</a>
+                {% else %}
+                    Next &raquo;
+                {% endif %}
+            </p>
+            <p>
+                <small>
+                    Showing {{ benefits.start_index }} to {{ benefits.end_index }} of
+                    {{ benefits.paginator.count }} benefits
+                    (Page {{ benefits.number }} of {{ benefits.paginator.num_pages }}).
+                </small>
+            </p>
+        </nav>
+    {% endif %}
+{% endblock content %}

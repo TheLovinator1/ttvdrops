@@ -31,7 +31,7 @@
     </header>
     <div class="dashboard-layout">
         <aside class="dashboard-toc" aria-label="Kick drops table of contents">
-            <h3 class="dashboard-toc-title">On this page</h3>
+            <h2 class="dashboard-toc-title">On this page</h2>
             <nav aria-label="On this page">
                 {% for game_id, game_data in kick_campaigns_by_game.items %}
                     <p><strong>{{ game_data.name }}</strong></p>
@@ -39,7 +39,8 @@
                         {% for campaign_data in game_data.campaigns %}
                             <li>
                                 <a href="#kick-campaign-{{ campaign_data.campaign.kick_id }}"
-                                   title="{{ campaign_data.campaign.name }}">{{ campaign_data.campaign.name }}</a>
+                                   title="{{ campaign_data.campaign.name }}"
+                                   aria-label="Jump to Kick campaign {% if game_data.kick_id %}{{ game_data.name }}{% elif game_data.organizations %}{{ game_data.organizations.0.name }}{% else %}Uncategorized{% endif %}: {{ campaign_data.campaign.name }}">{{ campaign_data.campaign.name }}</a>
                             </li>
                         {% endfor %}
                     </ul>

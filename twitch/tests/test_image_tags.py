@@ -1,4 +1,5 @@
 import inspect
+from unittest.mock import patch
 
 from django.template import Context
 from django.template import Template
@@ -92,6 +93,34 @@ class TestGetFormatUrl:
         """Test full URL with domain."""
         result: str = get_format_url("https://example.com/img/photo.jpg", "avif")
         assert result == "https://example.com/img/photo.avif"
+
+    def test_uses_sized_thumbnail_when_present(self) -> None:
+        """A pre-generated thumbnail should be used for the requested size."""
+        with patch(
+            "twitch.templatetags.image_tags.default_storage.exists",
+            return_value=True,
+        ):
+            result: str = get_format_url(
+                "/media/games/box_art/game.jpg",
+                "webp",
+                width=64,
+                height=85,
+            )
+        assert result == "/media/games/box_art/game_64x85.webp"
+
+    def test_falls_back_when_sized_thumbnail_is_missing(self) -> None:
+        """Missing thumbnails should keep using the normal modern-format URL."""
+        with patch(
+            "twitch.templatetags.image_tags.default_storage.exists",
+            return_value=False,
+        ):
+            result: str = get_format_url(
+                "/media/games/box_art/game.jpg",
+                "webp",
+                width=64,
+                height=85,
+            )
+        assert result == "/media/games/box_art/game.webp"
 
 
 class TestPictureTag:

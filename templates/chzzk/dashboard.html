@@ -35,12 +35,14 @@
     </header>
     <div class="dashboard-layout">
         <aside class="dashboard-toc" aria-label="Chzzk page contents">
-            <h3 class="dashboard-toc-title">Games</h3>
+            <h2 class="dashboard-toc-title">Games</h2>
             <nav aria-label="Games on this page">
                 <ul>
                     {% for game in dashboard_games %}
                         <li>
-                            <a href="{{ game.url }}" title="{{ game.name }}">{{ game.name }}</a>
+                            <a href="{{ game.url }}"
+                               title="{{ game.name }}"
+                               aria-label="Jump to Chzzk game {{ game.name }} section">{{ game.name }}</a>
                         </li>
                     {% endfor %}
                 </ul>

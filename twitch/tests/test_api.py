@@ -370,6 +370,53 @@ class TwitchApiV1TestCase(TestCase):
         #   7. active campaign count for game
         assert len(capture) <= 7
 
+    def test_v1_benefit_list(self) -> None:
+        """Return paginated benefits with campaign and drop counts."""
+        response = self.client.get("/api/v1/twitch/benefits/")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total"] == 1
+        item = data["items"][0]
+        assert item["twitch_id"] == "benefit123"
+        assert item["name"] == "Test Benefit"
+        assert item["distribution_type"] == "ITEM"
+        assert item["campaign_count"] == 1
+        assert item["drop_count"] == 1
+        assert item["added_at"]
+        assert item["updated_at"]
+
+    def test_v1_benefit_list_filters_by_game_and_type(self) -> None:
+        """Filter benefits by game and distribution type."""
+        response = self.client.get(
+            f"/api/v1/twitch/benefits/?game={self.game.twitch_id}"
+            "&distribution_type=item",
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total"] == 1
+        assert data["items"][0]["twitch_id"] == "benefit123"
+
+    def test_v1_benefit_detail(self) -> None:
+        """Return the campaigns and drops where a benefit appeared."""
+        response = self.client.get("/api/v1/twitch/benefits/benefit123/")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["twitch_id"] == "benefit123"
+        assert data["campaigns"][0]["campaign"]["twitch_id"] == "campaign123"
+        drop = data["campaigns"][0]["drops"][0]
+        assert drop["twitch_id"] == "drop123"
+        assert drop["required_minutes_watched"] == 30
+        assert drop["entitlement_limit"] == 1
+
+    def test_v1_benefit_detail_not_found(self) -> None:
+        """Return 404 for an unknown benefit."""
+        response = self.client.get("/api/v1/twitch/benefits/missing/")
+
+        assert response.status_code == 404
+
     def test_v1_all_endpoints_handle_multiple_rows(self) -> None:
         """Exercise all v1 routes with enough rows to catch deferred loads."""
         self._create_secondary_api_fixture()
@@ -378,12 +425,15 @@ class TwitchApiV1TestCase(TestCase):
             ("/api/v1/twitch/games/?page_size=50", 2),
             ("/api/v1/twitch/organizations/?page_size=50", 2),
             ("/api/v1/twitch/channels/?page_size=50", 2),
+            ("/api/v1/twitch/benefits/?page_size=50", 2),
             ("/api/v1/twitch/reward-campaigns/?page_size=50", 2),
             ("/api/v1/twitch/badges/?page_size=50", 2),
         ]
         detail_urls = [
             "/api/v1/twitch/campaigns/campaign123/",
             "/api/v1/twitch/campaigns/campaign456/",
+            "/api/v1/twitch/benefits/benefit123/",
+            "/api/v1/twitch/benefits/benefit456/",
             "/api/v1/twitch/games/game123/",
             "/api/v1/twitch/games/game456/",
             "/api/v1/twitch/organizations/org123/",
@@ -419,6 +469,7 @@ class TwitchApiV1TestCase(TestCase):
         """Return v1 list responses for all Twitch API collections."""
         checks = [
             ("/api/v1/twitch/games/", "game123"),
+            ("/api/v1/twitch/benefits/", "benefit123"),
             ("/api/v1/twitch/organizations/", "org123"),
             ("/api/v1/twitch/channels/", "channel123"),
             ("/api/v1/twitch/reward-campaigns/", "reward123"),

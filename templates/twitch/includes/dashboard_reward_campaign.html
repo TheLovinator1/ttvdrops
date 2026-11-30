@@ -4,16 +4,16 @@
         {% if campaign.image_best_url %}
             <a class="dashboard-campaign-image"
                href="{% url 'twitch:reward_campaign_detail' campaign.twitch_id %}">
-                {% picture campaign.image_best_url alt="Artwork for "|add:campaign.name width=120 %}
+                {% picture campaign.image_best_url alt="Artwork for "|add:campaign.name width=120 height=160 %}
             </a>
         {% endif %}
         <div class="dashboard-campaign-content">
             <header>
-                <h4>
+                <h3>
                     <a href="{% url 'twitch:reward_campaign_detail' campaign.twitch_id %}">
                         {% if campaign.brand %}{{ campaign.brand }}: {% endif %}{{ campaign.name }}
                     </a>
-                </h4>
+                </h3>
                 <p class="dashboard-campaign-meta">
                     {% if campaign.brand %}
                         <span>Brand: <strong>{{ campaign.brand }}</strong></span>
@@ -55,11 +55,7 @@
                        href="{% url 'twitch:reward_campaign_detail' campaign.twitch_id %}#reward-{{ reward.twitch_id }}"
                        title="{{ reward.name }}">
                         {% if reward.image_best_url %}
-                            <img src="{{ reward.image_best_url }}"
-                                 alt=""
-                                 width="32"
-                                 height="32"
-                                 loading="lazy" />
+                            {% picture reward.image_best_url alt="" width=32 height=32 %}
                         {% endif %}
                         <span class="dashboard-reward-name">{{ reward.name }}</span>
                     </a>

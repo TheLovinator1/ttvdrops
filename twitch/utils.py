@@ -202,6 +202,29 @@ def merge_display_names(
     return merged
 
 
+def prefer_earliest_benefit_snapshot(
+    existing_created_at: datetime | None,
+    incoming_created_at: datetime | None,
+) -> bool:
+    """Return whether an incoming benefit snapshot is canonical.
+
+    Twitch reuses one benefit ID across multiple campaigns, but some
+    campaigns expose a later/synthetic ``createdAt`` value and a different
+    iOS-availability flag. Keeping the earliest creation time gives a stable
+    canonical snapshot and stops those duplicate entries from flapping.
+
+    Args:
+        existing_created_at: Creation time already stored for the benefit.
+        incoming_created_at: Creation time from the incoming snapshot.
+
+    Returns:
+        True when the incoming snapshot may update the benefit.
+    """
+    if existing_created_at is None or incoming_created_at is None:
+        return True
+    return incoming_created_at <= existing_created_at
+
+
 def merge_channel_names(
     existing_display_name: str,
     existing_display_names: list[str] | None,

@@ -4,10 +4,10 @@
         {% if game_data.image %}
             {% if game_data.kick_id %}
                 <a href="{% url 'kick:game_detail' game_data.kick_id %}">
-                    {% picture game_data.image alt="Image for "|add:game_data.name width=96 %}
+                    {% picture game_data.image alt="Image for "|add:game_data.name width=96 height=128 %}
                 </a>
             {% else %}
-                {% picture game_data.image alt="Image for "|add:game_data.name width=96 %}
+                {% picture game_data.image alt="Image for "|add:game_data.name width=96 height=128 %}
             {% endif %}
         {% endif %}
         <div>
@@ -41,10 +41,7 @@
                         {% if campaign_image %}
                             <a class="dashboard-campaign-image"
                                href="{% url 'kick:campaign_detail' campaign.kick_id %}">
-                                <img src="{{ campaign_image }}"
-                                     alt="Artwork for {{ campaign.name }}"
-                                     width="120"
-                                     loading="lazy" />
+                                {% picture campaign_image alt="Artwork for "|add:campaign.name width=120 height=160 %}
                             </a>
                         {% endif %}
                     {% endwith %}
@@ -87,11 +84,7 @@
                                        href="{% url 'kick:campaign_detail' campaign.kick_id %}#reward-{{ reward.kick_id }}"
                                        title="{{ reward.name }}">
                                         {% if reward.image_best_url %}
-                                            <img src="{{ reward.image_best_url }}"
-                                                 alt=""
-                                                 width="32"
-                                                 height="32"
-                                                 loading="lazy" />
+                                            {% picture reward.image_best_url alt="" width=32 height=32 %}
                                         {% endif %}
                                         <span class="dashboard-reward-name">{{ reward.name }}</span>
                                         {% if reward.required_units %}

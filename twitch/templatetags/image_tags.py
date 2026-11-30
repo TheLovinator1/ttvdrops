@@ -13,12 +13,19 @@ register = template.Library()
 logger = logging.getLogger("ttvdrops.image_tags")
 
 
-def get_format_url(image_url: str, fmt: str) -> str:
+def get_format_url(
+    image_url: str,
+    fmt: str,
+    width: int | None = None,
+    height: int | None = None,
+) -> str:
     """Convert an image URL to a different format.
 
     Args:
         image_url: The original image URL
         fmt: The target format (webp or avif)
+        width: Rendered width, used to prefer a pre-generated thumbnail
+        height: Rendered height, used to prefer a pre-generated thumbnail
 
     Returns:
         The URL with the new format extension
@@ -37,6 +44,16 @@ def get_format_url(image_url: str, fmt: str) -> str:
     # Replace extension with new format using string manipulation to preserve forward slashes
     # (Path would convert to backslashes on Windows)
     dot_index = path.rfind(".")
+    media_url: str = settings.MEDIA_URL or "/media/"
+    if width and height and path.startswith(media_url):
+        sized_path: str = f"{path[:dot_index]}_{width}x{height}.{fmt}"
+        name: str = sized_path[len(media_url) :].lstrip("/")
+        try:
+            if default_storage.exists(name):
+                return parsed._replace(path=sized_path).geturl()
+        except (ValueError, OSError) as exc:
+            logger.debug("Error while resolving media thumbnail %s: %s", name, exc)
+
     new_path = path[:dot_index] + f".{fmt}"
 
     # Reconstruct URL with new path
@@ -100,8 +117,8 @@ def picture(  # ruff:ignore[too-many-positional-arguments]
         )
 
     # Generate URLs for modern formats
-    avif_url: str = get_format_url(src, "avif")
-    webp_url: str = get_format_url(src, "webp")
+    avif_url: str = get_format_url(src, "avif", width, height)
+    webp_url: str = get_format_url(src, "webp", width, height)
 
     # Build source elements using format_html for safety
     sources: list[SafeString] = []

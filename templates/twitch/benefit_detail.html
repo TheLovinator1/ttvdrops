@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% load image_tags %}
+{% load twitch_tags %}
+{% block content %}
+    <nav aria-label="Breadcrumb">
+        <ol>
+            <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+            <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
+            <li><a href="{% url 'twitch:benefit_list' %}">Benefits</a></li>
+            <li aria-current="page">{{ benefit.name }}</li>
+        </ol>
+    </nav>
+    <header>
+        <div class="detail-header">
+            <div class="detail-media">
+                {% if benefit.image_best_url %}
+                    {% picture benefit.image_best_url alt="Artwork for "|add:benefit.name width=160 %}
+                {% else %}
+                    <small>No image</small>
+                {% endif %}
+            </div>
+            <div class="detail-body">
+                <h1>{{ benefit.name }}</h1>
+                <p>
+                    {% if benefit.is_ios_available %}<span class="badge">iOS available</span>{% endif %}
+                    {% if benefit.distribution_type %}<span class="badge">{{ benefit.distribution_type|humanize_code }}</span>{% endif %}
+                    {% if campaign_count %}
+                        | Appeared in {{ campaign_count }} campaign{{ campaign_count|pluralize }}
+                    {% endif %}
+                </p>
+                <dl>
+                    {% if benefit.created_at %}
+                        <dt>Created on Twitch</dt>
+                        <dd>
+                            <time datetime="{{ benefit.created_at|date:'c' }}"
+                                  title="{{ benefit.created_at|date:'DATETIME_FORMAT' }}">{{ benefit.created_at|date:"M j, Y H:i" }}</time>
+                        </dd>
+                    {% endif %}
+                    <dt>Entitlement limit</dt>
+                    <dd>{{ benefit.entitlement_limit }}</dd>
+                    <dt>Twitch ID</dt>
+                    <dd><code>{{ benefit.twitch_id }}</code></dd>
+                </dl>
+            </div>
+        </div>
+    </header>
+    <section aria-labelledby="benefit-campaigns-heading">
+        <h2 id="benefit-campaigns-heading">
+            Campaigns
+            {% if campaign_count %}(<data value="{{ campaign_count }}">{{ campaign_count }}</data>){% endif %}
+        </h2>
+        {% if campaign_entries %}
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Campaign</th>
+                        <th scope="col">Game</th>
+                        <th scope="col">Drops</th>
+                        <th scope="col">Campaign dates</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for entry in campaign_entries %}
+                        {% with campaign=entry.campaign %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
+                                    {% if campaign.name != campaign.clean_name %}
+                                        <br />
+                                        <small>{{ campaign.name }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if campaign.game %}
+                                        <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name|default:campaign.game.name }}</a>
+                                    {% else %}
+                                        Unknown Game
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% for item in entry.drops %}
+                                        <div>
+                                            {{ item.drop.name }}
+                                            {% if item.drop.required_minutes_watched %}
+                                                <small>({{ item.drop.required_minutes_watched }} minutes)</small>
+                                            {% endif %}
+                                            {% if item.entitlement_limit != benefit.entitlement_limit %}
+                                                <small>· limit {{ item.entitlement_limit }}</small>
+                                            {% endif %}
+                                        </div>
+                                    {% endfor %}
+                                </td>
+                                <td>
+                                    {% if campaign.start_at and campaign.end_at %}
+                                        <time datetime="{{ campaign.start_at|date:'c' }}"
+                                              title="{{ campaign.start_at|date:'DATETIME_FORMAT' }}">{{ campaign.start_at|date:"M j, Y" }}</time>
+                                        –
+                                        <time datetime="{{ campaign.end_at|date:'c' }}"
+                                              title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|date:"M j, Y" }}</time>
+                                    {% else %}
+                                        Unknown
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endwith %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p>This benefit has not been linked to any campaigns yet.</p>
+        {% endif %}
+    </section>
+{% endblock content %}

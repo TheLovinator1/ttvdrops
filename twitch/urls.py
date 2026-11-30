@@ -58,6 +58,14 @@ urlpatterns: list[URLPattern | URLResolver] = [
         views.drop_campaign_detail_view,
         name="campaign_detail",
     ),
+    # /twitch/benefits/
+    path("benefits/", views.benefit_list_view, name="benefit_list"),
+    # /twitch/benefits/<twitch_id>/
+    path(
+        "benefits/<str:twitch_id>/",
+        views.benefit_detail_view,
+        name="benefit_detail",
+    ),
     # /twitch/campaigns/<twitch_id>/history/
     path(
         "campaigns/<str:twitch_id>/history/",

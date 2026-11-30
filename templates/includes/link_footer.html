@@ -23,9 +23,18 @@
                     {% endif %}
                 </div>
                 <div>
-                    {% if rss_url_name %}<a href="{% url rss_url_name %}">[rss]</a>{% endif %}
-                    {% if atom_url_name %}<a href="{% url atom_url_name %}">[atom]</a>{% endif %}
-                    {% if discord_url_name %}<a href="{% url discord_url_name %}">[discord-flavored]</a>{% endif %}
+                    {% if rss_url_name %}
+                        <a href="{% url rss_url_name %}"
+                           {% if link_context %}aria-label="{{ link_context }} RSS feed"{% endif %}>[rss]</a>
+                    {% endif %}
+                    {% if atom_url_name %}
+                        <a href="{% url atom_url_name %}"
+                           {% if link_context %}aria-label="{{ link_context }} Atom feed"{% endif %}>[atom]</a>
+                    {% endif %}
+                    {% if discord_url_name %}
+                        <a href="{% url discord_url_name %}"
+                           {% if link_context %}aria-label="{{ link_context }} Discord feed"{% endif %}>[discord-flavored]</a>
+                    {% endif %}
                 </div>
             </div>
         {% endif %}
@@ -49,7 +58,11 @@
                     {% endif %}
                 </div>
                 <div>
-                    {% if api_url_name %}<a class="bracket-link" href="{% url api_url_name %}">{{ api_label|default:"API" }}</a>{% endif %}
+                    {% if api_url_name %}
+                        <a class="bracket-link"
+                           href="{% url api_url_name %}"
+                           {% if link_context %}aria-label="{{ link_context }} API"{% endif %}>{{ api_label|default:"API" }}</a>
+                    {% endif %}
                 </div>
             </div>
         {% endif %}

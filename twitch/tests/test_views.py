@@ -3943,6 +3943,10 @@ class TestSitemapView:
         )
 
         badge: ChatBadgeSet = ChatBadgeSet.objects.create(set_id="badge1")
+        benefit: DropBenefit = DropBenefit.objects.create(
+            twitch_id="sitemap-benefit",
+            name="Sitemap Benefit",
+        )
         return {
             "org": org,
             "game": game,
@@ -3952,6 +3956,7 @@ class TestSitemapView:
             "kick_active": kick_active,
             "kick_inactive": kick_inactive,
             "badge": badge,
+            "benefit": benefit,
         }
 
     def test_sitemap_view_returns_xml(
@@ -4213,6 +4218,17 @@ class TestSitemapView:
         )
         content: str = response.content.decode()
         assert f"/twitch/channels/{channel.twitch_id}/" in content
+
+    def test_sitemap_contains_benefit_detail_pages(
+        self,
+        client: Client,
+        sample_entities: dict[str, Any],
+    ) -> None:
+        """Test sitemap includes shared benefit detail pages."""
+        benefit: DropBenefit = sample_entities["benefit"]
+        response: _MonkeyPatchedWSGIResponse = client.get("/sitemap-twitch-others.xml")
+        content: str = response.content.decode()
+        assert f"/benefits/{benefit.twitch_id}/" in content
 
     def test_sitemap_contains_badge_detail_pages(
         self,
@@ -5789,6 +5805,17 @@ class TestTwitchEndpointSEO:
             display_name="SEO Channel",
         )
         badge_set: ChatBadgeSet = ChatBadgeSet.objects.create(set_id="seo-badges")
+        benefit: DropBenefit = DropBenefit.objects.create(
+            twitch_id="seo-benefit",
+            name="SEO Benefit",
+            image_asset_url="https://example.com/seo-benefit.png",
+        )
+        drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+            twitch_id="seo-benefit-drop",
+            name="SEO Benefit Drop",
+            campaign=campaign,
+        )
+        DropBenefitEdge.objects.create(drop=drop, benefit=benefit)
         return {
             "org": org,
             "game": game,
@@ -5796,6 +5823,7 @@ class TestTwitchEndpointSEO:
             "reward": reward,
             "channel": channel,
             "badge_set": badge_set,
+            "benefit": benefit,
         }
 
     @pytest.mark.parametrize(
@@ -5803,6 +5831,8 @@ class TestTwitchEndpointSEO:
         [
             ("campaign_list", None),
             ("campaign_detail", "campaign"),
+            ("benefit_list", None),
+            ("benefit_detail", "benefit"),
             ("games_grid", None),
             ("games_list", None),
             ("game_detail", "game"),
@@ -5859,6 +5889,27 @@ class TestTwitchEndpointSEO:
             assert urls[0] == "https://ttvdrops.lovinator.space/"
             assert all("/twitch/" in url for url in urls[1:])
 
+    def test_benefit_breadcrumb_uses_campaign_parent(
+        self,
+        client: Client,
+        seo_objects: dict[str, Any],
+    ) -> None:
+        """Benefit breadcrumbs should include the campaigns archive parent."""
+        benefit: DropBenefit = seo_objects["benefit"]
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:benefit_detail", args=[benefit.twitch_id]),
+        )
+
+        crumbs: dict[str, Any] = json.loads(response.context["breadcrumb_schema"])
+        urls: list[str] = [item["item"] for item in crumbs["itemListElement"]]
+        assert urls == [
+            "https://ttvdrops.lovinator.space/",
+            "https://ttvdrops.lovinator.space/twitch/",
+            "https://ttvdrops.lovinator.space/twitch/benefits/",
+            f"https://ttvdrops.lovinator.space/twitch/benefits/{benefit.twitch_id}/",
+        ]
+        assert response.context["page_image"] == "https://example.com/seo-benefit.png"
+
     def test_organization_breadcrumb_uses_twitch_urls(
         self,
         client: Client,
@@ -5878,3 +5929,224 @@ class TestTwitchEndpointSEO:
             "https://ttvdrops.lovinator.space/twitch/organizations/",
             f"https://ttvdrops.lovinator.space/twitch/organizations/{org.twitch_id}/",
         ]
+
+
+@pytest.mark.django_db
+class TestBenefitDetailView:
+    """Tests for the shared-benefit detail page."""
+
+    def test_lists_every_campaign_using_the_benefit(self, client: Client) -> None:
+        """A benefit link should show all campaigns sharing its Twitch ID."""
+        game: Game = Game.objects.create(
+            twitch_id="benefit-game",
+            name="Benefit Game",
+            display_name="Benefit Game",
+        )
+        benefit: DropBenefit = DropBenefit.objects.create(
+            twitch_id="shared-benefit",
+            name="Dragonfire Chest",
+        )
+        campaigns: list[DropCampaign] = [
+            DropCampaign.objects.create(
+                twitch_id=f"benefit-campaign-{index}",
+                name=f"Benefit Campaign {index}",
+                game=game,
+            )
+            for index in range(2)
+        ]
+        for index, campaign in enumerate(campaigns):
+            drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+                twitch_id=f"benefit-drop-{index}",
+                name="Dragonfire Chest",
+                campaign=campaign,
+            )
+            DropBenefitEdge.objects.create(
+                drop=drop,
+                benefit=benefit,
+                entitlement_limit=1,
+            )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:benefit_detail", args=[benefit.twitch_id]),
+        )
+
+        assert response.status_code == 200
+        content: str = response.content.decode("utf-8")
+        assert "Dragonfire Chest" in content
+        for campaign in campaigns:
+            assert campaign.name in content
+            assert (
+                reverse(
+                    "twitch:campaign_detail",
+                    args=[campaign.twitch_id],
+                )
+                in content
+            )
+
+    def test_missing_benefit_returns_404(self, client: Client) -> None:
+        """Unknown benefit IDs should return 404."""
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:benefit_detail", args=["missing-benefit"]),
+        )
+        assert response.status_code == 404
+
+
+@pytest.mark.django_db
+class TestBenefitListView:
+    """Tests for the benefit index page."""
+
+    def test_lists_benefits_with_campaign_counts(self, client: Client) -> None:
+        """The benefit list should show searchable benefits and counts."""
+        game: Game = Game.objects.create(
+            twitch_id="benefit-list-game",
+            name="Benefit List Game",
+            display_name="Benefit List Game",
+        )
+        benefit: DropBenefit = DropBenefit.objects.create(
+            twitch_id="benefit-list-item",
+            name="Benefit List Item",
+            distribution_type="EMOTE",
+        )
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="benefit-list-campaign",
+            name="Benefit List Campaign",
+            game=game,
+        )
+        drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+            twitch_id="benefit-list-drop",
+            name="Benefit List Drop",
+            campaign=campaign,
+        )
+        DropBenefitEdge.objects.create(drop=drop, benefit=benefit)
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:benefit_list"),
+        )
+
+        assert response.status_code == 200
+        assert response.context["benefit_count"] == 1
+        content: str = response.content.decode("utf-8")
+        assert "Benefit List Item" in content
+        assert (
+            reverse(
+                "twitch:benefit_detail",
+                args=[benefit.twitch_id],
+            )
+            in content
+        )
+
+    def test_search_filters_benefits(self, client: Client) -> None:
+        """Search should filter by benefit name or Twitch ID."""
+        DropBenefit.objects.create(
+            twitch_id="searchable-benefit",
+            name="Searchable Benefit",
+        )
+        DropBenefit.objects.create(
+            twitch_id="other-benefit",
+            name="Other Benefit",
+        )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:benefit_list") + "?search=Searchable",
+        )
+
+        assert response.status_code == 200
+        assert response.context["benefit_count"] == 1
+        content: str = response.content.decode("utf-8")
+        assert "Searchable Benefit" in content
+        assert "Other Benefit" not in content
+
+
+@pytest.mark.django_db
+class TestBenefitListSorting:
+    """Tests for benefit list sorting."""
+
+    def test_sorts_by_campaign_and_drop_counts(self, client: Client) -> None:
+        """Count sort options should order benefits by the annotated totals."""
+        game: Game = Game.objects.create(
+            twitch_id="benefit-sort-game",
+            name="Benefit Sort Game",
+            display_name="Benefit Sort Game",
+        )
+        campaigns = [
+            DropCampaign.objects.create(
+                twitch_id=f"benefit-sort-campaign-{index}",
+                name=f"Benefit Sort Campaign {index}",
+                game=game,
+            )
+            for index in range(3)
+        ]
+        benefits: list[DropBenefit] = [
+            DropBenefit.objects.create(
+                twitch_id=f"benefit-sort-{index}",
+                name=f"Benefit Sort {index}",
+            )
+            for index in range(3)
+        ]
+        # Benefit 0: 2 campaigns / 2 drops, benefit 1: 1 campaign / 2 drops,
+        # benefit 2: 1 campaign / 1 drop.
+        for index in range(2):
+            drop = TimeBasedDrop.objects.create(
+                twitch_id=f"benefit-sort-drop-a-{index}",
+                name=f"Drop A {index}",
+                campaign=campaigns[index],
+            )
+            DropBenefitEdge.objects.create(drop=drop, benefit=benefits[0])
+        drop = TimeBasedDrop.objects.create(
+            twitch_id="benefit-sort-drop-b-0",
+            name="Drop B 0",
+            campaign=campaigns[2],
+        )
+        DropBenefitEdge.objects.create(drop=drop, benefit=benefits[1])
+        drop = TimeBasedDrop.objects.create(
+            twitch_id="benefit-sort-drop-b-1",
+            name="Drop B 1",
+            campaign=campaigns[2],
+        )
+        DropBenefitEdge.objects.create(drop=drop, benefit=benefits[1])
+        DropBenefitEdge.objects.create(
+            drop=TimeBasedDrop.objects.create(
+                twitch_id="benefit-sort-drop-c",
+                name="Drop C",
+                campaign=campaigns[2],
+            ),
+            benefit=benefits[2],
+        )
+
+        by_campaigns: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:benefit_list") + "?sort=campaigns",
+        )
+        by_drops: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:benefit_list") + "?sort=drops",
+        )
+
+        campaign_order: list[str] = [
+            benefit.twitch_id for benefit in by_campaigns.context["benefits"]
+        ]
+        drop_order: list[str] = [
+            benefit.twitch_id for benefit in by_drops.context["benefits"]
+        ]
+        assert campaign_order[:2] == ["benefit-sort-0", "benefit-sort-1"]
+        assert drop_order[:2] == ["benefit-sort-0", "benefit-sort-1"]
+
+
+@pytest.mark.django_db
+def test_benefit_list_pagination_preserves_sort(client: Client) -> None:
+    """Pagination links must keep the selected benefit sort order."""
+    DropBenefit.objects.bulk_create([
+        DropBenefit(
+            twitch_id=f"paged-benefit-{index:03d}",
+            name=f"Paged Benefit {index:03d}",
+        )
+        for index in range(201)
+    ])
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:benefit_list") + "?sort=drops&page=2",
+    )
+
+    assert response.status_code == 200
+    assert response.context["selected_sort"] == "drops"
+    assert response.context["benefits"].number == 2
+    content: str = response.content.decode("utf-8")
+    assert "sort=drops&page=1" in content

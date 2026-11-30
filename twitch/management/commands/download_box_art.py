@@ -1,3 +1,7 @@
+from concurrent.futures import FIRST_COMPLETED
+from concurrent.futures import Future
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import wait
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
@@ -7,6 +11,7 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
+from django.db import connection
 from PIL import Image
 
 from twitch.models import Game
@@ -39,8 +44,14 @@ class Command(BaseCommand):
             action="store_true",
             help="Re-download even if a local box art file already exists.",
         )
+        parser.add_argument(
+            "--workers",
+            type=int,
+            default=8,
+            help="Number of concurrent downloads (default: 8).",
+        )
 
-    def handle(  # ruff:ignore[too-many-locals, too-many-statements]
+    def handle(  # ruff:ignore[too-many-locals]
         self,
         *_args: str,
         **options: str | bool | int | None,
@@ -54,66 +65,63 @@ class Command(BaseCommand):
         if limit:
             queryset = queryset[:limit]
 
+        workers_value: str | bool | int | None = options.get("workers")
+        workers: int = (
+            workers_value if isinstance(workers_value, int) and workers_value > 0 else 8
+        )
+
         total: int = queryset.count()
         downloaded: int = 0
         skipped: int = 0
         failed: int = 0
         placeholders_404: int = 0
 
-        with httpx.Client(timeout=20, follow_redirects=True) as client:
-            for game in queryset:
-                if not game.box_art:
-                    skipped += 1
-                    continue
-                if not is_twitch_box_art_url(game.box_art):
-                    skipped += 1
-                    continue
-                if (
-                    game.box_art_file
-                    and getattr(game.box_art_file, "name", "")
-                    and not force
-                ):
-                    skipped += 1
-                    continue
+        limits = httpx.Limits(
+            max_connections=workers,
+            max_keepalive_connections=workers,
+        )
+        with (
+            httpx.Client(timeout=20, follow_redirects=True, limits=limits) as client,
+            ThreadPoolExecutor(max_workers=workers) as executor,
+        ):
+            pending: set[Future[tuple[str, str]]] = set()
+            games = iter(queryset.iterator(chunk_size=1000))
+            exhausted: bool = False
 
-                normalized_url: str = normalize_twitch_box_art_url(game.box_art)
-                parsed_url: ParseResult = urlparse(normalized_url)
-                suffix: str = Path(parsed_url.path).suffix or ".jpg"
-                file_name: str = f"{game.twitch_id}{suffix}"
-
-                try:
-                    response: httpx.Response = client.get(normalized_url)
-                    response.raise_for_status()
-                except httpx.HTTPError as exc:
-                    failed += 1
-                    self.stdout.write(
-                        self.style.WARNING(
-                            f"Failed to download box art for {game.twitch_id}: {exc}",
+            while True:
+                while not exhausted and len(pending) < workers * 2:
+                    try:
+                        game = next(games)
+                    except StopIteration:
+                        exhausted = True
+                        break
+                    pending.add(
+                        executor.submit(
+                            self._download_game_worker,
+                            game,
+                            client=client,
+                            force=force,
                         ),
                     )
-                    continue
 
-                if response.url.path.endswith("/ttv-static/404_boxart.jpg"):
-                    placeholders_404 += 1
-                    skipped += 1
-                    continue
+                if not pending:
+                    break
 
-                if game.box_art_file is None:
-                    failed += 1
-                    continue
+                done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    status, message = future.result()
+                    if status == "downloaded":
+                        downloaded += 1
+                    elif status == "placeholder":
+                        placeholders_404 += 1
+                        skipped += 1
+                    elif status == "skipped":
+                        skipped += 1
+                    else:
+                        failed += 1
 
-                save_file_field(
-                    game.box_art_file,
-                    file_name,
-                    ContentFile(response.content),
-                )
-
-                # Auto-convert to WebP and AVIF
-                box_art_path: str | None = getattr(game.box_art_file, "path", None)
-                if box_art_path:
-                    self._convert_to_modern_formats(box_art_path)
-
-                downloaded += 1
+                    if message:
+                        self.stdout.write(self.style.WARNING(message))
 
         self.stdout.write(
             self.style.SUCCESS(
@@ -133,19 +141,101 @@ class Command(BaseCommand):
             )
             call_command("convert_images_to_modern_formats")
 
-    def _convert_to_modern_formats(self, image_path: str) -> None:
+    def _download_game_worker(
+        self,
+        game: Game,
+        *,
+        client: httpx.Client,
+        force: bool,
+    ) -> tuple[str, str]:
+        """Run one download task and close the worker thread's DB connection.
+
+        Returns:
+            The status and optional message from ``_download_game``.
+        """
+        try:
+            return self._download_game(game, client=client, force=force)
+        finally:
+            connection.close()
+
+    def _download_game(
+        self,
+        game: Game,
+        *,
+        client: httpx.Client,
+        force: bool,
+    ) -> tuple[str, str]:
+        """Download and save one game's box art.
+
+        Args:
+            game: Game whose box art should be downloaded.
+            client: Shared HTTP client for the worker pool.
+            force: Re-download even when a local file already exists.
+
+        Returns:
+            A status string and an optional message for the caller to print.
+        """
+        if not game.box_art or not is_twitch_box_art_url(game.box_art):
+            return "skipped", ""
+
+        if game.box_art_file and getattr(game.box_art_file, "name", "") and not force:
+            return "skipped", ""
+
+        normalized_url: str = normalize_twitch_box_art_url(game.box_art)
+        parsed_url: ParseResult = urlparse(normalized_url)
+        suffix: str = Path(parsed_url.path).suffix or ".jpg"
+        file_name: str = f"{game.twitch_id}{suffix}"
+
+        try:
+            response: httpx.Response = client.get(normalized_url)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            return (
+                "failed",
+                f"Failed to download box art for {game.twitch_id}: {exc}",
+            )
+
+        if response.url.path.endswith("/ttv-static/404_boxart.jpg"):
+            return "placeholder", ""
+
+        if game.box_art_file is None:
+            return "failed", f"No box art file field for {game.twitch_id}"
+
+        try:
+            save_file_field(
+                game.box_art_file,
+                file_name,
+                ContentFile(response.content),
+            )
+        except (OSError, ValueError) as exc:
+            return (
+                "failed",
+                f"Failed to save box art for {game.twitch_id}: {exc}",
+            )
+
+        # Auto-convert to WebP and AVIF
+        box_art_path: str | None = getattr(game.box_art_file, "path", None)
+        conversion_warning: str = ""
+        if box_art_path:
+            conversion_warning = self._convert_to_modern_formats(box_art_path) or ""
+
+        return "downloaded", conversion_warning
+
+    def _convert_to_modern_formats(self, image_path: str) -> str | None:
         """Convert downloaded image to WebP and AVIF formats.
 
         Args:
             image_path: Absolute path to the downloaded image file
+
+        Returns:
+            A warning message when conversion fails, otherwise None.
         """
         try:
             self._perform_image_conversion(image_path)
         except (OSError, ValueError) as e:
             # Don't fail the download if conversion fails
-            self.stdout.write(
-                self.style.WARNING(f"Failed to convert {image_path}: {e}"),
-            )
+            return f"Failed to convert {image_path}: {e}"
+        return None
 
     def _perform_image_conversion(self, image_path: str) -> None:
         """Perform the actual image conversion to WebP and AVIF."""

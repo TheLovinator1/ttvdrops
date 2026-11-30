@@ -30,6 +30,7 @@ from django.views.generic import ListView
 
 from core.base_url import build_absolute_uri
 from core.campaign_timing import campaign_timing_stats
+from core.campaign_timing import format_minutes_range
 from core.discord_embed import TWITCH_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.discord_embed import escape_markdown
@@ -52,6 +53,7 @@ from twitch.models import Channel
 from twitch.models import ChatBadge
 from twitch.models import ChatBadgeSet
 from twitch.models import DropBenefit
+from twitch.models import DropBenefitEdge
 from twitch.models import DropCampaign
 from twitch.models import Game
 from twitch.models import Organization
@@ -1049,11 +1051,7 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
 
         watch_range: str = ""
         if min_watch and max_watch:
-            watch_range = (
-                f"{min_watch}m watch"
-                if min_watch == max_watch
-                else f"{min_watch}m-{max_watch}m watch"
-            )
+            watch_range = format_minutes_range(min_watch, max_watch)
 
         campaigns_by_game[game_id]["campaigns"].append({
             "campaign": campaign,
@@ -2463,6 +2461,209 @@ class ChannelDetailView(DetailView):
         })
 
         return context
+
+
+# MARK: /benefits/
+def benefit_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals]
+    """List Twitch drop benefits with campaign and drop counts.
+
+    Args:
+        request: The HTTP request.
+
+    Returns:
+        HttpResponse: The rendered benefit list page.
+    """
+    search_query: str = (request.GET.get("search") or "").strip()
+    sort: str = (request.GET.get("sort") or "created").strip()
+    sort_order: dict[str, tuple[str, ...]] = {
+        "campaigns": ("-campaign_count", "name"),
+        "drops": ("-drop_count", "name"),
+        "name": ("name",),
+        "created": ("-created_at", "name"),
+    }
+    if sort not in sort_order:
+        sort = "created"
+    per_page: int = 200
+    queryset: QuerySet[DropBenefit] = DropBenefit.objects.annotate(
+        campaign_count=Count("drops__campaign", distinct=True),
+        drop_count=Count("drops", distinct=True),
+    )
+    if search_query:
+        queryset = queryset.filter(
+            Q(name__icontains=search_query)
+            | Q(twitch_id__icontains=search_query)
+            | Q(distribution_type__icontains=search_query),
+        )
+    queryset = queryset.order_by(*sort_order[sort])
+
+    paginator: Paginator[DropBenefit] = Paginator(queryset, per_page)
+    page: str | Literal[1] = request.GET.get("page") or 1
+    try:
+        benefits: Page[DropBenefit] = paginator.page(page)
+    except PageNotAnInteger:
+        benefits = paginator.page(1)
+    except EmptyPage:
+        benefits = paginator.page(paginator.num_pages)
+
+    base_url: str = reverse("twitch:benefit_list")
+    query_params: dict[str, str] = {
+        key: value
+        for key, value in (
+            ("search", search_query),
+            ("sort", sort if sort != "created" else ""),
+        )
+        if value
+    }
+    if query_params:
+        base_url += "?" + urlencode(query_params)
+    pagination_info: list[dict[str, str]] | None = _build_pagination_info(
+        request,
+        benefits,
+        base_url,
+    )
+
+    title: str = "Twitch Drop Benefits - Rewards Archive"
+    description: str = (
+        "Browse every reward offered by Twitch drop campaigns in our archive, "
+        "including emotes, badges, skins, and in-game items. See which campaigns "
+        "shared each benefit and open its full reward history."
+    )
+    collection_schema: dict[str, str | dict[str, str | dict[str, str]]] = {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": title,
+        "description": description,
+        "url": build_absolute_uri(base_url),
+    }
+    seo_context: dict[str, Any] = _build_seo_context(
+        page_title=title,
+        page_description=description,
+        seo_meta={
+            "page_url": build_absolute_uri(base_url),
+            "pagination_info": pagination_info,
+            "schema_data": collection_schema,
+            "breadcrumb_schema": _twitch_breadcrumb([
+                ("Home", "core:dashboard", None),
+                ("Twitch", "twitch:dashboard", None),
+                ("Benefits", "twitch:benefit_list", None),
+            ]),
+        },
+    )
+    context: dict[str, Any] = {
+        "benefits": benefits,
+        "benefit_count": paginator.count,
+        "search_query": search_query,
+        "selected_sort": sort,
+        **seo_context,
+    }
+    return render(request, "twitch/benefit_list.html", context)
+
+
+# MARK: /benefits/<twitch_id>/
+def benefit_detail_view(  # ruff:ignore[too-many-locals]
+    request: HttpRequest,
+    twitch_id: str,
+) -> HttpResponse:
+    """Show a benefit and every campaign/drop it has appeared in.
+
+    Args:
+        request: The HTTP request.
+        twitch_id: The Twitch ID of the benefit.
+
+    Returns:
+        HttpResponse: The rendered benefit detail page.
+
+    Raises:
+        Http404: If the benefit is not found.
+    """
+    try:
+        benefit: DropBenefit = DropBenefit.objects.get(twitch_id=twitch_id)
+    except DropBenefit.DoesNotExist as exc:
+        msg = "No benefit found matching the query"
+        raise Http404(msg) from exc
+
+    edges: list[DropBenefitEdge] = list(
+        DropBenefitEdge.objects
+        .filter(benefit=benefit)
+        .select_related(
+            "drop",
+            "drop__campaign",
+            "drop__campaign__game",
+        )
+        .order_by("-drop__campaign__start_at", "drop__start_at"),
+    )
+
+    campaign_entries_by_id: dict[int, dict[str, Any]] = {}
+    for edge in edges:
+        campaign: DropCampaign = edge.drop.campaign
+        entry: dict[str, Any] = campaign_entries_by_id.setdefault(
+            int(campaign.pk),
+            {
+                "campaign": campaign,
+                "drops": [],
+            },
+        )
+        entry["drops"].append({
+            "drop": edge.drop,
+            "entitlement_limit": edge.entitlement_limit,
+        })
+    campaign_entries: list[dict[str, Any]] = list(campaign_entries_by_id.values())
+    campaign_count: int = len(campaign_entries)
+    drop_count: int = len(edges)
+
+    benefit_description: str = (
+        f"{benefit.name} has appeared in {campaign_count} Twitch drop "
+        f"campaign{'s' if campaign_count != 1 else ''} across "
+        f"{drop_count} drop{'s' if drop_count != 1 else ''}. Browse every "
+        "campaign that offered it and jump to the campaign details."
+    )
+    benefit_url: str = build_absolute_uri(
+        reverse("twitch:benefit_detail", args=[benefit.twitch_id]),
+    )
+    benefit_image_url: str = (
+        request.build_absolute_uri(benefit.image_best_url)
+        if benefit.image_best_url
+        else ""
+    )
+    benefit_image_width: int | None = None
+    benefit_image_height: int | None = None
+    if benefit.image_file:
+        benefit_image_width = benefit.image_width
+        benefit_image_height = benefit.image_height
+
+    seo_context: dict[str, Any] = _build_seo_context(
+        page_title=f"{benefit.name} - Twitch Drop Benefit",
+        page_description=benefit_description,
+        seo_meta={
+            "page_url": benefit_url,
+            "page_image": benefit_image_url,
+            "page_image_width": benefit_image_width,
+            "page_image_height": benefit_image_height,
+            "schema_data": _webpage_schema(
+                benefit.name,
+                benefit_description,
+                benefit_url,
+            ),
+            "breadcrumb_schema": _twitch_breadcrumb([
+                ("Home", "core:dashboard", None),
+                ("Twitch", "twitch:dashboard", None),
+                ("Benefits", "twitch:benefit_list", None),
+                (benefit.name, "twitch:benefit_detail", [benefit.twitch_id]),
+            ]),
+            "published_date": benefit.added_at.isoformat(),
+            "modified_date": benefit.updated_at.isoformat(),
+        },
+    )
+
+    context: dict[str, Any] = {
+        "benefit": benefit,
+        "campaign_entries": campaign_entries,
+        "campaign_count": campaign_count,
+        "drop_count": drop_count,
+        "now": timezone.now(),
+        **seo_context,
+    }
+    return render(request, "twitch/benefit_detail.html", context)
 
 
 # MARK: /badges/

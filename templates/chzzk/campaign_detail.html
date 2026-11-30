@@ -16,6 +16,15 @@
 {% endblock extra_head %}
 {% block content %}
     <article>
+        <nav aria-label="Breadcrumb">
+            <ol>
+                <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                <li><a href="{% url 'chzzk:dashboard' %}">Chzzk</a></li>
+                <li><a href="{% url 'chzzk:campaign_list' %}">Campaigns</a></li>
+                <li><a href="{{ campaign.category_url }}">{{ campaign.category_display }}</a></li>
+                <li aria-current="page">{{ campaign.title }}</li>
+            </ol>
+        </nav>
         <header>
             <div class="detail-header">
                 <div class="detail-media">
@@ -30,15 +39,6 @@
                 </div>
                 <div class="detail-body">
                     <h1>{{ campaign.title }}</h1>
-                    <nav class="breadcrumb-inline" aria-label="Breadcrumb">
-                        <ol>
-                            <li><a href="{% url 'core:dashboard' %}">Home</a></li>
-                            <li><a href="{% url 'chzzk:dashboard' %}">Chzzk</a></li>
-                            <li><a href="{% url 'chzzk:campaign_list' %}">Campaigns</a></li>
-                            <li><a href="{{ campaign.category_url }}">{{ campaign.category_display }}</a></li>
-                            <li aria-current="page">{{ campaign.title }}</li>
-                        </ol>
-                    </nav>
                         <p>
                             {% if campaign_status == "active" %}
                                 <strong class="status-active">Active</strong>

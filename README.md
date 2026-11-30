@@ -419,6 +419,14 @@ The command replaces the original file, removes stale WebP/AVIF variants, and
 regenerates missing modern-format files. Use `--include-missing` to also fill in
 records that do not have a local image yet.
 
+The conversion command also generates 64×85 WebP/AVIF thumbnails for game box
+art, which the dashboard uses instead of the full 600×800 originals. Run it
+once after deploying to backfill existing images:
+
+```bash
+uv run python manage.py convert_images_to_modern_formats
+```
+
 ## Import Chat Badges
 
 Import Twitch's global chat badges for archival and reference:

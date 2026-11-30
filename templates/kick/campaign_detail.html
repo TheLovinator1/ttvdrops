@@ -2,6 +2,17 @@
 {% load duration_tags %}
 {% block content %}
     <article>
+        <nav aria-label="Breadcrumb">
+            <ol>
+                <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                <li><a href="{% url 'kick:dashboard' %}">Kick</a></li>
+                <li><a href="{% url 'kick:campaign_list' %}">Campaigns</a></li>
+                {% if campaign.category %}
+                    <li><a href="{% url 'kick:game_detail' campaign.category.kick_id %}">{{ campaign.category.name }}</a></li>
+                {% endif %}
+                <li aria-current="page">{{ campaign.name }}</li>
+            </ol>
+        </nav>
         <header>
             <div class="detail-header">
                 <div class="detail-media">
@@ -16,17 +27,6 @@
                 </div>
                 <div class="detail-body">
                     <h1>{{ campaign.name }}</h1>
-                    <nav class="breadcrumb-inline" aria-label="Breadcrumb">
-                        <ol>
-                            <li><a href="{% url 'core:dashboard' %}">Home</a></li>
-                            <li><a href="{% url 'kick:dashboard' %}">Kick</a></li>
-                            <li><a href="{% url 'kick:campaign_list' %}">Campaigns</a></li>
-                            {% if campaign.category %}
-                                <li><a href="{% url 'kick:game_detail' campaign.category.kick_id %}">{{ campaign.category.name }}</a></li>
-                            {% endif %}
-                            <li aria-current="page">{{ campaign.name }}</li>
-                        </ol>
-                    </nav>
                         <p>
                             {% if campaign.ends_at and campaign.ends_at > now %}
                                 <strong class="status-active">Active</strong>

@@ -92,11 +92,11 @@
                                 <td>
                                     {% if campaign_image %}
                                         <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">
-                                            {% picture campaign_image alt="Artwork for "|add:campaign.name width=160 %}
+                                            {% picture campaign_image alt="Artwork for "|add:campaign.name width=160 height=160 %}
                                         </a>
                                     {% elif campaign.game.dashboard_box_art_url %}
                                         <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">
-                                            {% picture campaign.game.dashboard_box_art_url alt="Box art for "|add:campaign.game.get_game_name width=160 %}
+                                            {% picture campaign.game.dashboard_box_art_url alt="Box art for "|add:campaign.game.get_game_name width=160 height=160 %}
                                         </a>
                                     {% else %}
                                         <small>No artwork</small>
@@ -167,7 +167,7 @@
                                 <td>
                                     {% if reward_image %}
                                         <a href="{% url 'twitch:reward_campaign_detail' campaign.twitch_id %}">
-                                            {% picture reward_image alt="Artwork for "|add:campaign.name width=160 %}
+                                            {% picture reward_image alt="Artwork for "|add:campaign.name width=160 height=160 %}
                                         </a>
                                     {% else %}
                                         <small>No artwork</small>
@@ -202,6 +202,8 @@
             <dd>Active, upcoming and expired drops with rewards.</dd>
             <dt><a href="{% url 'twitch:reward_campaign_list' %}">Reward campaigns</a></dt>
             <dd>Brand offers you can claim after linking your account.</dd>
+            <dt><a href="{% url 'twitch:benefit_list' %}">Benefits</a></dt>
+            <dd>Every reward offered across drop campaigns.</dd>
             <dt><a href="{% url 'twitch:games_grid' %}">Games</a></dt>
             <dd>Every game with a campaign in the archive.</dd>
             <dt><a href="{% url 'twitch:org_list' %}">Organizations</a></dt>

@@ -47,8 +47,8 @@ class TTVDropsSwaggerDocs(Swagger):
             "page_title": "TTVDrops API v1 Documentation - Twitch, Kick and Chzzk Drops API",
             "page_description": (
                 "Interactive documentation for the TTVDrops API v1. Browse endpoints "
-                "for Twitch, Kick and Chzzk drop campaigns, games, rewards, "
-                "organizations and channels. No authentication required."
+                "for Twitch, Kick and Chzzk drop campaigns, games, benefits, "
+                "rewards, organizations and channels. No authentication required."
             ),
             "page_url": build_absolute_uri("/api/v1/docs/"),
             "discord_embed_accent_color": DEFAULT_ACCENT_COLOR,
@@ -68,9 +68,8 @@ api_v1 = NinjaAPI(
     docs=TTVDropsSwaggerDocs(),
     description=(
         "Track limited-time free rewards across Twitch, Kick, and Chzzk. "
-        "All campaign, game, organization, and reward data is available "
+        "All campaign, game, benefit, organization, and reward data is available "
         "in structured JSON. No authentication required. "
-        "Please be nice and limit requests to at most 1 per second. "
         "The datasets at /datasets/ are a better choice for bulk analysis."
     ),
     urls_namespace="api-v1",

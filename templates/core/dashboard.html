@@ -52,7 +52,7 @@
     </header>
     <div class="dashboard-layout">
         <aside class="dashboard-toc" aria-label="Drops table of contents">
-            <h3 class="dashboard-toc-title">On this page</h3>
+            <h2 class="dashboard-toc-title">On this page</h2>
                     <nav aria-label="On this page">
                         {% if campaigns_by_game %}
                             <p><strong>Twitch</strong></p>
@@ -60,13 +60,15 @@
                                 {% for game_id, game_data in campaigns_by_game.items %}
                                     <li>
                                         <a href="#twitch-game-article-{{ game_id }}"
-                                           title="{{ game_data.name }}">{{ game_data.name }}</a>
+                                           title="{{ game_data.name }}"
+                                           aria-label="Jump to Twitch game {{ game_data.name }} section">{{ game_data.name }}</a>
                                         {% if game_data.campaigns %}
                                             <ul>
                                                 {% for campaign_data in game_data.campaigns %}
                                                     <li>
                                                         <a href="#twitch-campaign-{{ campaign_data.campaign.twitch_id }}"
-                                                           title="{{ campaign_data.campaign.clean_name }}">{{ campaign_data.campaign.clean_name }}</a>
+                                                           title="{{ campaign_data.campaign.clean_name }}"
+                                                           aria-label="Jump to Twitch campaign {{ game_data.name }}: {{ campaign_data.campaign.clean_name }}">{{ campaign_data.campaign.clean_name }}</a>
                                                     </li>
                                                 {% endfor %}
                                             </ul>
@@ -81,7 +83,8 @@
                                 {% for campaign in active_reward_campaigns %}
                                     <li>
                                         <a href="#reward-campaign-{{ campaign.twitch_id }}"
-                                           title="{% if campaign.brand %}{{ campaign.brand }}: {% endif %}{{ campaign.name }}">{{ campaign.name }}</a>
+                                           title="{% if campaign.brand %}{{ campaign.brand }}: {% endif %}{{ campaign.name }}"
+                                           aria-label="Jump to Twitch reward campaign {% if campaign.brand %}{{ campaign.brand }}: {% endif %}{{ campaign.name }}">{{ campaign.name }}</a>
                                     </li>
                                 {% endfor %}
                             </ul>
@@ -92,7 +95,8 @@
                                 {% for game_id, game_data in kick_campaigns_by_game.items %}
                                     <li>
                                         <a href="#kick-game-article-{{ game_id }}"
-                                           title="{% if game_data.kick_id %}{{ game_data.name }}{% elif game_data.organizations %}{{ game_data.organizations.0.name }}{% else %}Uncategorized{% endif %}">
+                                           title="{% if game_data.kick_id %}{{ game_data.name }}{% elif game_data.organizations %}{{ game_data.organizations.0.name }}{% else %}Uncategorized{% endif %}"
+                                           aria-label="Jump to Kick game {% if game_data.kick_id %}{{ game_data.name }}{% elif game_data.organizations %}{{ game_data.organizations.0.name }}{% else %}Uncategorized{% endif %} section">
                                             {% if game_data.kick_id %}
                                                 {{ game_data.name }}
                                             {% elif game_data.organizations %}
@@ -106,7 +110,8 @@
                                                 {% for campaign_data in game_data.campaigns %}
                                                     <li>
                                                         <a href="#kick-campaign-{{ campaign_data.campaign.kick_id }}"
-                                                           title="{{ campaign_data.campaign.name }}">{{ campaign_data.campaign.name }}</a>
+                                                           title="{{ campaign_data.campaign.name }}"
+                                                           aria-label="Jump to Kick campaign {% if game_data.kick_id %}{{ game_data.name }}{% elif game_data.organizations %}{{ game_data.organizations.0.name }}{% else %}Uncategorized{% endif %}: {{ campaign_data.campaign.name }}">{{ campaign_data.campaign.name }}</a>
                                                     </li>
                                                 {% endfor %}
                                             </ul>
@@ -121,7 +126,7 @@
             <section id="twitch-campaigns-section">
                     <header>
                         <h2>Twitch Campaigns</h2>
-                        {% include "includes/link_footer.html" with rss_url_name="core:campaign_feed" atom_url_name="core:campaign_feed_atom" discord_url_name="core:campaign_feed_discord" api_url_name="api-v1:twitch-api-v1_list_campaigns" docs_url_name="core:docs_rss" %}
+                        {% include "includes/link_footer.html" with rss_url_name="core:campaign_feed" atom_url_name="core:campaign_feed_atom" discord_url_name="core:campaign_feed_discord" api_url_name="api-v1:twitch-api-v1_list_campaigns" docs_url_name="core:docs_rss" link_context="Twitch campaigns" %}
                     </header>
                     {% if campaigns_by_game %}
                         {% for game_id, game_data in campaigns_by_game.items %}
@@ -152,7 +157,7 @@
                 <section id="kick-campaigns-section">
                     <header>
                         <h2>Kick Campaigns</h2>
-                        {% include "includes/link_footer.html" with rss_url_name="kick:campaign_feed" atom_url_name="kick:campaign_feed_atom" discord_url_name="kick:campaign_feed_discord" api_url_name="api-v1:kick-api-v1_list_campaigns" docs_url_name="core:docs_rss" external_url="https://web.kick.com/api/v1/drops/campaigns" external_label="upstream api" %}
+                        {% include "includes/link_footer.html" with rss_url_name="kick:campaign_feed" atom_url_name="kick:campaign_feed_atom" discord_url_name="kick:campaign_feed_discord" api_url_name="api-v1:kick-api-v1_list_campaigns" docs_url_name="core:docs_rss" external_url="https://web.kick.com/api/v1/drops/campaigns" external_label="upstream api" link_context="Kick campaigns" %}
                     </header>
                     {% if kick_campaigns_by_game %}
                         {% for game_id, game_data in kick_campaigns_by_game.items %}

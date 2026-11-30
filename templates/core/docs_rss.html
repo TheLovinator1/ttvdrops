@@ -1,4 +1,107 @@
 {% extends "base.html" %}
+{% block extra_head %}
+    <style>
+        .feed-tip {
+            padding: 0.8rem 1rem;
+            border: 1px solid color-mix(in srgb, CanvasText 15%, transparent 85%);
+            border-left: 4px solid Highlight;
+            border-radius: 0 8px 8px 0;
+            background-color: color-mix(in srgb, Canvas 97%, CanvasText 3%);
+        }
+
+        .feed-tip p {
+            margin: 0;
+        }
+
+        .feed-formats,
+        .feed-grid,
+        .feed-options {
+            display: grid;
+            gap: 0.75rem;
+            margin-top: 0.75rem;
+        }
+
+        .feed-formats {
+            grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+        }
+
+        .feed-grid {
+            grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+        }
+
+        .feed-options {
+            grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+            gap: 0.5rem;
+        }
+
+        .feed-format,
+        .feed-card,
+        .feed-option {
+            padding: 0.85rem;
+            border: 1px solid color-mix(in srgb, CanvasText 15%, transparent 85%);
+            border-radius: 8px;
+            background-color: color-mix(in srgb, Canvas 97%, CanvasText 3%);
+        }
+
+        .feed-option {
+            padding: 0.55rem 0.75rem;
+        }
+
+        .feed-format {
+            border-left: 3px solid Highlight;
+        }
+
+        .feed-format h3,
+        .feed-card h3,
+        .feed-option h3 {
+            margin: 0;
+            font-size: 1rem;
+        }
+
+        .feed-format p,
+        .feed-option p {
+            margin: 0.2rem 0 0;
+            font-size: 0.95em;
+        }
+
+        .feed-card {
+            display: flex;
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+
+        .feed-path {
+            display: block;
+            overflow-wrap: anywhere;
+            color: color-mix(in srgb, CanvasText 70%, transparent 30%);
+            font-size: 0.85em;
+        }
+
+        .feed-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+            margin-top: auto;
+        }
+
+        .feed-action {
+            padding: 0.18rem 0.55rem;
+            border: 1px solid color-mix(in srgb, CanvasText 25%, transparent 75%);
+            border-radius: 999px;
+            font-size: 0.85em;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .feed-action:hover {
+            background-color: color-mix(in srgb, Canvas 88%, CanvasText 12%);
+        }
+
+        .feed-option code {
+            font-weight: 700;
+        }
+    </style>
+{% endblock extra_head %}
 {% block content %}
     <header>
         <nav aria-label="Breadcrumb">
@@ -13,174 +116,185 @@
             Every feed is also available as Atom and a Discord-formatted variant.
         </p>
     </header>
-    <aside aria-label="Rate limit note">
-        <p>There is no rate limit, but please don't be stupid.</p>
+    <aside class="feed-tip" aria-label="Rate limit note">
+        <p>
+            <strong>No rate limit.</strong> You can poll as often as your feed reader needs,
+            but please don't be excessive.
+        </p>
     </aside>
-    <article aria-labelledby="formats-heading">
-        <h3 id="formats-heading">Feed formats</h3>
-        <dl>
-            <dt>RSS</dt>
-            <dd>Standard RSS 2.0 feeds supported by almost every feed reader.</dd>
-            <dt>Atom</dt>
-            <dd>Atom 1.0 feeds with ISO-8601 timestamps for modern readers.</dd>
-            <dt>Discord</dt>
-            <dd>Atom feed with Discord Markdown and relative timestamps.</dd>
-        </dl>
-    </article>
-    <article aria-labelledby="twitch-feeds-heading">
-        <h3 id="twitch-feeds-heading">Twitch feeds</h3>
+    <section aria-labelledby="formats-heading">
+        <h2 id="formats-heading">Feed formats</h2>
+        <div class="feed-formats">
+            <article class="feed-format">
+                <h3>RSS</h3>
+                <p>Standard RSS 2.0 feeds supported by almost every feed reader.</p>
+            </article>
+            <article class="feed-format">
+                <h3>Atom</h3>
+                <p>Atom 1.0 feeds with ISO-8601 timestamps for modern readers.</p>
+            </article>
+            <article class="feed-format">
+                <h3>Discord</h3>
+                <p>Atom feed with Discord Markdown and relative timestamps.</p>
+            </article>
+        </div>
+    </section>
+    <section aria-labelledby="twitch-feeds-heading">
+        <h2 id="twitch-feeds-heading">Twitch feeds</h2>
         <p>New games, campaigns, organizations and rewards.</p>
-        <table>
-            <caption>Twitch feed URLs</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Feed</th>
-                    <th scope="col">RSS</th>
-                    <th scope="col">Atom</th>
-                    <th scope="col">Discord</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <th scope="row">New games<br /><code>{% url 'core:game_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'core:game_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:game_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:game_feed_discord' %}">Discord</a></td>
-                </tr>
-                <tr>
-                    <th scope="row">Campaigns<br /><code>{% url 'core:campaign_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'core:campaign_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:campaign_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:campaign_feed_discord' %}">Discord</a></td>
-                </tr>
-                <tr>
-                    <th scope="row">Organizations<br /><code>{% url 'core:organization_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'core:organization_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:organization_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:organization_feed_discord' %}">Discord</a></td>
-                </tr>
-                <tr>
-                    <th scope="row">Reward campaigns<br /><code>{% url 'core:reward_campaign_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'core:reward_campaign_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:reward_campaign_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:reward_campaign_feed_discord' %}">Discord</a></td>
-                </tr>
-                <tr>
-                    <th scope="row">Site-wide rewards<br /><code>{% url 'core:sitewide_reward_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed_discord' %}">Discord</a></td>
-                </tr>
-                <tr>
-                    <th scope="row">Brand rewards<br /><code>{% url 'core:game_less_reward_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'core:game_less_reward_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:game_less_reward_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'core:game_less_reward_feed_discord' %}">Discord</a></td>
-                </tr>
-            </tbody>
-        </table>
-    </article>
-    <article aria-labelledby="kick-feeds-heading">
-        <h3 id="kick-feeds-heading">Kick feeds</h3>
+        <div class="feed-grid">
+            <article class="feed-card">
+                <h3>New games</h3>
+                <code class="feed-path">{% url 'core:game_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+            <article class="feed-card">
+                <h3>Campaigns</h3>
+                <code class="feed-path">{% url 'core:campaign_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:campaign_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:campaign_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:campaign_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+            <article class="feed-card">
+                <h3>Organizations</h3>
+                <code class="feed-path">{% url 'core:organization_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:organization_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:organization_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:organization_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+            <article class="feed-card">
+                <h3>Reward campaigns</h3>
+                <code class="feed-path">{% url 'core:reward_campaign_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:reward_campaign_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:reward_campaign_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:reward_campaign_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+            <article class="feed-card">
+                <h3>Site-wide rewards</h3>
+                <code class="feed-path">{% url 'core:sitewide_reward_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+            <article class="feed-card">
+                <h3>Brand rewards</h3>
+                <code class="feed-path">{% url 'core:game_less_reward_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_less_reward_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_less_reward_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_less_reward_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+        </div>
+    </section>
+    <section aria-labelledby="kick-feeds-heading">
+        <h2 id="kick-feeds-heading">Kick feeds</h2>
         <p>New campaigns, games and organizations.</p>
-        <table>
-            <caption>Kick feed URLs</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Feed</th>
-                    <th scope="col">RSS</th>
-                    <th scope="col">Atom</th>
-                    <th scope="col">Discord</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <th scope="row">Campaigns<br /><code>{% url 'kick:campaign_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'kick:campaign_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'kick:campaign_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'kick:campaign_feed_discord' %}">Discord</a></td>
-                </tr>
-                <tr>
-                    <th scope="row">Games<br /><code>{% url 'kick:game_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'kick:game_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'kick:game_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'kick:game_feed_discord' %}">Discord</a></td>
-                </tr>
-                <tr>
-                    <th scope="row">Organizations<br /><code>{% url 'kick:organization_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'kick:organization_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'kick:organization_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'kick:organization_feed_discord' %}">Discord</a></td>
-                </tr>
-            </tbody>
-        </table>
-    </article>
-    <article aria-labelledby="chzzk-feeds-heading">
-        <h3 id="chzzk-feeds-heading">Chzzk feeds</h3>
+        <div class="feed-grid">
+            <article class="feed-card">
+                <h3>Campaigns</h3>
+                <code class="feed-path">{% url 'kick:campaign_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:campaign_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:campaign_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:campaign_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+            <article class="feed-card">
+                <h3>Games</h3>
+                <code class="feed-path">{% url 'kick:game_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:game_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:game_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:game_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+            <article class="feed-card">
+                <h3>Organizations</h3>
+                <code class="feed-path">{% url 'kick:organization_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:organization_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:organization_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:organization_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+        </div>
+    </section>
+    <section aria-labelledby="chzzk-feeds-heading">
+        <h2 id="chzzk-feeds-heading">Chzzk feeds</h2>
         <p>New Chzzk drop campaigns.</p>
-        <table>
-            <caption>Chzzk feed URLs</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Feed</th>
-                    <th scope="col">RSS</th>
-                    <th scope="col">Atom</th>
-                    <th scope="col">Discord</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <th scope="row">Campaigns<br /><code>{% url 'chzzk:campaign_feed' %}</code></th>
-                    <td><a href="{{ BASE_URL }}{% url 'chzzk:campaign_feed' %}">RSS</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'chzzk:campaign_feed_atom' %}">Atom</a></td>
-                    <td><a href="{{ BASE_URL }}{% url 'chzzk:campaign_feed_discord' %}">Discord</a></td>
-                </tr>
-            </tbody>
-        </table>
-    </article>
-    <article aria-labelledby="options-heading">
-        <h3 id="options-heading">Options</h3>
-        <dl>
-            <dt><code>?limit=</code></dt>
-            <dd>Limit the number of items returned. Supported by most feeds.</dd>
-            <dt><code>?hide_paid=1</code></dt>
-            <dd>
-                Twitch campaign feeds only. Hides campaigns that require paid subscriptions.
-            </dd>
-        </dl>
-    </article>
+        <div class="feed-grid">
+            <article class="feed-card">
+                <h3>Campaigns</h3>
+                <code class="feed-path">{% url 'chzzk:campaign_feed' %}</code>
+                <div class="feed-actions">
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'chzzk:campaign_feed' %}">RSS</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'chzzk:campaign_feed_atom' %}">Atom</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'chzzk:campaign_feed_discord' %}">Discord</a>
+                </div>
+            </article>
+        </div>
+    </section>
     {% if game %}
-        <article aria-labelledby="game-feeds-heading">
-            <h3 id="game-feeds-heading">Feeds for {{ game.display_name }}</h3>
+        <section aria-labelledby="game-feeds-heading">
+            <h2 id="game-feeds-heading">Example: game-specific feeds</h2>
             <p>
-                Scoped feeds for one game. The rewards feed is empty when the game has no active
-                reward campaigns.
+                Every game has scoped feeds. Using <strong>{{ game.display_name }}</strong> as an
+                example, the rewards feed is empty when the game has no active reward campaigns.
             </p>
-            <table>
-                <caption>Feeds for {{ game.display_name }}</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">Feed</th>
-                        <th scope="col">RSS</th>
-                        <th scope="col">Atom</th>
-                        <th scope="col">Discord</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <th scope="row">Campaigns<br /><code>{% url 'core:game_campaign_feed' game.twitch_id %}</code></th>
-                        <td><a href="{{ BASE_URL }}{% url 'core:game_campaign_feed' game.twitch_id %}">RSS</a></td>
-                        <td><a href="{{ BASE_URL }}{% url 'core:game_campaign_feed_atom' game.twitch_id %}">Atom</a></td>
-                        <td><a href="{{ BASE_URL }}{% url 'core:game_campaign_feed_discord' game.twitch_id %}">Discord</a></td>
-                    </tr>
-                    <tr>
-                        <th scope="row">Rewards<br /><code>{% url 'core:game_reward_feed' game.twitch_id %}</code></th>
-                        <td><a href="{{ BASE_URL }}{% url 'core:game_reward_feed' game.twitch_id %}">RSS</a></td>
-                        <td><a href="{{ BASE_URL }}{% url 'core:game_reward_feed_atom' game.twitch_id %}">Atom</a></td>
-                        <td><a href="{{ BASE_URL }}{% url 'core:game_reward_feed_discord' game.twitch_id %}">Discord</a></td>
-                    </tr>
-                </tbody>
-            </table>
-        </article>
+            <div class="feed-grid">
+                <article class="feed-card">
+                    <h3>Campaigns</h3>
+                    <code class="feed-path">{% url 'core:game_campaign_feed' game.twitch_id %}</code>
+                    <div class="feed-actions">
+                        <a class="feed-action"
+                           href="{{ BASE_URL }}{% url 'core:game_campaign_feed' game.twitch_id %}">RSS</a>
+                        <a class="feed-action"
+                           href="{{ BASE_URL }}{% url 'core:game_campaign_feed_atom' game.twitch_id %}">Atom</a>
+                        <a class="feed-action"
+                           href="{{ BASE_URL }}{% url 'core:game_campaign_feed_discord' game.twitch_id %}">Discord</a>
+                    </div>
+                </article>
+                <article class="feed-card">
+                    <h3>Rewards</h3>
+                    <code class="feed-path">{% url 'core:game_reward_feed' game.twitch_id %}</code>
+                    <div class="feed-actions">
+                        <a class="feed-action"
+                           href="{{ BASE_URL }}{% url 'core:game_reward_feed' game.twitch_id %}">RSS</a>
+                        <a class="feed-action"
+                           href="{{ BASE_URL }}{% url 'core:game_reward_feed_atom' game.twitch_id %}">Atom</a>
+                        <a class="feed-action"
+                           href="{{ BASE_URL }}{% url 'core:game_reward_feed_discord' game.twitch_id %}">Discord</a>
+                    </div>
+                </article>
+            </div>
+        </section>
     {% endif %}
+    <section aria-labelledby="options-heading">
+        <h2 id="options-heading">Options</h2>
+        <div class="feed-options">
+            <article class="feed-option">
+                <h3><code>?limit=</code></h3>
+                <p>Limit the number of items returned. Supported by most feeds.</p>
+            </article>
+            <article class="feed-option">
+                <h3><code>?hide_paid=1</code></h3>
+                <p>
+                    Twitch campaign feeds only. Hides campaigns that require paid subscriptions.
+                </p>
+            </article>
+        </div>
+    </section>
 {% endblock content %}

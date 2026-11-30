@@ -1,13 +1,14 @@
 <header class="site-header">
     <nav aria-label="Main navigation">
         <a href="{% url 'core:dashboard' %}">Dashboard</a>
-        <a href="{% url 'core:docs_rss' %}">RSS</a>
+        <a href="{% url 'core:docs_rss' %}">RSS Feeds</a>
         <a href="{% url 'core:dataset_backups' %}">Dataset</a>
         <details class="nav-dropdown">
             <summary>Twitch</summary>
             <div class="nav-dropdown-menu">
                 <a href="{% url 'twitch:campaign_list' %}">Drops</a>
                 <a href="{% url 'twitch:reward_campaign_list' %}">Rewards</a>
+                <a href="{% url 'twitch:benefit_list' %}">Benefits</a>
                 <a href="{% url 'twitch:games_grid' %}">Games</a>
                 <a href="{% url 'twitch:org_list' %}">Organizations</a>
                 <a href="{% url 'twitch:channel_list' %}">Channels</a>

@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.base_url import build_absolute_uri
+from core.campaign_timing import format_minutes_range
 from core.discord_embed import DEFAULT_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.mcp import documented_tools
@@ -284,6 +285,7 @@ def sitemap_static_view(request: HttpRequest) -> HttpResponse:
         # Twitch app pages
         {"loc": f"{base_url}{reverse('twitch:dashboard')}"},
         {"loc": f"{base_url}{reverse('twitch:campaign_list')}"},
+        {"loc": f"{base_url}{reverse('twitch:benefit_list')}"},
         {"loc": f"{base_url}{reverse('twitch:games_grid')}"},
         {"loc": f"{base_url}{reverse('twitch:games_list')}"},
         {"loc": f"{base_url}{reverse('twitch:channel_list')}"},
@@ -402,7 +404,7 @@ def sitemap_twitch_drops_view(request: HttpRequest) -> HttpResponse:
 
 # MARK: /sitemap-twitch-others.xml
 def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
-    """Sitemap containing other Twitch pages (games, organizations, badges, emotes).
+    """Sitemap containing other Twitch pages (games, organizations, benefits, badges, emotes).
 
     Args:
         request: The HTTP request.
@@ -414,6 +416,7 @@ def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
     game_detail_prefix: str = reverse("twitch:games_grid")
     organization_detail_prefix: str = reverse("twitch:org_list")
     badge_set_detail_prefix: str = reverse("twitch:badge_list")
+    benefit_detail_prefix: str = f"{base_url}/twitch/benefits/"
     sitemap_urls: list[dict[str, str]] = []
 
     games: QuerySet[Game] = Game.objects.only("twitch_id", "updated_at").order_by()
@@ -437,6 +440,17 @@ def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
         if org.updated_at:
             entry["lastmod"] = org.updated_at.isoformat()
 
+        sitemap_urls.append(entry)
+
+    benefits: QuerySet[DropBenefit] = DropBenefit.objects.only(
+        "twitch_id",
+        "updated_at",
+    ).order_by()
+    for benefit in benefits:
+        full_url = f"{benefit_detail_prefix}{benefit.twitch_id}/"
+        entry = {"loc": full_url}
+        if benefit.updated_at:
+            entry["lastmod"] = benefit.updated_at.isoformat()
         sitemap_urls.append(entry)
 
     badge_sets: QuerySet[ChatBadgeSet] = ChatBadgeSet.objects.only("set_id").order_by()
@@ -1034,12 +1048,9 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
 
         watch_range: str = ""
         if min_watch and max_watch:
-            if min_watch == max_watch:
-                watch_range = f"{min_watch}m watch"
-            else:
-                watch_range = f"{min_watch}m-{max_watch}m watch"
+            watch_range = format_minutes_range(min_watch, max_watch)
         elif min_watch:
-            watch_range = f"{min_watch}m watch"
+            watch_range = format_minutes_range(min_watch, min_watch)
 
         # Get the publisher (first owner, if any)
         owners: list[Organization] = getattr(game, "owners_for_dashboard", [])
@@ -1097,10 +1108,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         )
         watch_range: str = ""
         if watch_minutes:
-            if watch_minutes[0] == watch_minutes[-1]:
-                watch_range = f"{watch_minutes[0]}m watch"
-            else:
-                watch_range = f"{watch_minutes[0]}m-{watch_minutes[-1]}m watch"
+            watch_range = format_minutes_range(watch_minutes[0], watch_minutes[-1])
 
         kick_campaigns_by_game[game_key]["campaigns"].append({
             "campaign": campaign,

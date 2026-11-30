@@ -5,6 +5,23 @@ from datetime import timedelta
 import pytest
 
 from core.campaign_timing import campaign_timing_stats
+from core.campaign_timing import format_minutes
+from core.campaign_timing import format_minutes_range
+
+
+def test_format_minutes_uses_hours_once_there_is_an_hour() -> None:
+    """Minute counts should be compact without a trailing watch suffix."""
+    assert format_minutes(45) == "45m"
+    assert format_minutes(60) == "1h"
+    assert format_minutes(90) == "1h 30m"
+    assert format_minutes(360) == "6h"
+
+
+def test_format_minutes_range_handles_equal_and_different_values() -> None:
+    """A range uses hours and has no 'watch' suffix."""
+    assert format_minutes_range(360, 360) == "6h"
+    assert format_minutes_range(60, 360) == "1h-6h"
+    assert format_minutes_range(90, 360) == "1h 30m-6h"
 
 
 def test_campaign_timing_stats_handles_empty_history() -> None:

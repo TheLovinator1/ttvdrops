@@ -8,6 +8,36 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 
+def format_minutes(minutes: int) -> str:
+    """Format a raw minute count as a compact human duration.
+
+    Args:
+        minutes: Number of minutes.
+
+    Returns:
+        A string like ``45m``, ``6h`` or ``1h 30m``.
+    """
+    hours, remaining_minutes = divmod(int(minutes), 60)
+    if hours:
+        return f"{hours}h {remaining_minutes}m" if remaining_minutes else f"{hours}h"
+    return f"{minutes}m"
+
+
+def format_minutes_range(minimum: int, maximum: int) -> str:
+    """Format a minimum/maximum minute range without a trailing suffix.
+
+    Args:
+        minimum: Shortest required watch time in minutes.
+        maximum: Longest required watch time in minutes.
+
+    Returns:
+        A string like ``1h``, ``1h-6h`` or ``1h 30m-6h``.
+    """
+    if minimum == maximum:
+        return format_minutes(minimum)
+    return f"{format_minutes(minimum)}-{format_minutes(maximum)}"
+
+
 def campaign_timing_stats(
     campaigns: Iterable[tuple[datetime.datetime | None, datetime.datetime | None]],
 ) -> tuple[datetime.datetime | None, float | None]:

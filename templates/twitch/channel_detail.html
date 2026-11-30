@@ -107,7 +107,7 @@
                                         {% if benefit.image_best_url or benefit.image_asset_url %}
                                             {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
                                         {% endif %}
-                                        {{ benefit.name }}{% if not forloop.last %},{% endif %}
+                                        <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
                                     {% endfor %}
                                 {% else %}
                                     -
@@ -154,7 +154,7 @@
                                         {% if benefit.image_best_url or benefit.image_asset_url %}
                                             {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
                                         {% endif %}
-                                        {{ benefit.name }}{% if not forloop.last %},{% endif %}
+                                        <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
                                     {% endfor %}
                                 {% else %}
                                     -
@@ -201,7 +201,7 @@
                                         {% if benefit.image_best_url or benefit.image_asset_url %}
                                             {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
                                         {% endif %}
-                                        {{ benefit.name }}{% if not forloop.last %},{% endif %}
+                                        <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
                                     {% endfor %}
                                 {% else %}
                                     -

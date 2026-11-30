@@ -19,6 +19,15 @@
 {% endblock extra_head %}
 {% block content %}
     <article>
+        <nav aria-label="Breadcrumb">
+            <ol>
+                <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
+                <li><a href="{% url 'twitch:campaign_list' %}">Campaigns</a></li>
+                <li><a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name }}</a></li>
+                <li aria-current="page">{{ campaign.clean_name }}</li>
+            </ol>
+        </nav>
         <header>
             <div class="detail-header">
                 <div class="detail-media">
@@ -30,15 +39,6 @@
                 </div>
                 <div class="detail-body">
                     <h1>{{ campaign.clean_name }}</h1>
-                    <nav class="breadcrumb-inline" aria-label="Breadcrumb">
-                        <ol>
-                            <li><a href="{% url 'core:dashboard' %}">Home</a></li>
-                            <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
-                            <li><a href="{% url 'twitch:campaign_list' %}">Campaigns</a></li>
-                            <li><a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name }}</a></li>
-                            <li aria-current="page">{{ campaign.clean_name }}</li>
-                        </ol>
-                    </nav>
                     {% if campaign.start_at and campaign.end_at %}
                         <p>
                             {% if campaign.end_at < now %}

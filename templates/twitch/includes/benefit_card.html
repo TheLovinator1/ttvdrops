@@ -12,20 +12,22 @@
         </div>
     {% endif %}
     <div class="benefit-body">
-        {% if not benefit.name|is_redundant_name:drop.drop.name %}<h6>{{ benefit.name }}</h6>{% endif %}
+        {% if not benefit.name|is_redundant_name:drop.drop.name %}
+            <h6>
+                <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>
+            </h6>
+        {% else %}
+            <h6>
+                <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}"
+                   aria-label="View benefit {{ benefit.name }}">View benefit</a>
+            </h6>
+        {% endif %}
         <p class="benefit-meta">
             {% if benefit.is_ios_available %}<span class="badge">iOS available</span>{% endif %}
-            {% if benefit.distribution_type %}<span class="badge">{{ benefit.distribution_type|humanize_code }}</span>{% endif %}
+            {% if benefit.distribution_type and benefit.distribution_type != "DIRECT_ENTITLEMENT" %}
+                <span class="badge">{{ benefit.distribution_type|humanize_code }}</span>
+            {% endif %}
         </p>
-        {% if benefit.created_at %}
-            <p class="benefit-created">
-                <small>
-                    Created on Twitch
-                    <time datetime="{{ benefit.created_at|date:'c' }}"
-                          title="{{ benefit.created_at|date:'DATETIME_FORMAT' }}">{{ benefit.created_at|date:"M d, Y H:i" }}</time>
-                </small>
-            </p>
-        {% endif %}
         {% if benefit.distribution_type == "BADGE" and drop.awarded_badge %}
             <p>
                 <strong>Awards badge:</strong>

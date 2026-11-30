@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from PIL import Image
+from PIL import ImageOps
+from PIL import UnidentifiedImageError
 
 if TYPE_CHECKING:
     from argparse import ArgumentParser
@@ -38,7 +40,7 @@ class Command(BaseCommand):
             help="Show what would be converted without actually converting",
         )
 
-    def handle(self, **options) -> None:
+    def handle(self, **options) -> None:  # ruff:ignore[too-many-locals, too-many-statements]
         """Execute the command."""
         overwrite: bool = bool(options.get("overwrite"))
         quality: int = int(options.get("quality", 85))
@@ -67,6 +69,7 @@ class Command(BaseCommand):
 
         converted_count = 0
         skipped_count = 0
+        invalid_count = 0
         error_count = 0
 
         for image_path in image_files:
@@ -78,8 +81,15 @@ class Command(BaseCommand):
             # Check if conversion is needed
             needs_webp = overwrite or not webp_path.exists()
             needs_avif = overwrite or not avif_path.exists()
+            thumbnail_base = image_path.with_name(f"{image_path.stem}_64x85")
+            is_box_art = "games" in image_path.parts and "box_art" in image_path.parts
+            needs_thumbnail = is_box_art and (
+                overwrite
+                or not thumbnail_base.with_suffix(".webp").exists()
+                or not thumbnail_base.with_suffix(".avif").exists()
+            )
 
-            if not needs_webp and not needs_avif:
+            if not needs_webp and not needs_avif and not needs_thumbnail:
                 skipped_count += 1
                 continue
 
@@ -91,6 +101,15 @@ class Command(BaseCommand):
                     self.stdout.write(f"  → {webp_path.relative_to(media_root)}")
                 if needs_avif:
                     self.stdout.write(f"  → {avif_path.relative_to(media_root)}")
+                if needs_thumbnail:
+                    self.stdout.write(
+                        "  → "
+                        f"{thumbnail_base.with_suffix('.webp').relative_to(media_root)}",
+                    )
+                    self.stdout.write(
+                        "  → "
+                        f"{thumbnail_base.with_suffix('.avif').relative_to(media_root)}",
+                    )
                 converted_count += 1
                 continue
 
@@ -101,12 +120,16 @@ class Command(BaseCommand):
                     avif_path if needs_avif else None,
                     quality,
                     media_root,
+                    thumbnail_size=(64, 85) if needs_thumbnail else None,
                 )
                 if result:
                     converted_count += 1
                 else:
                     error_count += 1
 
+            except UnidentifiedImageError:
+                invalid_count += 1
+                logger.debug("Skipped unreadable image: %s", image_path)
             except Exception as e:
                 error_count += 1
                 self.stdout.write(
@@ -127,16 +150,21 @@ class Command(BaseCommand):
         else:
             self.stdout.write(self.style.SUCCESS(f"Converted: {converted_count}"))
         self.stdout.write(f"Skipped (already exist): {skipped_count}")
+        if invalid_count > 0:
+            self.stdout.write(
+                self.style.WARNING(f"Skipped (unreadable files): {invalid_count}"),
+            )
         if error_count > 0:
             self.stdout.write(self.style.ERROR(f"Errors: {error_count}"))
 
-    def _convert_image(
+    def _convert_image(  # ruff:ignore[too-many-positional-arguments]
         self,
         source_path: Path,
         webp_path: Path | None,
         avif_path: Path | None,
         quality: int,
         media_root: Path,
+        thumbnail_size: tuple[int, int] | None = None,
     ) -> bool:
         """Convert a single image to WebP and/or AVIF.
 
@@ -146,6 +174,7 @@ class Command(BaseCommand):
             avif_path: Path for AVIF output (None to skip)
             quality: Quality setting for encoding
             media_root: Media root path for relative display
+            thumbnail_size: Optional width/height for a resized thumbnail
 
         Returns:
             True if conversion succeeded, False otherwise
@@ -153,6 +182,31 @@ class Command(BaseCommand):
         with Image.open(source_path) as original_img:
             # Convert to RGB if needed (AVIF doesn't support RGBA well)
             rgb_img = self._prepare_image_for_encoding(original_img)
+
+            if thumbnail_size:
+                width, height = thumbnail_size
+                thumbnail = ImageOps.fit(
+                    rgb_img,
+                    (width, height),
+                    method=Image.Resampling.LANCZOS,
+                )
+                thumbnail_base = source_path.with_name(
+                    f"{source_path.stem}_{width}x{height}",
+                )
+                thumbnail_webp = thumbnail_base.with_suffix(".webp")
+                thumbnail_avif = thumbnail_base.with_suffix(".avif")
+                thumbnail.save(thumbnail_webp, "WEBP", quality=quality, method=6)
+                thumbnail.save(thumbnail_avif, "AVIF", quality=quality, speed=4)
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        f"✓ Thumbnail: {thumbnail_webp.relative_to(media_root)}",
+                    ),
+                )
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        f"✓ Thumbnail: {thumbnail_avif.relative_to(media_root)}",
+                    ),
+                )
 
             # Save as WebP
             if webp_path:

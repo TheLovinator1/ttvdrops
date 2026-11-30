@@ -40,6 +40,7 @@ from twitch.utils import is_twitch_box_art_url
 from twitch.utils import merge_channel_names
 from twitch.utils import normalize_twitch_image_url
 from twitch.utils import parse_date
+from twitch.utils import prefer_earliest_benefit_snapshot
 from twitch.utils import save_file_field
 
 if TYPE_CHECKING:
@@ -1315,18 +1316,22 @@ class Command(BaseCommand):
         Returns:
             True if the object was saved, False otherwise.
         """
-        return self._save_if_changed(
+        filtered = self._drop_empty_updates(
             benefit_obj,
-            self._drop_empty_updates(
-                benefit_obj,
-                defaults,
-                (
-                    "distribution_type",
-                    "image_asset_url",
-                    "name",
-                ),
+            defaults,
+            (
+                "distribution_type",
+                "image_asset_url",
+                "name",
             ),
         )
+        if not prefer_earliest_benefit_snapshot(
+            benefit_obj.created_at,
+            filtered.get("created_at"),
+        ):
+            filtered.pop("created_at", None)
+            filtered.pop("is_ios_available", None)
+        return self._save_if_changed(benefit_obj, filtered)
 
     def _process_benefit_edges(
         self,

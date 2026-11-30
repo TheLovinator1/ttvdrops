@@ -22,6 +22,7 @@ from django.utils.formats import date_format
 
 from core.base_url import build_absolute_uri
 from core.campaign_timing import campaign_timing_stats
+from core.campaign_timing import format_minutes_range
 from core.discord_embed import KICK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.seo import build_meta_description
@@ -522,11 +523,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         )
         watch_range: str = ""
         if watch_minutes:
-            watch_range = (
-                f"{watch_minutes[0]}m watch"
-                if watch_minutes[0] == watch_minutes[-1]
-                else f"{watch_minutes[0]}m-{watch_minutes[-1]}m watch"
-            )
+            watch_range = format_minutes_range(watch_minutes[0], watch_minutes[-1])
 
         kick_campaigns_by_game[game_key]["campaigns"].append({
             "campaign": campaign,

@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime  # ruff:ignore[typing-only-standard-library-import]
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import Literal
 
 from django.db import models
@@ -14,6 +15,8 @@ from ninja import Schema
 
 from twitch.models import Channel
 from twitch.models import ChatBadgeSet
+from twitch.models import DropBenefit
+from twitch.models import DropBenefitEdge
 from twitch.models import DropCampaign
 from twitch.models import Game
 from twitch.models import Organization
@@ -26,10 +29,10 @@ if TYPE_CHECKING:
     from django.http import HttpRequest
 
     from twitch.models import ChatBadge
-    from twitch.models import DropBenefit
     from twitch.models import TimeBasedDrop
 
 V1StatusFilter = Literal["active", "upcoming", "expired", "unknown"]
+V1BenefitSort = Literal["created", "name", "campaigns", "drops"]
 
 DEFAULT_PAGE_SIZE = 100
 MAX_PAGE_SIZE = 500
@@ -116,6 +119,15 @@ class V1DropBenefitSchema(Schema):
     is_ios_available: bool
 
 
+class V1BenefitSchema(V1DropBenefitSchema):
+    """Twitch drop benefit list response."""
+
+    campaign_count: int
+    drop_count: int
+    added_at: datetime.datetime
+    updated_at: datetime.datetime
+
+
 class V1TimeBasedDropSchema(Schema):
     """Twitch time-based drop response."""
 
@@ -153,6 +165,31 @@ class V1DropCampaignDetailSchema(V1DropCampaignSummarySchema):
     operation_names: list[str]
     allowed_channels: list[V1ChannelSummarySchema]
     drops: list[V1TimeBasedDropSchema]
+
+
+class V1BenefitDropSchema(Schema):
+    """A drop that granted one benefit."""
+
+    twitch_id: str
+    name: str
+    required_minutes_watched: int | None
+    required_subs: int
+    start_at: datetime.datetime | None
+    end_at: datetime.datetime | None
+    entitlement_limit: int
+
+
+class V1BenefitCampaignSchema(Schema):
+    """A campaign where one benefit was available."""
+
+    campaign: V1DropCampaignSummarySchema
+    drops: list[V1BenefitDropSchema]
+
+
+class V1BenefitDetailSchema(V1BenefitSchema):
+    """Twitch drop benefit detail response."""
+
+    campaigns: list[V1BenefitCampaignSchema]
 
 
 class V1OrganizationDetailSchema(V1OrganizationSchema):
@@ -237,6 +274,12 @@ class V1DropCampaignListSchema(V1PaginationSchema):
     """Paginated Twitch drop campaign list."""
 
     items: list[V1DropCampaignSummarySchema]
+
+
+class V1BenefitListSchema(V1PaginationSchema):
+    """Paginated Twitch drop benefit list."""
+
+    items: list[V1BenefitSchema]
 
 
 class V1GameListSchema(V1PaginationSchema):
@@ -488,6 +531,34 @@ def _serialize_benefit(benefit: DropBenefit) -> V1DropBenefitSchema:
     )
 
 
+def _serialize_benefit_summary(benefit: DropBenefit) -> V1BenefitSchema:
+    return V1BenefitSchema(
+        twitch_id=benefit.twitch_id,
+        name=benefit.name,
+        image_url=benefit.image_best_url,
+        distribution_type=benefit.distribution_type,
+        created_at=benefit.created_at,
+        entitlement_limit=benefit.entitlement_limit,
+        is_ios_available=benefit.is_ios_available,
+        campaign_count=getattr(benefit, "campaign_count", 0),
+        drop_count=getattr(benefit, "drop_count", 0),
+        added_at=benefit.added_at,
+        updated_at=benefit.updated_at,
+    )
+
+
+def _serialize_benefit_drop(edge: DropBenefitEdge) -> V1BenefitDropSchema:
+    return V1BenefitDropSchema(
+        twitch_id=edge.drop.twitch_id,
+        name=edge.drop.name,
+        required_minutes_watched=edge.drop.required_minutes_watched,
+        required_subs=edge.drop.required_subs,
+        start_at=edge.drop.start_at,
+        end_at=edge.drop.end_at,
+        entitlement_limit=edge.entitlement_limit,
+    )
+
+
 def _serialize_drop(drop: TimeBasedDrop) -> V1TimeBasedDropSchema:
     return V1TimeBasedDropSchema(
         twitch_id=drop.twitch_id,
@@ -650,6 +721,108 @@ def get_campaign(request: HttpRequest, twitch_id: str) -> V1DropCampaignDetailSc
         msg = "Campaign not found"
         raise Http404(msg) from exc
     return _serialize_campaign_detail(campaign, timezone.now())
+
+
+@api.get("/benefits/", response=V1BenefitListSchema)
+def list_benefits(  # ruff:ignore[too-many-positional-arguments]
+    request: HttpRequest,
+    page: int = 1,
+    page_size: int = DEFAULT_PAGE_SIZE,
+    search: str | None = None,
+    distribution_type: str | None = None,
+    game: str | None = None,
+    sort: V1BenefitSort = "created",
+) -> V1BenefitListSchema:
+    """Return paginated Twitch drop benefits."""
+    queryset = DropBenefit.objects.annotate(
+        campaign_count=models.Count("drops__campaign", distinct=True),
+        drop_count=models.Count("drops", distinct=True),
+    )
+    normalized_search = (search or "").strip()
+    if normalized_search:
+        queryset = queryset.filter(
+            models.Q(name__icontains=normalized_search)
+            | models.Q(twitch_id__icontains=normalized_search)
+            | models.Q(distribution_type__icontains=normalized_search),
+        )
+    if distribution_type:
+        queryset = queryset.filter(distribution_type__iexact=distribution_type)
+    if game:
+        queryset = queryset.filter(
+            models.Q(game__twitch_id=game)
+            | models.Q(drops__campaign__game__twitch_id=game),
+        ).distinct()
+
+    sort_order: dict[str, tuple[str, ...]] = {
+        "created": ("-created_at", "name"),
+        "name": ("name",),
+        "campaigns": ("-campaign_count", "name"),
+        "drops": ("-drop_count", "name"),
+    }
+    queryset = queryset.order_by(*sort_order[sort])
+    page_data = _paginate(queryset, page=page, page_size=page_size)
+    return V1BenefitListSchema(
+        total=page_data.total,
+        page=page_data.page,
+        page_size=page_data.page_size,
+        items=[_serialize_benefit_summary(benefit) for benefit in page_data.items],
+    )
+
+
+@api.get("/benefits/{twitch_id}/", response=V1BenefitDetailSchema)
+def get_benefit(request: HttpRequest, twitch_id: str) -> V1BenefitDetailSchema:
+    """Return one Twitch drop benefit."""
+    benefit = get_object_or_404(
+        DropBenefit.objects.annotate(
+            campaign_count=models.Count("drops__campaign", distinct=True),
+            drop_count=models.Count("drops", distinct=True),
+        ),
+        twitch_id=twitch_id,
+    )
+    edges = list(
+        DropBenefitEdge.objects
+        .filter(benefit=benefit)
+        .select_related(
+            "drop",
+            "drop__campaign",
+            "drop__campaign__game",
+        )
+        .prefetch_related("drop__campaign__game__owners")
+        .order_by("-drop__campaign__start_at", "drop__start_at"),
+    )
+
+    campaign_entries: dict[int, dict[str, Any]] = {}
+    for edge in edges:
+        campaign: DropCampaign = edge.drop.campaign
+        entry: dict[str, Any] = campaign_entries.setdefault(
+            int(campaign.pk),
+            {"campaign": campaign, "edges": []},
+        )
+        entry["edges"].append(edge)
+
+    now = timezone.now()
+    campaigns: list[V1BenefitCampaignSchema] = [
+        V1BenefitCampaignSchema(
+            campaign=_serialize_campaign_summary(entry["campaign"], now),
+            drops=[_serialize_benefit_drop(edge) for edge in entry["edges"]],
+        )
+        for entry in campaign_entries.values()
+    ]
+
+    return V1BenefitDetailSchema(
+        twitch_id=benefit.twitch_id,
+        name=benefit.name,
+        image_url=benefit.image_best_url,
+        distribution_type=benefit.distribution_type,
+        created_at=benefit.created_at,
+        entitlement_limit=benefit.entitlement_limit,
+        is_ios_available=benefit.is_ios_available,
+        campaign_count=getattr(benefit, "campaign_count", 0),
+        drop_count=getattr(benefit, "drop_count", 0),
+        added_at=benefit.added_at,
+        updated_at=benefit.updated_at,
+        campaigns=campaigns,
+    )
 
 
 @api.get("/games/", response=V1GameListSchema)

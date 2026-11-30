@@ -3,7 +3,7 @@
     <header class="dashboard-game-header">
         {% if game_data.box_art %}
             <a href="{% url 'twitch:game_detail' game_id %}">
-                {% picture game_data.box_art alt="Box art for "|add:game_data.name width=96 height=128 %}
+                {% picture game_data.box_art alt="Box art for "|add:game_data.name width=64 height=85 %}
             </a>
         {% endif %}
         <div class="dashboard-game-info">
@@ -61,13 +61,11 @@
                         {% for reward_data in campaign_data.benefits %}
                             {% with benefit=reward_data.benefit %}
                                 <a class="reward-tile"
-                                   href="{% url 'twitch:campaign_detail' campaign.twitch_id %}#benefit-{{ benefit.twitch_id }}"
+                                   href="{% url 'twitch:benefit_detail' benefit.twitch_id %}"
                                    title="{{ benefit.name }}">
                                     <span class="reward-tile-media">
                                         {% if benefit.image_best_url %}
-                                            <img src="{{ benefit.image_best_url }}"
-                                                 alt=""
-                                                 loading="lazy" />
+                                            {% picture benefit.image_best_url alt="" width=164 height=164 %}
                                         {% endif %}
                                         {% if reward_data.watch_minutes %}
                                             <span class="reward-tile-time">{{ reward_data.watch_minutes }}m</span>

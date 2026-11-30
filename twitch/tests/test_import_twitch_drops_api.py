@@ -618,6 +618,47 @@ class ImportTwitchDropsApiTests(TestCase):
         assert reward.redemption_instructions == "Redeem it"
         assert reward.redemption_url == "https://example.com/redeem"
 
+    def test_duplicate_benefit_keeps_earliest_canonical_snapshot(self) -> None:
+        """A later duplicate benefit snapshot must not rewind creation/iOS data."""
+        command = Command()
+        benefit = DropBenefit.objects.create(
+            twitch_id="duplicate-benefit",
+            name="Dragonfire Chest",
+            created_at=datetime(2026, 8, 17, 11, 4, 14, 962000, tzinfo=UTC),
+            is_ios_available=True,
+        )
+
+        command._save_benefit_if_changed(
+            benefit,
+            {
+                "created_at": datetime(2026, 11, 29, 10, 0, tzinfo=UTC),
+                "is_ios_available": False,
+            },
+        )
+        benefit.refresh_from_db()
+        assert benefit.created_at == datetime(
+            2026,
+            8,
+            17,
+            11,
+            4,
+            14,
+            962000,
+            tzinfo=UTC,
+        )
+        assert benefit.is_ios_available is True
+
+        command._save_benefit_if_changed(
+            benefit,
+            {
+                "created_at": datetime(2026, 8, 1, 9, 0, tzinfo=UTC),
+                "is_ios_available": False,
+            },
+        )
+        benefit.refresh_from_db()
+        assert benefit.created_at == datetime(2026, 8, 1, 9, 0, tzinfo=UTC)
+        assert benefit.is_ios_available is False
+
     # ------------------------------------------------------------------
     # rewards.json import tests
     # ------------------------------------------------------------------
