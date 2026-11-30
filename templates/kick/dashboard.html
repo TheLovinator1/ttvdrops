@@ -34,8 +34,8 @@
             <h2 class="dashboard-toc-title">On this page</h2>
             <nav aria-label="On this page">
                 {% for game_id, game_data in kick_campaigns_by_game.items %}
-                    <p><strong>{{ game_data.name }}</strong></p>
-                    <ul>
+                    <p class="dashboard-toc-game">{{ game_data.name }}</p>
+                    <ul class="dashboard-toc-sub">
                         {% for campaign_data in game_data.campaigns %}
                             <li>
                                 <a href="#kick-campaign-{{ campaign_data.campaign.kick_id }}"

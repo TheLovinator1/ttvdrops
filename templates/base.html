@@ -1321,29 +1321,65 @@
 
             .dashboard-toc a {
                 display: block;
-                padding: 0.05rem 0;
+                margin-inline: -0.35rem;
+                padding: 0.1rem 0.35rem;
+                border-radius: 4px;
                 color: inherit;
                 text-decoration: none;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+                transition: background-color 0.15s ease, color 0.15s ease;
             }
 
             .dashboard-toc a:hover {
                 text-decoration: underline;
             }
 
+            .dashboard-toc a.is-active {
+                background-color: color-mix(in srgb, CanvasText 12%, transparent);
+                box-shadow: inset 2px 0 0 color-mix(in srgb, CanvasText 45%, transparent);
+                color: CanvasText;
+                font-weight: 600;
+            }
+
+            .dashboard-toc a.is-active:hover {
+                text-decoration: none;
+            }
+
+            .dashboard-toc p.dashboard-toc-game.is-active {
+                margin-inline: -0.35rem;
+                padding: 0.1rem 0.35rem;
+                border-radius: 4px;
+                background-color: color-mix(in srgb, CanvasText 12%, transparent);
+                box-shadow: inset 2px 0 0 color-mix(in srgb, CanvasText 45%, transparent);
+            }
+
             .dashboard-toc-section {
-                margin-top: 0.5rem;
+                margin: 0.75rem 0 0.25rem;
                 font-size: 1.15rem;
                 font-weight: bold;
+            }
+
+            .dashboard-toc-section:first-of-type {
+                margin-top: 0.25rem;
             }
 
             .dashboard-toc-game {
                 font-weight: bold;
             }
 
+            .dashboard-toc p.dashboard-toc-game {
+                margin: 0.5rem 0 0.15rem;
+                font-weight: bold;
+            }
+
+            .dashboard-toc p.dashboard-toc-game:first-of-type {
+                margin-top: 0.25rem;
+            }
+
             .dashboard-toc ul.dashboard-toc-sub {
+                margin: 0.15rem 0 0.5rem;
                 margin-left: 0;
                 padding-left: 1.5em;
             }
@@ -1402,6 +1438,134 @@
             if (footerTimezone) {
                 footerTimezone.textContent = tz || "local time";
             }
+
+            // Highlight the game and drop currently in view in dashboard sidebars.
+            document.querySelectorAll(".dashboard-toc").forEach(toc => {
+                const items = Array.from(toc.querySelectorAll('a[href^="#"]'))
+                    .map(link => {
+                        let id = link.hash.slice(1);
+                        try {
+                            id = decodeURIComponent(id);
+                        } catch {
+                            // Keep the raw hash when it is not valid percent-encoding.
+                        }
+                        return { link, target: id ? document.getElementById(id) : null };
+                    })
+                    .filter(item => item.target)
+                    .sort((a, b) => {
+                        const position = a.target.compareDocumentPosition(b.target);
+                        if (position & Node.DOCUMENT_POSITION_FOLLOWING) {
+                            return -1;
+                        }
+                        if (position & Node.DOCUMENT_POSITION_PRECEDING) {
+                            return 1;
+                        }
+                        return 0;
+                    });
+
+                if (!items.length) {
+                    return;
+                }
+
+                const header = document.querySelector(".site-header");
+                let activeLink = null;
+
+                const clearActive = () => {
+                    toc.querySelectorAll(".is-active").forEach(element => element.classList.remove("is-active"));
+                    toc.querySelectorAll('a[aria-current="location"]').forEach(link => link.removeAttribute("aria-current"));
+                };
+
+                const keepActiveVisible = (link, game) => {
+                    const tocRect = toc.getBoundingClientRect();
+                    const linkRect = link.getBoundingClientRect();
+                    const padding = 8;
+                    const bottomTrigger = tocRect.height * 0.2;
+                    let scrollTop = toc.scrollTop;
+
+                    if (game) {
+                        const gameRect = game.getBoundingClientRect();
+                        if (gameRect.top < tocRect.top + padding) {
+                            scrollTop -= tocRect.top + padding - gameRect.top;
+                        }
+                    }
+                    if (linkRect.bottom > tocRect.bottom - bottomTrigger) {
+                        scrollTop += linkRect.bottom - (tocRect.bottom - bottomTrigger);
+                    }
+
+                    if (scrollTop !== toc.scrollTop) {
+                        toc.scrollTo({ top: scrollTop, behavior: "smooth" });
+                    }
+                };
+
+                const setActive = item => {
+                    if (!item) {
+                        if (activeLink) {
+                            clearActive();
+                            activeLink = null;
+                        }
+                        return;
+                    }
+                    if (item.link === activeLink) {
+                        return;
+                    }
+
+                    clearActive();
+                    activeLink = item.link;
+                    item.link.classList.add("is-active");
+                    item.link.setAttribute("aria-current", "location");
+
+                    // If a drop is active, also mark the game it belongs to.
+                    const sublist = item.link.closest("ul.dashboard-toc-sub");
+                    let game = null;
+                    if (sublist) {
+                        const parentItem = sublist.closest("li");
+                        game = parentItem ? parentItem.querySelector(":scope > a.dashboard-toc-game") : null;
+                        if (!game && sublist.previousElementSibling?.classList.contains("dashboard-toc-game")) {
+                            game = sublist.previousElementSibling;
+                        }
+                        if (game) {
+                            game.classList.add("is-active");
+                        }
+                    }
+
+                    keepActiveVisible(item.link, game);
+                };
+
+                const updateActiveItem = () => {
+                    const offset = Math.max(24, (header ? header.getBoundingClientRect().bottom : 0) + 12);
+                    let active = null;
+
+                    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+                        active = items[items.length - 1];
+                    } else {
+                        for (const item of items) {
+                            if (item.target.getBoundingClientRect().top <= offset) {
+                                active = item;
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+
+                    setActive(active);
+                };
+
+                let scheduled = false;
+                const scheduleUpdate = () => {
+                    if (scheduled) {
+                        return;
+                    }
+                    scheduled = true;
+                    requestAnimationFrame(() => {
+                        scheduled = false;
+                        updateActiveItem();
+                    });
+                };
+
+                window.addEventListener("scroll", scheduleUpdate, { passive: true });
+                window.addEventListener("resize", scheduleUpdate);
+                updateActiveItem();
+            });
 
             // Keep only one navbar dropdown open at a time.
             document.querySelectorAll(".nav-dropdown").forEach(dropdown => {

@@ -40,7 +40,8 @@
                 <ul>
                     {% for game in dashboard_games %}
                         <li>
-                            <a href="{{ game.url }}"
+                            <a class="dashboard-toc-game"
+                               href="{{ game.url }}"
                                title="{{ game.name }}"
                                aria-label="Jump to Chzzk game {{ game.name }} section">{{ game.name }}</a>
                         </li>
