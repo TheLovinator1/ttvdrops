@@ -167,7 +167,7 @@
                 line-height: 1.4;
                 padding: 0;
                 font-size: 115%;
-                max-width: 75%;
+                max-width: calc(100% - 2rem);
                 margin: 0 auto;
                 background-color: Canvas;
                 color: CanvasText;
@@ -179,19 +179,19 @@
 
             @media (max-width: 900px) {
                 body {
-                    max-width: 95%;
+                    max-width: calc(100% - 1rem);
                 }
             }
 
             body.dashboard-page {
-                max-width: 75%;
+                max-width: calc(100% - 2rem);
                 margin: 0 auto;
                 padding: 0;
             }
 
             @media (max-width: 900px) {
                 body.dashboard-page {
-                    max-width: 95%;
+                    max-width: calc(100% - 1rem);
                 }
             }
 
