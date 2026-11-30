@@ -21,6 +21,25 @@
         </p>
         {% include "includes/link_footer.html" with rss_url_name="chzzk:campaign_feed" atom_url_name="chzzk:campaign_feed_atom" discord_url_name="chzzk:campaign_feed_discord" api_url_name="api-v1:chzzk-api-v1_list_campaigns" docs_url_name="core:docs_rss" %}
     </header>
+    <form method="get" action="{% url 'chzzk:campaign_list' %}">
+        {% if selected_status %}
+            <input type="hidden" name="status" value="{{ selected_status }}" />
+        {% endif %}
+        {% if page_obj.number > 1 %}
+            <input type="hidden" name="page" value="{{ page_obj.number }}" />
+        {% endif %}
+        <p>
+            <label>
+                <input type="checkbox"
+                       name="show_testing"
+                       value="1"
+                       {% if show_testing %}checked{% endif %}
+                       onchange="this.form.submit()" />
+                Show testing campaigns
+            </label>
+            <button type="submit">Apply</button>
+        </p>
+    </form>
     {% include "includes/campaign_status_tabs.html" with show_ios=True ios_label="iOS available" %}
     {% if campaigns %}
         <div class="campaign-grid">
@@ -80,13 +99,13 @@
         <nav aria-label="Campaign pages">
             <p>
                 {% if page_obj.has_previous %}
-                    <a href="?{% if selected_status %}status={{ selected_status }}&{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
+                    <a href="?{% if selected_status %}status={{ selected_status }}&{% endif %}{% if show_testing %}show_testing=1&{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
                 {% else %}
                     Previous
                 {% endif %}
                 | Page {{ page_obj.number }} |
                 {% if page_obj.has_next %}
-                    <a href="?{% if selected_status %}status={{ selected_status }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
+                    <a href="?{% if selected_status %}status={{ selected_status }}&{% endif %}{% if show_testing %}show_testing=1&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
                 {% else %}
                     Next
                 {% endif %}

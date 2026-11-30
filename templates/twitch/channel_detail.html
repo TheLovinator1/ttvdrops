@@ -20,15 +20,11 @@
                 {% if expired_campaigns %}| {{ expired_campaigns|length }} past campaign{{ expired_campaigns|length|pluralize }}{% endif %}
             </small>
         </p>
-        <p>
-            <a href="https://www.twitch.tv/{{ channel.name|urlencode }}"
-               target="_blank"
-               rel="noopener"
-               title="Watch {{ channel.names_display }} on Twitch">Watch on Twitch</a>
-        </p>
         <dl>
             <dt>Username</dt>
-            <dd><code>{{ channel.name }}</code></dd>
+            <dd>
+                <code>{{ channel.name }}</code>
+            </dd>
             {% if channel.names|length > 1 %}
                 <dt>Display names</dt>
                 <dd>
@@ -38,6 +34,28 @@
                 </dd>
             {% endif %}
         </dl>
+        <footer class="detail-links" aria-label="Links">
+            <div class="detail-links-grid detail-links-grid-end">
+                <div>
+                    <div class="detail-links-title">External</div>
+                    <div>
+                        <a href="https://www.twitch.tv/{{ channel.name|urlencode }}"
+                           target="_blank"
+                           rel="noopener"
+                           referrerpolicy="origin"
+                           title="Watch {{ channel.names_display }} on Twitch">[twitch]</a>
+                    </div>
+                </div>
+                <div>
+                    <div class="detail-links-title">Developer</div>
+                    <div>
+                        <a class="bracket-link"
+                           href="{% url 'api-v1:twitch-api-v1_get_channel' channel.twitch_id %}"
+                           title="Twitch channel API">API</a>
+                    </div>
+                </div>
+            </div>
+        </footer>
     </header>
     <div class="page-tabs" role="tablist" aria-label="Channel sections">
         <button type="button"
@@ -65,184 +83,179 @@
                 data-tab-target="json-panel"
                 data-tab-name="json">JSON</button>
     </div>
-    <div id="campaign-panel"
-         role="tabpanel"
-         aria-labelledby="campaign-tab">
-    <section aria-label="Twitch stream">
-        <h3>Live stream</h3>
-        <iframe src="https://player.twitch.tv/?channel={{ channel.name }}&parent={{ request.get_host }}&muted=false"
-                title="{{ channel.names_display }} Twitch stream"
-                width="854"
-                height="480"
-                allowfullscreen></iframe>
-    </section>
-    {% if active_campaigns %}
-        <section aria-labelledby="active-campaigns-header">
-            <h3 id="active-campaigns-header">Active Campaigns (<data value="{{ active_campaigns|length }}">{{ active_campaigns|length }}</data>)</h3>
-            <table>
-                <thead>
-                    <tr>
-                        <th scope="col">Campaign</th>
-                        <th scope="col">Game</th>
-                        <th scope="col">Rewards</th>
-                        <th scope="col">Ends</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for campaign in active_campaigns %}
-                        <tr>
-                            <td>
-                                <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
-                            </td>
-                            <td>
-                                {% if campaign.game %}
-                                    <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name|default:campaign.game.name }}</a>
-                                {% else %}
-                                    Unknown Game
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if campaign.time_based_drops.all %}
-                                    {% for benefit in campaign.sorted_benefits %}
-                                        {% if benefit.image_best_url or benefit.image_asset_url %}
-                                            {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
-                                        {% endif %}
-                                        <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
-                                    {% endfor %}
-                                {% else %}
-                                    -
-                                {% endif %}
-                            </td>
-                            <td>
-                                <time datetime="{{ campaign.end_at|date:'c' }}"
-                                      title="Ends {{ campaign.end_at|date:'DATETIME_FORMAT' }}">Ends in {{ campaign.end_at|timeuntil }}</time>
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+    <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
+        <section aria-label="Twitch stream">
+            <h3>Live stream</h3>
+            <iframe src="https://player.twitch.tv/?channel={{ channel.name }}&parent={{ request.get_host }}&muted=false"
+                    title="{{ channel.names_display }} Twitch stream"
+                    width="854"
+                    height="480"
+                    allowfullscreen></iframe>
         </section>
-    {% endif %}
-    {% if upcoming_campaigns %}
-        <section aria-labelledby="upcoming-campaigns-header">
-            <h3 id="upcoming-campaigns-header">Upcoming Campaigns (<data value="{{ upcoming_campaigns|length }}">{{ upcoming_campaigns|length }}</data>)</h3>
-            <table>
-                <thead>
-                    <tr>
-                        <th scope="col">Campaign</th>
-                        <th scope="col">Game</th>
-                        <th scope="col">Rewards</th>
-                        <th scope="col">Starts</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for campaign in upcoming_campaigns %}
+        {% if active_campaigns %}
+            <section aria-labelledby="active-campaigns-header">
+                <h3 id="active-campaigns-header">Active Campaigns (<data value="{{ active_campaigns|length }}">{{ active_campaigns|length }}</data>)</h3>
+                <table>
+                    <thead>
                         <tr>
-                            <td>
-                                <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
-                            </td>
-                            <td>
-                                {% if campaign.game %}
-                                    <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name|default:campaign.game.name }}</a>
-                                {% else %}
-                                    Unknown Game
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if campaign.time_based_drops.all %}
-                                    {% for benefit in campaign.sorted_benefits %}
-                                        {% if benefit.image_best_url or benefit.image_asset_url %}
-                                            {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
-                                        {% endif %}
-                                        <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
-                                    {% endfor %}
-                                {% else %}
-                                    -
-                                {% endif %}
-                            </td>
-                            <td>
-                                <time datetime="{{ campaign.start_at|date:'c' }}"
-                                      title="Starts {{ campaign.start_at|date:'DATETIME_FORMAT' }}">Starts in {{ campaign.start_at|timeuntil }}</time>
-                            </td>
+                            <th scope="col">Campaign</th>
+                            <th scope="col">Game</th>
+                            <th scope="col">Rewards</th>
+                            <th scope="col">Ends</th>
                         </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </section>
-    {% endif %}
-    {% if expired_campaigns %}
-        <section aria-labelledby="past-campaigns-header">
-            <h3 id="past-campaigns-header">Past Campaigns (<data value="{{ expired_campaigns|length }}">{{ expired_campaigns|length }}</data>)</h3>
-            <table>
-                <thead>
-                    <tr>
-                        <th scope="col">Campaign</th>
-                        <th scope="col">Game</th>
-                        <th scope="col">Rewards</th>
-                        <th scope="col">Ended</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for campaign in expired_campaigns %}
+                    </thead>
+                    <tbody>
+                        {% for campaign in active_campaigns %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
+                                </td>
+                                <td>
+                                    {% if campaign.game %}
+                                        <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name|default:campaign.game.name }}</a>
+                                    {% else %}
+                                        Unknown Game
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if campaign.time_based_drops.all %}
+                                        {% for benefit in campaign.sorted_benefits %}
+                                            {% if benefit.image_best_url or benefit.image_asset_url %}
+                                                {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
+                                            {% endif %}
+                                            <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
+                                        {% endfor %}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <time datetime="{{ campaign.end_at|date:'c' }}"
+                                          title="Ends {{ campaign.end_at|date:'DATETIME_FORMAT' }}">Ends in {{ campaign.end_at|timeuntil }}</time>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        {% endif %}
+        {% if upcoming_campaigns %}
+            <section aria-labelledby="upcoming-campaigns-header">
+                <h3 id="upcoming-campaigns-header">Upcoming Campaigns (<data value="{{ upcoming_campaigns|length }}">{{ upcoming_campaigns|length }}</data>)</h3>
+                <table>
+                    <thead>
                         <tr>
-                            <td>
-                                <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
-                            </td>
-                            <td>
-                                {% if campaign.game %}
-                                    <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name|default:campaign.game.name }}</a>
-                                {% else %}
-                                    Unknown Game
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if campaign.time_based_drops.all %}
-                                    {% for benefit in campaign.sorted_benefits %}
-                                        {% if benefit.image_best_url or benefit.image_asset_url %}
-                                            {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
-                                        {% endif %}
-                                        <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
-                                    {% endfor %}
-                                {% else %}
-                                    -
-                                {% endif %}
-                            </td>
-                            <td>
-                                <time datetime="{{ campaign.end_at|date:'c' }}"
-                                      title="Ended {{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|timesince }} ago</time>
-                            </td>
+                            <th scope="col">Campaign</th>
+                            <th scope="col">Game</th>
+                            <th scope="col">Rewards</th>
+                            <th scope="col">Starts</th>
                         </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </section>
-    {% endif %}
-    {% if not active_campaigns and not upcoming_campaigns and not expired_campaigns %}
-        <h3>No campaigns found</h3>
-        <p>This channel hasn't participated in any drop campaigns yet.</p>
-    {% endif %}
+                    </thead>
+                    <tbody>
+                        {% for campaign in upcoming_campaigns %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
+                                </td>
+                                <td>
+                                    {% if campaign.game %}
+                                        <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name|default:campaign.game.name }}</a>
+                                    {% else %}
+                                        Unknown Game
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if campaign.time_based_drops.all %}
+                                        {% for benefit in campaign.sorted_benefits %}
+                                            {% if benefit.image_best_url or benefit.image_asset_url %}
+                                                {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
+                                            {% endif %}
+                                            <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
+                                        {% endfor %}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <time datetime="{{ campaign.start_at|date:'c' }}"
+                                          title="Starts {{ campaign.start_at|date:'DATETIME_FORMAT' }}">Starts in {{ campaign.start_at|timeuntil }}</time>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        {% endif %}
+        {% if expired_campaigns %}
+            <section aria-labelledby="past-campaigns-header">
+                <h3 id="past-campaigns-header">Past Campaigns (<data value="{{ expired_campaigns|length }}">{{ expired_campaigns|length }}</data>)</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Campaign</th>
+                            <th scope="col">Game</th>
+                            <th scope="col">Rewards</th>
+                            <th scope="col">Ended</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for campaign in expired_campaigns %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
+                                </td>
+                                <td>
+                                    {% if campaign.game %}
+                                        <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name|default:campaign.game.name }}</a>
+                                    {% else %}
+                                        Unknown Game
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if campaign.time_based_drops.all %}
+                                        {% for benefit in campaign.sorted_benefits %}
+                                            {% if benefit.image_best_url or benefit.image_asset_url %}
+                                                {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
+                                            {% endif %}
+                                            <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
+                                        {% endfor %}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <time datetime="{{ campaign.end_at|date:'c' }}"
+                                          title="Ended {{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|timesince }} ago</time>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        {% endif %}
+        {% if not active_campaigns and not upcoming_campaigns and not expired_campaigns %}
+            <h3>No campaigns found</h3>
+            <p>This channel hasn't participated in any drop campaigns yet.</p>
+        {% endif %}
     </div>
     <div id="history-panel"
          role="tabpanel"
          aria-labelledby="history-tab"
          hidden>
-    <section aria-labelledby="history-heading">
-        <header>
-            <h3 id="history-heading">Change log</h3>
-            <p>Tracked changes for {{ channel.names_display }}, newest first. <a href="{% url 'twitch:channel_history' channel.twitch_id %}">View full history &rarr;</a></p>
-        </header>
-        {% if history_events %}
-            {% include "twitch/includes/history_table.html" with events=history_events %}
-        {% else %}
-            <h4>No history events</h4>
-            <p>No changes have been recorded for this channel yet.</p>
-        {% endif %}
-    </section>
+        <section aria-labelledby="history-heading">
+            <header>
+                <h3 id="history-heading">Change log</h3>
+                <p>Tracked changes for {{ channel.names_display }}, newest first. <a href="{% url 'twitch:channel_history' channel.twitch_id %}">View full history →</a></p>
+            </header>
+            {% if history_events %}
+                {% include "twitch/includes/history_table.html" with events=history_events %}
+            {% else %}
+                <h4>No history events</h4>
+                <p>No changes have been recorded for this channel yet.</p>
+            {% endif %}
+        </section>
     </div>
-    <div id="json-panel"
-         role="tabpanel"
-         aria-labelledby="json-tab"
-         hidden>
+    <div id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
         <section aria-labelledby="technical-heading">
             <h3 id="technical-heading">Technical details</h3>
             <pre><code>{{ technical_details_json }}</code></pre>

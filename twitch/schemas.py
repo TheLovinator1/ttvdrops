@@ -900,6 +900,28 @@ class SunkwiBotRewardUnlockRequirementsSchema(BaseModel):
 
     minute_watched_goal: int = Field(alias="minuteWatchedGoal")
     subs_goal: int = Field(alias="subsGoal")
+    event_trigger_goal: int | None = Field(default=None, alias="eventTriggerGoal")
+    turbo_subs_goal: int | None = Field(default=None, alias="turboSubsGoal")
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotLiveChannelSchema(BaseModel):
+    """Schema for a live channel attached to a rewards.json campaign."""
+
+    twitch_id: str = Field(alias="id")
+    display_name: str = Field(alias="displayName")
+    drops_enabled: bool = Field(alias="dropsEnabled")
+    game_id: str = Field(alias="gameId")
+    game_name: str = Field(alias="gameName")
+    login: str
+    profile_image_url: str | None = Field(default=None, alias="profileImageUrl")
+    stream_id: str = Field(alias="streamId")
+    viewers: int
 
     model_config = {
         "extra": "forbid",
@@ -924,6 +946,14 @@ class SunkwiBotRewardCampaignSchema(BaseModel):
     image: SunkwiBotRewardImageSetSchema | None = None
     instructions: str
     is_sitewide: bool = Field(alias="isSitewide")
+    live_channels: list[SunkwiBotLiveChannelSchema] = Field(
+        default=[],
+        alias="liveChannels",
+    )
+    live_channels_read_at: str | None = Field(
+        default=None,
+        alias="liveChannelsReadAt",
+    )
     name: str
     reward_groups: list | None = Field(default=None, alias="rewardGroups")
     rewards: list[SunkwiBotIndividualRewardSchema] = Field(default=[])

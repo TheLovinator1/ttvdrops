@@ -656,9 +656,18 @@ class CampaignListView(generic.ListView):
     context_object_name = "campaigns"
     paginate_by = 25
 
+    def _show_testing(self) -> bool:
+        """Return whether testing campaigns should be included.
+
+        Testing campaigns are hidden by default; ``show_testing=1`` reveals them.
+        """
+        return self.request.GET.get("show_testing") == "1"
+
     def get_queryset(self) -> QuerySet[models.ChzzkCampaign, models.ChzzkCampaign]:
         """Return campaigns filtered by the selected status tab."""
-        queryset = super().get_queryset().exclude(state="TESTING")
+        queryset = super().get_queryset()
+        if not self._show_testing():
+            queryset = queryset.exclude(state="TESTING")
         status: str = self.request.GET.get("status", "")
         now = timezone.now()
 
@@ -686,6 +695,7 @@ class CampaignListView(generic.ListView):
         context["now"] = timezone.now()
         status: str = self.request.GET.get("status", "")
         context["selected_status"] = status
+        context["show_testing"] = self._show_testing()
         status_label: str = (
             status if status in {"active", "upcoming", "expired", "ios"} else ""
         )

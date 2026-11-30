@@ -1,3 +1,4 @@
+import xml.etree.ElementTree as ET  # ruff:ignore[suspicious-xml-etree-import]
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -436,6 +437,7 @@ class ChzzkCampaignListFilterTests(TestCase):
         start_date: datetime,
         end_date: datetime,
         is_ios: bool = False,
+        state: str = "ACTIVE",
     ) -> ChzzkCampaign:
         return ChzzkCampaign.objects.create(
             campaign_no=campaign_no,
@@ -445,7 +447,7 @@ class ChzzkCampaignListFilterTests(TestCase):
             category_id="test-game",
             category_value="Test Game",
             service_id="chzzk",
-            state="ACTIVE",
+            state=state,
             start_date=start_date,
             end_date=end_date,
             has_ios_based_reward=is_ios,
@@ -518,6 +520,75 @@ class ChzzkCampaignListFilterTests(TestCase):
         assert other_campaign.title not in content
         assert "iOS available" in content
 
+    def test_testing_campaigns_are_hidden_by_default(self) -> None:
+        """Testing campaigns should not appear unless explicitly requested."""
+        now = timezone.now()
+        visible = self._make_campaign(
+            9301,
+            title="Visible Campaign",
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=1),
+        )
+        testing = self._make_campaign(
+            9302,
+            title="Testing Campaign",
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=1),
+            state="TESTING",
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("chzzk:campaign_list"),
+        )
+        content = response.content.decode()
+
+        assert response.status_code == 200
+        assert visible.title in content
+        assert testing.title not in content
+        assert "Show testing campaigns" in content
+
+    def test_testing_campaigns_can_be_shown(self) -> None:
+        """The hide-testing toggle can reveal testing campaigns."""
+        now = timezone.now()
+        testing = self._make_campaign(
+            9303,
+            title="Visible Testing Campaign",
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=1),
+            state="TESTING",
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("chzzk:campaign_list"),
+            {"show_testing": "1"},
+        )
+        content = response.content.decode()
+
+        assert response.status_code == 200
+        assert testing.title in content
+        assert "Show testing campaigns" in content
+        assert 'name="show_testing"' in content
+
+    def test_toggle_preserves_current_page(self) -> None:
+        """Toggling testing visibility should not reset the current page."""
+        now = timezone.now()
+        for index in range(26):
+            self._make_campaign(
+                9600 + index,
+                title=f"Paged Campaign {index}",
+                start_date=now - timedelta(days=1),
+                end_date=now + timedelta(days=1),
+            )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("chzzk:campaign_list"),
+            {"show_testing": "1", "page": "2"},
+        )
+        content = response.content.decode()
+
+        assert response.status_code == 200
+        assert 'name="page" value="2"' in content
+
 
 class ChzzkGameListViewTests(TestCase):
     """Tests for the Chzzk games grid and list pages."""
@@ -570,3 +641,96 @@ class ChzzkGameListViewTests(TestCase):
         assert response.status_code == 200
         assert campaign.category_value in content
         assert reverse("chzzk:game_list") in content
+
+
+class ChzzkSitemapViewTests(TestCase):
+    """Tests for the Chzzk sitemap."""
+
+    def _make_campaign(
+        self,
+        campaign_no: int,
+        *,
+        category_type: str = "GAME",
+        category_id: str = "dokkaebi",
+        state: str = "ACTIVE",
+    ) -> ChzzkCampaign:
+        now = timezone.now()
+        return ChzzkCampaign.objects.create(
+            campaign_no=campaign_no,
+            title="Sitemap Campaign",
+            description="",
+            category_type=category_type,
+            category_id=category_id,
+            category_value="Dokkaebi",
+            service_id="chzzk",
+            state=state,
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=1),
+            has_ios_based_reward=False,
+            drops_campaign_not_started=False,
+            source_api="unit-test",
+        )
+
+    def _get_locs(self) -> list[str]:
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("sitemap-chzzk"),
+        )
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/xml"
+
+        root = ET.fromstring(  # ruff:ignore[suspicious-xml-element-tree-usage]
+            response.content,
+        )
+        ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        return [el.text for el in root.findall(".//s:loc", ns) if el.text]
+
+    def test_sitemap_contains_campaign_game_and_category_links(self) -> None:
+        """Detail pages for every non-testing campaign and category are listed."""
+        game = self._make_campaign(9401)
+        category = self._make_campaign(
+            9402,
+            category_type="ETC",
+            category_id="sci_tech",
+        )
+
+        locs = self._get_locs()
+
+        assert any(
+            page.endswith(
+                reverse("chzzk:campaign_detail", args=[game.campaign_no]),
+            )
+            for page in locs
+        )
+        assert any(
+            page.endswith(
+                reverse("chzzk:campaign_detail", args=[category.campaign_no]),
+            )
+            for page in locs
+        )
+        assert any(
+            page.endswith(
+                reverse("chzzk:game_detail", args=[game.category_id]),
+            )
+            for page in locs
+        )
+        assert any(
+            page.endswith(
+                reverse(
+                    "chzzk:category_detail",
+                    args=[category.category_type, category.category_id],
+                ),
+            )
+            for page in locs
+        )
+
+    def test_sitemap_excludes_testing_campaigns(self) -> None:
+        """Campaigns in the TESTING state are not advertised to crawlers."""
+        hidden = self._make_campaign(9501, state="TESTING")
+
+        locs = self._get_locs()
+
+        hidden_path: str = reverse(
+            "chzzk:campaign_detail",
+            args=[hidden.campaign_no],
+        )
+        assert not any(page.endswith(hidden_path) for page in locs)

@@ -49,6 +49,11 @@ urlpatterns: list[URLPattern | URLResolver] = [
         name="sitemap-kick",
     ),
     path(
+        route="sitemap-chzzk.xml",
+        view=core_views.sitemap_chzzk_view,
+        name="sitemap-chzzk",
+    ),
+    path(
         route="sitemap-youtube.xml",
         view=core_views.sitemap_youtube_view,
         name="sitemap-youtube",

@@ -206,6 +206,7 @@ class SiteEndpointSmokeTest(TestCase):
             ("sitemap-twitch-drops", {}, 200),
             ("sitemap-twitch-others", {}, 200),
             ("sitemap-kick", {}, 200),
+            ("sitemap-chzzk", {}, 200),
             ("sitemap-youtube", {}, 200),
             # Core endpoints
             ("core:dashboard", {}, 200),

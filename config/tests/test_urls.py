@@ -103,6 +103,7 @@ def test_debug_tools_not_present_while_testing() -> None:
         "sitemap-twitch-drops",
         "sitemap-twitch-others",
         "sitemap-kick",
+        "sitemap-chzzk",
         "sitemap-youtube",
     ],
 )

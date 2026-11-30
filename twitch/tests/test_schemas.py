@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from twitch.schemas import GameSchema
 from twitch.schemas import GraphQLResponse
+from twitch.schemas import SunkwiBotRewardCampaignSchema
 
 if TYPE_CHECKING:
     from core.types import JsonObject
@@ -510,3 +511,52 @@ def test_reward_campaigns_available_to_user() -> None:
     assert reward.name == "3 months of Apple TV+"
     assert reward.banner_image is not None
     assert reward.thumbnail_image is not None
+
+
+def test_sunkwibot_reward_campaign_accepts_live_channels() -> None:
+    """SunkwiBOT campaigns may include live channel snapshots and their timestamp."""
+    campaign = SunkwiBotRewardCampaignSchema.model_validate({
+        "aboutURL": "https://example.com/about",
+        "brand": "Example",
+        "endsAt": "2026-12-01T07:59:59.999Z",
+        "externalURL": "https://example.com/redeem",
+        "id": "campaign-1",
+        "instructions": "",
+        "isSitewide": True,
+        "liveChannels": [
+            {
+                "displayName": "ExampleStreamer",
+                "dropsEnabled": True,
+                "gameId": "123",
+                "gameName": "Example Game",
+                "id": "456",
+                "login": "examplestreamer",
+                "profileImageUrl": None,
+                "streamId": "789",
+                "viewers": 1234,
+            },
+        ],
+        "liveChannelsReadAt": "2026-11-29T18:54:26.633Z",
+        "name": "Example Campaign",
+        "rewards": [],
+        "rewardValueURLParam": "",
+        "startsAt": "2026-11-01T00:00:00Z",
+        "status": "ACTIVE",
+        "summary": "Example summary",
+        "unlockRequirements": {
+            "eventTriggerGoal": 0,
+            "minuteWatchedGoal": 60,
+            "subsGoal": 0,
+            "turboSubsGoal": 0,
+        },
+    })
+
+    assert campaign.live_channels_read_at == "2026-11-29T18:54:26.633Z"
+    assert len(campaign.live_channels) == 1
+    live_channel = campaign.live_channels[0]
+    assert live_channel.twitch_id == "456"
+    assert live_channel.display_name == "ExampleStreamer"
+    assert live_channel.viewers == 1234
+    assert campaign.unlock_requirements is not None
+    assert campaign.unlock_requirements.event_trigger_goal == 0
+    assert campaign.unlock_requirements.turbo_subs_goal == 0

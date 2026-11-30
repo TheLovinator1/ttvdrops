@@ -86,6 +86,7 @@ _ROUTE_TABLE: tuple[tuple[str, RouteSpec], ...] = (
     (r"^/sitemap\.xml$", RouteSpec("sitemap-index", 3600, ("twitch", "kick", "chzzk"))),
     (r"^/sitemap-twitch", RouteSpec("sitemap-twitch", 3600, ("twitch",))),
     (r"^/sitemap-kick\.xml$", RouteSpec("sitemap-kick", 3600, ("kick",))),
+    (r"^/sitemap-chzzk\.xml$", RouteSpec("sitemap-chzzk", 3600, ("chzzk",))),
     (r"^/sitemap-(?:static|youtube)\.xml$", RouteSpec("sitemap-static", 3600)),
     (r"^/(?:rss|atom|discord)/", RouteSpec("twitch-feed", 60, ("twitch",))),
     (r"^/kick/(?:rss|atom|discord)/", RouteSpec("kick-feed", 60, ("kick",))),

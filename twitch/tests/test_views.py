@@ -3993,6 +3993,7 @@ class TestSitemapView:
         assert "/sitemap-twitch-channels.xml" in content
         assert "/sitemap-twitch-drops.xml" in content
         assert "/sitemap-kick.xml" in content
+        assert "/sitemap-chzzk.xml" in content
         assert "/sitemap-youtube.xml" in content
 
         # Ensure at least one entry includes a lastmod (there are entities created by the fixture)

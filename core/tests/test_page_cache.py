@@ -174,6 +174,7 @@ class TestRouteTable:
             ("/sitemap.xml", "sitemap-index"),
             ("/sitemap-twitch-channels.xml", "sitemap-twitch"),
             ("/sitemap-kick.xml", "sitemap-kick"),
+            ("/sitemap-chzzk.xml", "sitemap-chzzk"),
             ("/sitemap-static.xml", "sitemap-static"),
             ("/rss/campaigns/", "twitch-feed"),
             ("/kick/rss/campaigns/", "kick-feed"),

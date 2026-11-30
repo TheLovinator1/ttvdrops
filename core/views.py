@@ -18,6 +18,7 @@ from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
 from django.utils import timezone
 
+from chzzk.models import ChzzkCampaign
 from core.base_url import build_absolute_uri
 from core.campaign_timing import format_minutes_range
 from core.discord_embed import DEFAULT_ACCENT_COLOR
@@ -230,12 +231,17 @@ def sitemap_view(request: HttpRequest) -> HttpResponse:
         max=Max("updated_at"),
     )["max"]
 
+    chzzk_lastmod: datetime.datetime | None = ChzzkCampaign.objects.aggregate(
+        max=Max("scraped_at"),
+    )["max"]
+
     sitemap_entries: list[dict[str, str]] = [
         {"loc": f"{base_url}/sitemap-static.xml"},
         {"loc": f"{base_url}/sitemap-twitch-channels.xml"},
         {"loc": f"{base_url}/sitemap-twitch-drops.xml"},
         {"loc": f"{base_url}/sitemap-twitch-others.xml"},
         {"loc": f"{base_url}/sitemap-kick.xml"},
+        {"loc": f"{base_url}/sitemap-chzzk.xml"},
         {"loc": f"{base_url}/sitemap-youtube.xml"},
     ]
 
@@ -247,6 +253,8 @@ def sitemap_view(request: HttpRequest) -> HttpResponse:
         sitemap_entries[3]["lastmod"] = twitch_others_lastmod.isoformat()
     if kick_lastmod is not None:
         sitemap_entries[4]["lastmod"] = kick_lastmod.isoformat()
+    if chzzk_lastmod is not None:
+        sitemap_entries[5]["lastmod"] = chzzk_lastmod.isoformat()
 
     xml_content: str = _render_sitemap_index_xml(sitemap_entries)
     return HttpResponse(xml_content, content_type="application/xml")
@@ -313,6 +321,14 @@ def sitemap_static_view(request: HttpRequest) -> HttpResponse:
         {"loc": f"{base_url}{reverse('kick:campaign_feed_discord')}"},
         {"loc": f"{base_url}{reverse('kick:game_feed_discord')}"},
         {"loc": f"{base_url}{reverse('kick:organization_feed_discord')}"},
+        # Chzzk app pages and feeds
+        {"loc": f"{base_url}{reverse('chzzk:dashboard')}"},
+        {"loc": f"{base_url}{reverse('chzzk:campaign_list')}"},
+        {"loc": f"{base_url}{reverse('chzzk:game_list')}"},
+        {"loc": f"{base_url}{reverse('chzzk:game_list_table')}"},
+        {"loc": f"{base_url}{reverse('chzzk:campaign_feed')}"},
+        {"loc": f"{base_url}{reverse('chzzk:campaign_feed_atom')}"},
+        {"loc": f"{base_url}{reverse('chzzk:campaign_feed_discord')}"},
         # YouTube
         {"loc": f"{base_url}{reverse('youtube:index')}"},
         # Misc/static
@@ -492,6 +508,64 @@ def sitemap_kick_view(request: HttpRequest) -> HttpResponse:
         entry: dict[str, str] = {"loc": full_url}
         if campaign.updated_at:
             entry["lastmod"] = campaign.updated_at.isoformat()
+        sitemap_urls.append(entry)
+
+    xml_content: str = _render_urlset_xml(sitemap_urls)
+    return HttpResponse(xml_content, content_type="application/xml")
+
+
+# MARK: /sitemap-chzzk.xml
+def sitemap_chzzk_view(request: HttpRequest) -> HttpResponse:
+    """Sitemap containing Chzzk campaign, game, and category pages.
+
+    Args:
+        request: The HTTP request.
+
+    Returns:
+        HttpResponse: The rendered sitemap XML.
+    """
+    base_url: str = _build_base_url().rstrip("/")
+    sitemap_urls: list[dict[str, str]] = []
+
+    campaigns: QuerySet[ChzzkCampaign] = (
+        ChzzkCampaign.objects
+        .exclude(state="TESTING")
+        .only("campaign_no", "scraped_at")
+        .order_by()
+    )
+    for campaign in campaigns:
+        campaign_path: str = reverse(
+            "chzzk:campaign_detail",
+            args=[campaign.campaign_no],
+        )
+        entry: dict[str, str] = {"loc": f"{base_url}{campaign_path}"}
+        if campaign.scraped_at:
+            entry["lastmod"] = campaign.scraped_at.isoformat()
+        sitemap_urls.append(entry)
+
+    categories = (
+        ChzzkCampaign.objects
+        .exclude(state="TESTING")
+        .values("category_type", "category_id")
+        .annotate(lastmod=Max("scraped_at"))
+        .order_by()
+    )
+    for category in categories:
+        category_type: str = category["category_type"] or ""
+        category_id: str = category["category_id"] or ""
+        if not category_type or not category_id:
+            continue
+
+        if category_type.casefold() == "game":
+            path: str = reverse("chzzk:game_detail", args=[category_id])
+        else:
+            path = reverse(
+                "chzzk:category_detail",
+                args=[category_type, category_id],
+            )
+        entry = {"loc": f"{base_url}{path}"}
+        if category["lastmod"]:
+            entry["lastmod"] = category["lastmod"].isoformat()
         sitemap_urls.append(entry)
 
     xml_content: str = _render_urlset_xml(sitemap_urls)
