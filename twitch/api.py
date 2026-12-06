@@ -382,10 +382,18 @@ def _serialize_organization(org: Organization) -> V1OrganizationSchema:
 
 
 def _game_campaign_count(game: Game) -> int:
+    annotated_count = getattr(game, "campaign_count", None)
+    if annotated_count is not None:
+        return int(annotated_count)
     return DropCampaign.objects.filter(game=game).count()
 
 
 def _game_active_campaign_count(game: Game, now: datetime.datetime) -> int:
+    annotated_count = getattr(game, "active_count", None)
+    if annotated_count is None:
+        annotated_count = getattr(game, "active_campaign_count", None)
+    if annotated_count is not None:
+        return int(annotated_count)
     return DropCampaign.objects.filter(
         game=game,
         start_at__lte=now,
@@ -405,9 +413,11 @@ def _game_box_art_url(game: Game) -> str:
 
 def _campaign_summary_queryset(
     queryset: QuerySet[DropCampaign, DropCampaign],
+    now: datetime.datetime,
 ) -> QuerySet[DropCampaign, DropCampaign]:
     return (
-        queryset
+        DropCampaign
+        .with_game_campaign_counts(queryset, now)
         .select_related("game")
         .only(
             "twitch_id",
@@ -464,6 +474,9 @@ def _channel_list_queryset(search_query: str | None) -> QuerySet[Channel, Channe
 def _serialize_game_summary(
     game: Game,
     now: datetime.datetime,
+    *,
+    campaign_count: int | None = None,
+    active_campaign_count: int | None = None,
 ) -> V1GameSummarySchema:
     return V1GameSummarySchema(
         twitch_id=game.twitch_id,
@@ -475,8 +488,14 @@ def _serialize_game_summary(
             _serialize_organization_summary(org)
             for org in getattr(game, "owners_for_detail", game.owners.all())
         ],
-        campaign_count=_game_campaign_count(game),
-        active_campaign_count=_game_active_campaign_count(game, now),
+        campaign_count=(
+            campaign_count if campaign_count is not None else _game_campaign_count(game)
+        ),
+        active_campaign_count=(
+            active_campaign_count
+            if active_campaign_count is not None
+            else _game_active_campaign_count(game, now)
+        ),
     )
 
 
@@ -571,6 +590,27 @@ def _serialize_drop(drop: TimeBasedDrop) -> V1TimeBasedDropSchema:
     )
 
 
+def _serialize_campaign_game(
+    campaign: DropCampaign,
+    now: datetime.datetime,
+) -> V1GameSummarySchema:
+    """Serialize a campaign's game using any precomputed campaign counts.
+
+    Args:
+        campaign: Campaign whose game should be serialized.
+        now: Current timestamp used to evaluate active campaign counts.
+
+    Returns:
+        The serialized game summary.
+    """
+    return _serialize_game_summary(
+        campaign.game,
+        now,
+        campaign_count=getattr(campaign, "game_campaign_count", None),
+        active_campaign_count=getattr(campaign, "game_active_campaign_count", None),
+    )
+
+
 def _serialize_campaign_summary(
     campaign: DropCampaign,
     now: datetime.datetime,
@@ -585,7 +625,7 @@ def _serialize_campaign_summary(
         account_link_url=campaign.account_link_url,
         start_at=campaign.start_at,
         end_at=campaign.end_at,
-        game=_serialize_game_summary(campaign.game, now),
+        game=_serialize_campaign_game(campaign, now),
         allow_is_enabled=campaign.allow_is_enabled,
         is_fully_imported=campaign.is_fully_imported,
         added_at=campaign.added_at,
@@ -607,7 +647,7 @@ def _serialize_campaign_detail(
         account_link_url=campaign.account_link_url,
         start_at=campaign.start_at,
         end_at=campaign.end_at,
-        game=_serialize_game_summary(campaign.game, now),
+        game=_serialize_campaign_game(campaign, now),
         allow_is_enabled=campaign.allow_is_enabled,
         is_fully_imported=campaign.is_fully_imported,
         added_at=campaign.added_at,
@@ -622,6 +662,29 @@ def _serialize_campaign_detail(
             )
         ],
         drops=[_serialize_drop(drop) for drop in campaign.time_based_drops.all()],  # pyright: ignore[reportAttributeAccessIssue]
+    )
+
+
+def _serialize_reward_campaign_game(
+    campaign: RewardCampaign,
+    now: datetime.datetime,
+) -> V1GameSummarySchema | None:
+    """Serialize a reward campaign's game using any precomputed counts.
+
+    Args:
+        campaign: Reward campaign whose game should be serialized.
+        now: Current timestamp used to evaluate active campaign counts.
+
+    Returns:
+        The serialized game summary, or None for site-wide reward campaigns.
+    """
+    if campaign.game is None:
+        return None
+    return _serialize_game_summary(
+        campaign.game,
+        now,
+        campaign_count=getattr(campaign, "game_campaign_count", None),
+        active_campaign_count=getattr(campaign, "game_active_campaign_count", None),
     )
 
 
@@ -644,7 +707,7 @@ def _serialize_reward_campaign(
         is_sitewide=campaign.is_sitewide,
         starts_at=campaign.starts_at,
         ends_at=campaign.ends_at,
-        game=_serialize_game_summary(campaign.game, now) if campaign.game else None,
+        game=_serialize_reward_campaign_game(campaign, now),
         rewards=[_serialize_reward(reward) for reward in campaign.rewards.all()],  # pyright: ignore[reportAttributeAccessIssue]
         added_at=campaign.added_at,
         updated_at=campaign.updated_at,
@@ -696,7 +759,10 @@ def list_campaigns(
 ) -> V1DropCampaignListSchema:
     """Return paginated Twitch drop campaigns."""
     now = timezone.now()
-    queryset = DropCampaign.for_campaign_list(now, game_twitch_id=game, status=status)
+    queryset = DropCampaign.with_game_campaign_counts(
+        DropCampaign.for_campaign_list(now, game_twitch_id=game, status=status),
+        now,
+    )
     page_data = _paginate(queryset, page=page, page_size=page_size)
     return V1DropCampaignListSchema(
         total=page_data.total,
@@ -801,9 +867,19 @@ def get_benefit(request: HttpRequest, twitch_id: str) -> V1BenefitDetailSchema:
         entry["edges"].append(edge)
 
     now = timezone.now()
+    annotated_campaigns = DropCampaign.with_game_campaign_counts(
+        DropCampaign.objects
+        .filter(pk__in=campaign_entries)
+        .select_related("game")
+        .prefetch_related("game__owners"),
+        now,
+    ).in_bulk()
     campaigns: list[V1BenefitCampaignSchema] = [
         V1BenefitCampaignSchema(
-            campaign=_serialize_campaign_summary(entry["campaign"], now),
+            campaign=_serialize_campaign_summary(
+                annotated_campaigns[entry["campaign"].pk],
+                now,
+            ),
             drops=[_serialize_benefit_drop(edge) for edge in entry["edges"]],
         )
         for entry in campaign_entries.values()
@@ -847,16 +923,19 @@ def list_games(
 def get_game(request: HttpRequest, twitch_id: str) -> V1GameDetailSchema:
     """Return one Twitch game."""
     game = get_object_or_404(Game.for_detail_view(), twitch_id=twitch_id)
+    now = timezone.now()
     campaigns = _campaign_summary_queryset(
         DropCampaign.objects.filter(game=game),
+        now,
     ).order_by("-end_at")
-    now = timezone.now()
     reward_campaigns = list(
-        RewardCampaign.objects
-        .filter(game=game)
-        .select_related("game")
-        .prefetch_related("game__owners", "rewards")
-        .order_by("-starts_at"),
+        DropCampaign.with_game_campaign_counts(
+            RewardCampaign.objects
+            .filter(game=game)
+            .select_related("game")
+            .prefetch_related("game__owners", "rewards"),
+            now,
+        ).order_by("-starts_at"),
     )
     return V1GameDetailSchema(
         twitch_id=game.twitch_id,
@@ -910,8 +989,11 @@ def get_organization(
     org = get_object_or_404(Organization.for_detail_view(), twitch_id=twitch_id)
     now = timezone.now()
     campaigns = (
-        DropCampaign.objects
-        .filter(game__owners=org)
+        DropCampaign
+        .with_game_campaign_counts(
+            DropCampaign.objects.filter(game__owners=org),
+            now,
+        )
         .select_related("game")
         .prefetch_related(
             "game__owners",
@@ -959,10 +1041,11 @@ def list_channels(
 def get_channel(request: HttpRequest, twitch_id: str) -> V1ChannelDetailSchema:
     """Return one Twitch channel."""
     channel = get_object_or_404(Channel.for_detail_view(), twitch_id=twitch_id)
+    now = timezone.now()
     campaigns = _campaign_summary_queryset(
         DropCampaign.objects.filter(allow_channels=channel),
+        now,
     ).order_by("-start_at")
-    now = timezone.now()
     return V1ChannelDetailSchema(
         twitch_id=channel.twitch_id,
         name=channel.name,
@@ -987,9 +1070,12 @@ def list_reward_campaigns(
 ) -> V1RewardCampaignListSchema:
     """Return paginated Twitch reward campaigns."""
     now = timezone.now()
-    queryset = RewardCampaign.objects.select_related("game").prefetch_related(
-        "game__owners",
-        "rewards",
+    queryset = DropCampaign.with_game_campaign_counts(
+        RewardCampaign.objects.select_related("game").prefetch_related(
+            "game__owners",
+            "rewards",
+        ),
+        now,
     )
     if game:
         queryset = queryset.filter(game__twitch_id=game)

@@ -205,9 +205,18 @@ class Organization(auto_prefetch.Model):
     @classmethod
     def for_detail_view(cls) -> models.QuerySet[Organization]:
         """Return organizations with only fields and relations needed by detail page."""
+        now = timezone.now()
+        campaigns_for_game = DropCampaign.objects.filter(game_id=OuterRef("pk"))
         campaign_count_subquery = (
-            DropCampaign.objects
-            .filter(game_id=OuterRef("pk"))
+            campaigns_for_game
+            .order_by()
+            .values("game")
+            .annotate(count=Count("pk"))
+            .values("count")
+        )
+        active_count_subquery = (
+            campaigns_for_game
+            .filter(start_at__lte=now, end_at__gte=now)
             .order_by()
             .values("game")
             .annotate(count=Count("pk"))
@@ -233,9 +242,29 @@ class Organization(auto_prefetch.Model):
                     "box_art_height",
                 )
                 .annotate(
-                    campaign_count=Subquery(
-                        campaign_count_subquery,
-                        output_field=models.IntegerField(),
+                    campaign_count=Coalesce(
+                        Subquery(
+                            campaign_count_subquery,
+                            output_field=models.IntegerField(),
+                        ),
+                        models.Value(0),
+                    ),
+                    active_count=Coalesce(
+                        Subquery(
+                            active_count_subquery,
+                            output_field=models.IntegerField(),
+                        ),
+                        models.Value(0),
+                    ),
+                )
+                .prefetch_related(
+                    Prefetch(
+                        "owners",
+                        queryset=Organization.objects.only(
+                            "twitch_id",
+                            "name",
+                        ).order_by("name"),
+                        to_attr="owners_for_detail",
                     ),
                 )
                 .order_by("display_name"),
@@ -1024,6 +1053,59 @@ class DropCampaign(auto_prefetch.Model):
 
     def __str__(self) -> str:
         return self.name
+
+    @classmethod
+    def with_game_campaign_counts[ModelT: models.Model](
+        cls,
+        queryset: models.QuerySet[ModelT],
+        now: datetime.datetime,
+    ) -> models.QuerySet[ModelT]:
+        """Annotate campaigns with total and active campaign counts for their game.
+
+        This avoids querying ``Game`` campaign counts once per serialized campaign.
+
+        Args:
+            queryset: Campaign queryset to annotate.
+            now: Current timestamp used to evaluate active campaigns.
+
+        Returns:
+            The queryset with ``game_campaign_count`` and
+            ``game_active_campaign_count`` annotations.
+        """
+        same_game_campaigns = cls.objects.filter(
+            game_id=models.OuterRef("game_id"),
+        )
+        campaign_count_subquery = (
+            same_game_campaigns
+            .order_by()
+            .values("game_id")
+            .annotate(total=models.Count("id"))
+            .values("total")[:1]
+        )
+        active_count_subquery = (
+            same_game_campaigns
+            .filter(start_at__lte=now, end_at__gte=now)
+            .order_by()
+            .values("game_id")
+            .annotate(total=models.Count("id"))
+            .values("total")[:1]
+        )
+        return queryset.annotate(
+            game_campaign_count=Coalesce(
+                Subquery(
+                    campaign_count_subquery,
+                    output_field=models.IntegerField(),
+                ),
+                models.Value(0),
+            ),
+            game_active_campaign_count=Coalesce(
+                Subquery(
+                    active_count_subquery,
+                    output_field=models.IntegerField(),
+                ),
+                models.Value(0),
+            ),
+        )
 
     @classmethod
     def for_campaign_list(

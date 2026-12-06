@@ -190,6 +190,17 @@ class TwitchApiV1TestCase(TestCase):
             description="Second badge description",
         )
 
+    def _select_count(self, url: str) -> int:
+        """Return the number of SELECT statements issued for an API URL."""
+        with CaptureQueriesContext(connection) as capture:
+            response = self.client.get(url)
+            assert response.status_code == 200
+        return sum(
+            1
+            for query in capture.captured_queries
+            if query["sql"].lstrip().upper().startswith("SELECT")
+        )
+
     def test_v1_campaign_list(self) -> None:
         """Return active campaigns from the v1 list endpoint."""
         response = self.client.get("/api/v1/twitch/campaigns/?status=active")
@@ -302,6 +313,180 @@ class TwitchApiV1TestCase(TestCase):
         assert "added_at" in item
         assert "updated_at" in item
         assert item["game"]["twitch_id"] == "game123"
+
+    def test_v1_campaign_list_query_count_stays_flat(self) -> None:
+        """Campaign list should not query game counts once per campaign."""
+
+        def _select_count() -> int:
+            with CaptureQueriesContext(connection) as capture:
+                response = self.client.get("/api/v1/twitch/campaigns/?page_size=500")
+                assert response.status_code == 200
+            return sum(
+                1
+                for query in capture.captured_queries
+                if query["sql"].lstrip().upper().startswith("SELECT")
+            )
+
+        baseline = _select_count()
+
+        now = timezone.now()
+        DropCampaign.objects.bulk_create(
+            [
+                DropCampaign(
+                    twitch_id=f"campaign_flat_{index}",
+                    name=f"Flat Campaign {index}",
+                    game=self.game,
+                    operation_names=["DropCampaignDetails"],
+                    is_fully_imported=True,
+                    start_at=now - timedelta(hours=1),
+                    end_at=now + timedelta(hours=1),
+                )
+                for index in range(15)
+            ],
+        )
+        scaled = _select_count()
+
+        assert scaled <= baseline + 2, (
+            "Campaign list SELECT count grew; possible N+1. "
+            f"baseline={baseline}, scaled={scaled}"
+        )
+
+    def test_v1_campaign_list_game_campaign_counts(self) -> None:
+        """Campaign summaries include counts for all campaigns of the same game."""
+        now = timezone.now()
+        DropCampaign.objects.create(
+            twitch_id="campaign_second",
+            name="Second Campaign",
+            game=self.game,
+            operation_names=["DropCampaignDetails"],
+            is_fully_imported=True,
+            start_at=now - timedelta(days=3),
+            end_at=now - timedelta(days=2),
+        )
+
+        response = self.client.get("/api/v1/twitch/campaigns/?page_size=500")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["items"][0]["game"]["campaign_count"] == 2
+        assert data["items"][0]["game"]["active_campaign_count"] == 1
+
+    def test_v1_game_list_query_count_stays_flat(self) -> None:
+        """Game list should reuse annotated campaign counts."""
+        baseline = self._select_count("/api/v1/twitch/games/?page_size=500")
+        now = timezone.now()
+
+        for index in range(15):
+            game = Game.objects.create(
+                twitch_id=f"game_flat_{index}",
+                slug=f"game-flat-{index}",
+                name=f"Flat Game {index}",
+                display_name=f"Flat Game {index}",
+            )
+            DropCampaign.objects.create(
+                twitch_id=f"game_flat_campaign_{index}",
+                name=f"Flat Game Campaign {index}",
+                game=game,
+                operation_names=["DropCampaignDetails"],
+                is_fully_imported=True,
+                start_at=now - timedelta(hours=1),
+                end_at=now + timedelta(hours=1),
+            )
+
+        scaled = self._select_count("/api/v1/twitch/games/?page_size=500")
+
+        assert scaled <= baseline + 2, (
+            "Game list SELECT count grew; possible N+1. "
+            f"baseline={baseline}, scaled={scaled}"
+        )
+
+    def test_v1_reward_campaign_list_query_count_stays_flat(self) -> None:
+        """Reward campaign list should not query game counts per campaign."""
+        baseline = self._select_count("/api/v1/twitch/reward-campaigns/?page_size=500")
+        now = timezone.now()
+
+        RewardCampaign.objects.bulk_create(
+            [
+                RewardCampaign(
+                    twitch_id=f"reward_flat_{index}",
+                    name=f"Flat Reward {index}",
+                    brand="Flat Brand",
+                    starts_at=now - timedelta(hours=1),
+                    ends_at=now + timedelta(hours=1),
+                    status="ACTIVE",
+                    game=self.game,
+                )
+                for index in range(15)
+            ],
+        )
+        scaled = self._select_count("/api/v1/twitch/reward-campaigns/?page_size=500")
+
+        assert scaled <= baseline + 2, (
+            "Reward campaign list SELECT count grew; possible N+1. "
+            f"baseline={baseline}, scaled={scaled}"
+        )
+
+    def test_v1_organization_detail_query_count_stays_flat(self) -> None:
+        """Organization detail should not query counts or owners per game."""
+        baseline = self._select_count("/api/v1/twitch/organizations/org123/")
+        now = timezone.now()
+
+        for index in range(10):
+            game = Game.objects.create(
+                twitch_id=f"org_game_flat_{index}",
+                slug=f"org-game-flat-{index}",
+                name=f"Org Game {index}",
+                display_name=f"Org Game {index}",
+            )
+            game.owners.add(self.org)
+            DropCampaign.objects.create(
+                twitch_id=f"org_game_flat_campaign_{index}",
+                name=f"Org Game Campaign {index}",
+                game=game,
+                operation_names=["DropCampaignDetails"],
+                is_fully_imported=True,
+                start_at=now - timedelta(hours=1),
+                end_at=now + timedelta(hours=1),
+            )
+
+        scaled = self._select_count("/api/v1/twitch/organizations/org123/")
+
+        assert scaled <= baseline + 2, (
+            "Organization detail SELECT count grew; possible N+1. "
+            f"baseline={baseline}, scaled={scaled}"
+        )
+
+    def test_v1_benefit_detail_query_count_stays_flat(self) -> None:
+        """Benefit detail should not query game counts per campaign."""
+        baseline = self._select_count("/api/v1/twitch/benefits/benefit123/")
+        now = timezone.now()
+
+        for index in range(15):
+            campaign = DropCampaign.objects.create(
+                twitch_id=f"benefit_flat_campaign_{index}",
+                name=f"Benefit Flat Campaign {index}",
+                game=self.game,
+                operation_names=["DropCampaignDetails"],
+                is_fully_imported=True,
+                start_at=now - timedelta(hours=1),
+                end_at=now + timedelta(hours=1),
+            )
+            drop = TimeBasedDrop.objects.create(
+                twitch_id=f"benefit_flat_drop_{index}",
+                name=f"Benefit Flat Drop {index}",
+                campaign=campaign,
+                required_minutes_watched=30,
+                start_at=now - timedelta(hours=1),
+                end_at=now + timedelta(hours=1),
+            )
+            drop.benefits.add(self.benefit)
+
+        scaled = self._select_count("/api/v1/twitch/benefits/benefit123/")
+
+        assert scaled <= baseline + 2, (
+            "Benefit detail SELECT count grew; possible N+1. "
+            f"baseline={baseline}, scaled={scaled}"
+        )
 
     def test_v1_campaign_detail(self) -> None:
         """Return nested campaign detail data from the v1 endpoint."""
