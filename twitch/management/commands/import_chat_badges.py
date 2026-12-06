@@ -8,7 +8,6 @@ from typing import Any
 import httpx
 from colorama import Fore
 from colorama import Style
-from colorama import init as colorama_init
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from pydantic import ValidationError
@@ -56,8 +55,6 @@ class Command(BaseCommand):
         Raises:
             CommandError: If required arguments are missing or API calls fail
         """
-        colorama_init(autoreset=True)
-
         # Get credentials from arguments or environment
         client_id: str | None = options.get("client_id") or os.getenv(
             "TWITCH_CLIENT_ID",

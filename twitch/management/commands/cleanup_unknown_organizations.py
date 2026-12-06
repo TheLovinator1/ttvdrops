@@ -3,7 +3,6 @@ from typing import Any
 
 from colorama import Fore
 from colorama import Style
-from colorama import init as colorama_init
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 
@@ -59,8 +58,6 @@ class Command(BaseCommand):
         Raises:
             CommandError: If the specified organization does not exist.
         """
-        colorama_init(autoreset=True)
-
         org_id: str = options["org_id"]
         dry_run: bool = bool(options.get("dry_run"))
         delete_empty_org: bool = bool(options.get("delete_empty_org"))

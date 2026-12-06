@@ -17,7 +17,6 @@ from uuid import uuid4
 import pghistory
 from colorama import Fore
 from colorama import Style
-from colorama import init as colorama_init
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
@@ -253,8 +252,6 @@ class Command(BaseCommand):
         **options: Any,  # ruff:ignore[any-type]
     ) -> None:
         """Run the historical replay."""
-        colorama_init(autoreset=True)
-
         input_path: Path = _get_input_path(options.get("path"))
         dry_run: bool = bool(options.get("dry_run"))
         recursive: bool = bool(options.get("recursive"))

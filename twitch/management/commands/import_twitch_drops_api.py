@@ -41,7 +41,6 @@ import httpx
 import pghistory
 from colorama import Fore
 from colorama import Style
-from colorama import init as colorama_init
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from django.utils import timezone
@@ -225,7 +224,6 @@ class Command(BaseCommand):
         Raises:
             CommandError: If the --from-file path does not exist or is invalid.
         """
-        colorama_init(autoreset=True)
         source: str = options["source"]
         verbose: bool = options["verbose"]
         crash_on_error: bool = options["crash_on_error"]

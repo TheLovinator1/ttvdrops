@@ -14,7 +14,6 @@ import json_repair
 import pghistory
 from colorama import Fore
 from colorama import Style
-from colorama import init as colorama_init
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
@@ -1651,8 +1650,6 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options) -> None:  # ruff:ignore[unused-method-argument]
         """Main entry point for the command."""
-        colorama_init(autoreset=True)
-
         input_path: Path = Path(options["path"]).resolve()
 
         try:
