@@ -5,13 +5,24 @@ jobs, and management commands.
 
 ## Contents
 
-- [Before you start](#before-you-start)
-- [Development](#development)
-- [Docker deployment](#docker-deployment)
-- [Host install (Arch Linux)](#host-install-arch-linux)
-- [Background jobs (Celery)](#background-jobs-celery)
-- [Management commands](#management-commands)
-- [Linux file permissions](#linux-file-permissions)
+- [Contributing to TTVDrops](#contributing-to-ttvdrops)
+  - [Contents](#contents)
+  - [Before you start](#before-you-start)
+  - [Development](#development)
+  - [Docker deployment](#docker-deployment)
+    - [Migrating from a host install](#migrating-from-a-host-install)
+  - [Host install (Arch Linux)](#host-install-arch-linux)
+    - [systemd services](#systemd-services)
+  - [Background jobs (Celery)](#background-jobs-celery)
+  - [Management commands](#management-commands)
+    - [Import drops](#import-drops)
+    - [Post to Bluesky](#post-to-bluesky)
+    - [Build history from old response files](#build-history-from-old-response-files)
+      - [Backfill history only](#backfill-history-only)
+    - [Replace cached images](#replace-cached-images)
+    - [Import chat badges](#import-chat-badges)
+    - [Create a DB backup](#create-a-db-backup)
+  - [Linux file permissions](#linux-file-permissions)
 
 ## Before you start
 
@@ -49,7 +60,7 @@ uv run pytest
 
 ## Docker deployment
 
-Docker Compose runs PostgreSQL, Valkey, Gunicorn, a Celery worker, and Celery Beat. The
+Docker Compose runs PostgreSQL, Valkey, Gunicorn, two Celery workers, and Celery Beat. The
 image includes `git` and `pg_dump`, so no host-side programs are needed.
 
 1. Create `.env` and set `DJANGO_SECRET_KEY`, the Twitch credentials, and `DEBUG=False`
@@ -92,7 +103,7 @@ image includes `git` and `pg_dump`, so no host-side programs are needed.
 
    ```bash
    docker compose exec web python manage.py createsuperuser
-   docker compose logs -f web celery-worker celery-beat
+   docker compose logs -f web celery-worker celery-images celery-beat
    ```
 
 The site is published on `127.0.0.1:8000` (edit the `web` port mapping in `compose.yaml`
@@ -191,15 +202,33 @@ sudo systemctl enable --now ttvdrops.service
 curl --unix-socket /run/ttvdrops/ttvdrops.sock https://ttvdrops.lovinator.space
 ```
 
-Enable the Celery worker and Beat services:
+Enable the Celery workers and Beat services:
 
 ```bash
 sudo install -m 0644 tools/systemd/ttvdrops-celery-worker.service /etc/systemd/system/
+sudo install -m 0644 tools/systemd/ttvdrops-celery-images.service /etc/systemd/system/
 sudo install -m 0644 tools/systemd/ttvdrops-celery-beat.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now ttvdrops-celery-worker.service
+sudo systemctl enable --now ttvdrops-celery-images.service
 sudo systemctl enable --now ttvdrops-celery-beat.service
 ```
+
+Optional task monitor (Flower):
+
+```bash
+sudo install -m 0644 tools/systemd/ttvdrops-flower.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now ttvdrops-flower.service
+```
+
+Flower listens on `127.0.0.1:5555`. Reach it through an SSH tunnel:
+
+```bash
+ssh -L 5555:127.0.0.1:5555 ttvdrops@apollo
+```
+
+Then open <http://localhost:5555>.
 
 Set `TTVDROPS_PENDING_DIR` in `.env` to the directory where Twitch JSON drop files are
 dropped:
@@ -210,24 +239,30 @@ TTVDROPS_PENDING_DIR=/mnt/fourteen/Data/Responses/pending
 
 ## Background jobs (Celery)
 
-Celery powers all periodic and background work. Three services are required:
+Celery powers all periodic and background work. Four services are required:
 
-| Service file                     | Queues                              | Purpose                           |
-| -------------------------------- | ----------------------------------- | --------------------------------- |
-| `ttvdrops-celery-worker.service` | `imports`, `api-fetches`, `image-downloads`, `default` | Twitch/Kick/Chzzk imports, images, backup |
-| `ttvdrops-celery-beat.service`   | -                                   | Periodic task scheduler (Beat)    |
+| Service file                     | Queues                              | Purpose                                         |
+| -------------------------------- | ----------------------------------- | ----------------------------------------------- |
+| `ttvdrops-celery-worker.service` | `imports`, `api-fetches`, `default` | Twitch/Kick/Chzzk imports, API fetches, backups |
+| `ttvdrops-celery-images.service` | `image-downloads`                   | Image downloads and WebP/AVIF encoding          |
+| `ttvdrops-celery-beat.service`   | -                                   | Periodic task scheduler (Beat)                  |
+
+Image work runs on its own pool so a large backlog cannot block imports.
 
 Start workers manually during development:
 
 ```bash
-# All-in-one worker (development)
-uv run celery -A config worker --queues imports,api-fetches,image-downloads,default --loglevel=info
+# Imports, API fetches, and default tasks
+uv run celery -A config worker --queues imports,api-fetches,default --loglevel=info
+
+# Image downloads and encoding
+uv run celery -A config worker --queues image-downloads --hostname images@%h --loglevel=info
 
 # Beat scheduler (requires database Beat tables, run migrate first)
 uv run celery -A config beat --scheduler django_celery_beat.schedulers:DatabaseScheduler --loglevel=info
 
 # Monitor tasks in the browser (optional)
-uv run celery -A config flower
+uv run celery -A config flower --address=127.0.0.1 --port=5555
 ```
 
 Periodic tasks configured via `CELERY_BEAT_SCHEDULE`:

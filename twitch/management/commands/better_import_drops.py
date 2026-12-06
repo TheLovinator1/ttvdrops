@@ -1857,7 +1857,7 @@ class Command(BaseCommand):
             List of JSON file paths
         """
         json_files: list[Path] = []
-        if options["recursive"]:
+        if options.get("recursive"):
             for root, _dirs, files in os.walk(input_path):
                 root_path = Path(root)
                 json_files.extend(
@@ -2207,7 +2207,7 @@ class Command(BaseCommand):
             try:
                 self._run_file_processing_inner(file_path, options, progress_bar)
             except ValidationError, json.JSONDecodeError:
-                if options["crash_on_error"]:
+                if options.get("crash_on_error"):
                     raise
 
                 if not options.get("skip_broken_moves"):

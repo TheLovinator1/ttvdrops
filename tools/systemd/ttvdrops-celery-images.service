@@ -1,0 +1,38 @@
+[Unit]
+Description=TTVDrops Celery image worker
+After=network-online.target valkey.service
+Wants=network-online.target valkey.service
+
+[Service]
+Type=simple
+User=ttvdrops
+Group=ttvdrops
+SupplementaryGroups=http
+UMask=0002
+WorkingDirectory=/home/ttvdrops/ttvdrops
+EnvironmentFile=/home/ttvdrops/ttvdrops/.env
+
+# Image download and WebP/AVIF encoding is CPU- and memory-heavy. Run it on
+# its own pool so a large image backlog can never starve imports or web work.
+ExecStart=/usr/bin/uv run celery -A config worker \
+    --queues image-downloads \
+    --concurrency 2 \
+    --hostname images@%h \
+    --loglevel INFO
+ExecStop=/bin/kill -s TERM $MAINPID
+ExecReload=/bin/kill -s HUP $MAINPID
+
+MemoryHigh=1536M
+MemoryMax=3G
+CPUWeight=25
+Nice=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ttvdrops-celery-images
+
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

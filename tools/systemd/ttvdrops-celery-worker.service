@@ -12,7 +12,7 @@ UMask=0002
 WorkingDirectory=/home/ttvdrops/ttvdrops
 EnvironmentFile=/home/ttvdrops/ttvdrops/.env
 ExecStart=/usr/bin/uv run celery -A config worker \
-    --queues imports,api-fetches,image-downloads,default \
+    --queues imports,api-fetches,default \
     --concurrency 4 \
     --loglevel INFO
 ExecStop=/bin/kill -s TERM $MAINPID

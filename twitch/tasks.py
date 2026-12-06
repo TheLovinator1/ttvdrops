@@ -35,9 +35,7 @@ def scan_pending_twitch_files(self) -> None:  # ruff:ignore[missing-type-functio
         logger.warning("TTVDROPS_PENDING_DIR %r is not a directory.", pending_dir)
         return
 
-    json_files: list[Path] = [
-        f for f in path.iterdir() if f.suffix == ".json" and f.is_file()
-    ]
+    json_files: list[Path] = sorted(f for f in path.rglob("*.json") if f.is_file())
     for json_file in json_files:
         import_twitch_file.delay(str(json_file))
 
@@ -48,8 +46,6 @@ def scan_pending_twitch_files(self) -> None:  # ruff:ignore[missing-type-functio
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
 def import_twitch_file(self, file_path: str) -> None:  # ruff:ignore[missing-type-function-argument]
     """Import a single Twitch JSON drop file via BetterImportDrops logic."""
-    from twitch.management.commands.better_import_drops import Command as Importer  # ruff:ignore[import-outside-top-level]
-
     path = Path(file_path)
     if not path.is_file():
         # Already moved to imported/ or broken/ by a prior run.
@@ -57,7 +53,7 @@ def import_twitch_file(self, file_path: str) -> None:  # ruff:ignore[missing-typ
         return
 
     try:
-        Importer().handle(path=path)
+        call_command("better_import_drops", str(path), verbosity=0)
     except Exception as exc:
         logger.exception("Failed to import %s.", file_path)
         raise self.retry(exc=exc) from exc

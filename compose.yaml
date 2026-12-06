@@ -145,7 +145,43 @@ services:
       - sh
       - -c
       - >-
-        celery -A config worker --queues imports,api-fetches,image-downloads,default --concurrency 4 --loglevel INFO
+        celery -A config worker --queues imports,api-fetches,default --concurrency 4 --loglevel INFO
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  celery-images:
+    image: git.lovinator.space/thelovinator/ttvdrops:latest
+    user: "1001:1002"
+    env_file:
+      - .env
+    environment:
+      PYTHONUNBUFFERED: "1"
+      HOME: /tmp
+      POSTGRES_DB: ttvdrops
+      POSTGRES_USER: ttvdrops
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_URL_CACHE: redis://valkey:6379/0
+      REDIS_URL_CELERY: redis://valkey:6379/1
+      XDG_DATA_HOME: /app/data
+      TTVDROPS_PENDING_DIR: /srv/ttvdrops/responses/pending
+      TTVDROPS_IMPORTED_DIR: /srv/ttvdrops/responses/imported
+      TTVDROPS_BROKEN_DIR: /srv/ttvdrops/responses/broken
+    volumes:
+      - /mnt/Docker/Data/ttvdrops/app:/app/data/TTVDrops
+      - /mnt/fourteen/Data/Responses:/srv/ttvdrops/responses
+    command:
+      - sh
+      - -c
+      - >-
+        celery -A config worker --queues image-downloads --concurrency 2 --hostname images@%h --loglevel INFO
     restart: unless-stopped
     depends_on:
       init:
