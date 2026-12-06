@@ -27,7 +27,7 @@ def scan_pending_twitch_files(self) -> None:  # ruff:ignore[missing-type-functio
     """Scan TTVDROPS_PENDING_DIR for JSON files and dispatch an import task for each."""
     pending_dir: str = os.getenv("TTVDROPS_PENDING_DIR", "")
     if not pending_dir:
-        logger.debug("TTVDROPS_PENDING_DIR not configured; skipping scan.")
+        logger.warning("TTVDROPS_PENDING_DIR is not set; skipping scan.")
         return
 
     path = Path(pending_dir)
