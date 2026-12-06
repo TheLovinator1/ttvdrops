@@ -1,4 +1,6 @@
 import logging
+import posixpath
+from urllib.parse import ParseResult
 from urllib.parse import urlparse
 
 from django import template
@@ -13,6 +15,37 @@ register = template.Library()
 logger = logging.getLogger("ttvdrops.image_tags")
 
 
+def _media_exists(name: str) -> bool:
+    """Return whether a stored media file exists without masking callers.
+
+    Args:
+        name: Storage-relative file name.
+
+    Returns:
+        True when the file can be served, False on a miss or storage error.
+    """
+    try:
+        return default_storage.exists(name)
+    except (ValueError, OSError) as exc:
+        logger.debug("Error while resolving media file %s: %s", name, exc)
+        return False
+
+
+def _media_name(path: str, media_url: str) -> str | None:
+    """Return the storage-relative name for a MEDIA_URL path.
+
+    Args:
+        path: URL path, without query string.
+        media_url: Configured MEDIA_URL prefix.
+
+    Returns:
+        The storage-relative name, or None when the path is not local media.
+    """
+    if not path.startswith(media_url):
+        return None
+    return path[len(media_url) :].lstrip("/")
+
+
 def get_format_url(
     image_url: str,
     fmt: str,
@@ -20,6 +53,10 @@ def get_format_url(
     height: int | None = None,
 ) -> str:
     """Convert an image URL to a different format.
+
+    Local media variants are only returned when the converted file actually
+    exists. Otherwise the original URL is returned so ``picture`` does not
+    emit a ``<source>`` tag that would 404.
 
     Args:
         image_url: The original image URL
@@ -43,16 +80,24 @@ def get_format_url(
 
     # Replace extension with new format using string manipulation to preserve forward slashes
     # (Path would convert to backslashes on Windows)
-    dot_index = path.rfind(".")
+    dot_index: int = path.rfind(".")
     media_url: str = settings.MEDIA_URL or "/media/"
-    if width and height and path.startswith(media_url):
-        sized_path: str = f"{path[:dot_index]}_{width}x{height}.{fmt}"
-        name: str = sized_path[len(media_url) :].lstrip("/")
-        try:
-            if default_storage.exists(name):
+    local_media_name: str | None = _media_name(path, media_url)
+
+    if local_media_name is not None:
+        if width and height:
+            sized_path: str = f"{path[:dot_index]}_{width}x{height}.{fmt}"
+            sized_name: str = _media_name(sized_path, media_url) or ""
+            if _media_exists(sized_name):
                 return parsed._replace(path=sized_path).geturl()
-        except (ValueError, OSError) as exc:
-            logger.debug("Error while resolving media thumbnail %s: %s", name, exc)
+
+        new_path: str = path[:dot_index] + f".{fmt}"
+        new_name: str = _media_name(new_path, media_url) or ""
+        if not new_name or not _media_exists(new_name):
+            # The conversion has not been generated (or failed). Serving the
+            # original file beats pointing the browser at a 404.
+            return image_url
+        return parsed._replace(path=new_path).geturl()
 
     new_path = path[:dot_index] + f".{fmt}"
 
@@ -88,16 +133,24 @@ def picture(  # ruff:ignore[too-many-positional-arguments]
         return SafeString("")
 
     # If the src points to a local MEDIA file but the underlying file is
-    # missing on disk, replace with a small static fallback to avoid
-    # raising FileNotFoundError during template rendering.
-    try:
-        media_url: str = settings.MEDIA_URL or "/media/"
-        if src.startswith(media_url):
-            name: str = src[len(media_url) :].lstrip("/")
-            if not default_storage.exists(name):
-                src = "/static/404.svg"
-    except (ValueError, OSError) as exc:
-        logger.debug("Error while resolving media file %s: %s", src, exc)
+    # missing on disk, prefer a modern variant that does exist, then fall
+    # back to a small static placeholder. Never emit a URL that will 404.
+    media_url: str = settings.MEDIA_URL or "/media/"
+    parsed_src: ParseResult = urlparse(src)
+    media_name: str | None = _media_name(parsed_src.path, media_url)
+    if media_name is not None and not _media_exists(media_name):
+        stem, _extension = posixpath.splitext(media_name)
+        replacement_path: str = ""
+        for fallback_extension in (".webp", ".avif"):
+            candidate: str = f"{stem}{fallback_extension}"
+            if _media_exists(candidate):
+                replacement_path = f"{media_url.rstrip('/')}/{candidate}"
+                break
+        src = (
+            parsed_src._replace(path=replacement_path).geturl()
+            if replacement_path
+            else "/static/404.svg"
+        )
 
     # For Twitch and Kick CDN URLs, skip format conversion and use simple img tags.
     is_twitch_cdn: bool = "static-cdn.jtvnw.net" in src

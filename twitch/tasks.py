@@ -239,6 +239,7 @@ def download_all_images() -> None:
     """Weekly full-refresh: download images for all Twitch models."""
     call_command("download_box_art")
     call_command("download_campaign_images", model="all")
+    call_command("convert_images_to_modern_formats")
 
 
 # ---------------------------------------------------------------------------

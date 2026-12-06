@@ -226,13 +226,14 @@ def test_download_game_image_retries_on_download_error() -> None:
 
 
 def test_download_all_images_calls_expected_commands() -> None:
-    """It should invoke both image import management commands."""
+    """It should invoke both image import and conversion management commands."""
     with patch("twitch.tasks.call_command") as call_command_mock:
         download_all_images.run()
 
     call_command_mock.assert_has_calls([
         call("download_box_art"),
         call("download_campaign_images", model="all"),
+        call("convert_images_to_modern_formats"),
     ])
 
 

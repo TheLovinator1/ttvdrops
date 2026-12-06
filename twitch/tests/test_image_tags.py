@@ -109,7 +109,7 @@ class TestGetFormatUrl:
         assert result == "/media/games/box_art/game_64x85.webp"
 
     def test_falls_back_when_sized_thumbnail_is_missing(self) -> None:
-        """Missing thumbnails should keep using the normal modern-format URL."""
+        """Missing thumbnails and variants should keep the original URL."""
         with patch(
             "twitch.templatetags.image_tags.default_storage.exists",
             return_value=False,
@@ -120,7 +120,25 @@ class TestGetFormatUrl:
                 width=64,
                 height=85,
             )
+        assert result == "/media/games/box_art/game.jpg"
+
+    def test_uses_existing_modern_variant(self) -> None:
+        """An existing converted file should still be preferred."""
+        with patch(
+            "twitch.templatetags.image_tags.default_storage.exists",
+            return_value=True,
+        ):
+            result: str = get_format_url("/media/games/box_art/game.jpg", "webp")
         assert result == "/media/games/box_art/game.webp"
+
+    def test_missing_modern_variant_keeps_original(self) -> None:
+        """A missing converted file must not produce a 404 source URL."""
+        with patch(
+            "twitch.templatetags.image_tags.default_storage.exists",
+            return_value=False,
+        ):
+            result: str = get_format_url("/media/games/box_art/game.png", "avif")
+        assert result == "/media/games/box_art/game.png"
 
 
 class TestPictureTag:
@@ -177,6 +195,35 @@ class TestPictureTag:
         assert "<picture>" in result
         assert '<img src="/static/img/icon.svg"' in result
         assert "</picture>" in result
+
+    def test_missing_variants_do_not_emit_source_tags(self) -> None:
+        """Only emit <source> tags for modern files that actually exist."""
+
+        def exists(name: str) -> bool:
+            return name == "benefits/images/foo.png"
+
+        with patch(
+            "twitch.templatetags.image_tags.default_storage.exists",
+            side_effect=exists,
+        ):
+            result: SafeString = picture("/media/benefits/images/foo.png")
+
+        assert "<source" not in result
+        assert '<img src="/media/benefits/images/foo.png"' in result
+
+    def test_missing_image_falls_back_to_existing_variant(self) -> None:
+        """A missing source image should use an existing WebP/AVIF sibling."""
+
+        def exists(name: str) -> bool:
+            return name == "benefits/images/foo.webp"
+
+        with patch(
+            "twitch.templatetags.image_tags.default_storage.exists",
+            side_effect=exists,
+        ):
+            result: SafeString = picture("/media/benefits/images/foo.png")
+
+        assert '<img src="/media/benefits/images/foo.webp"' in result
 
     def test_xss_prevention_in_src(self) -> None:
         """Test that XSS attempts in src are escaped."""
