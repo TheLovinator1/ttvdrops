@@ -399,14 +399,20 @@ class Game(auto_prefetch.Model):
         return ""
 
     @property
+    def external_slug(self) -> str:
+        """Slug used by external drops trackers, derived from the name when missing."""
+        return self.slug or _external_slug(self.display_name or self.name)
+
+    @property
     def external_site_links(self) -> list[dict[str, str]]:
         """Links to external Twitch drops trackers for this game."""
-        if not self.slug:
+        game_slug: str = self.external_slug
+        if not game_slug:
             return []
         return _external_tracker_links(
-            game_slug=self.slug,
-            dropscope_url=f"https://dropscope.games/games/{self.slug}",
-            fenris_url=f"https://twitch-drops.fenrisapps.com/games/{self.slug}",
+            game_slug=game_slug,
+            dropscope_url=f"https://dropscope.games/games/{game_slug}",
+            fenris_url=f"https://twitch-drops.fenrisapps.com/games/{game_slug}",
         )
 
     @property
@@ -2171,29 +2177,35 @@ class DropCampaign(auto_prefetch.Model):
     @property
     def dropscope_url(self) -> str:
         """DropScope URL for this campaign."""
-        if not self.game or not self.game.slug:
+        if not self.game:
+            return ""
+        game_slug: str = self.game.external_slug
+        if not game_slug:
             return ""
         campaign_slug: str = _external_slug(self.name)
         campaign_suffix: str = self.twitch_id.replace("-", "")[-10:]
         if not campaign_slug or not campaign_suffix:
-            return f"https://dropscope.games/games/{self.game.slug}"
+            return f"https://dropscope.games/games/{game_slug}"
         return (
             "https://dropscope.games/campaigns/"
-            f"{self.game.slug}/{campaign_slug}-{campaign_suffix}"
+            f"{game_slug}/{campaign_slug}-{campaign_suffix}"
         )
 
     @property
     def external_site_links(self) -> list[dict[str, str]]:
         """Links to external Twitch drops trackers for this campaign."""
-        if not self.game or not self.game.slug:
+        if not self.game:
+            return []
+        game_slug: str = self.game.external_slug
+        if not game_slug:
             return []
         dropscope_url: str = (
             self.dropscope_url
             if self.is_active
-            else f"https://dropscope.games/games/{self.game.slug}"
+            else f"https://dropscope.games/games/{game_slug}"
         )
         return _external_tracker_links(
-            game_slug=self.game.slug,
+            game_slug=game_slug,
             dropscope_url=dropscope_url,
             fenris_url=(
                 f"https://twitch-drops.fenrisapps.com/campaigns/{self.twitch_id}/"

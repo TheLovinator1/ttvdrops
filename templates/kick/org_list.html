@@ -45,19 +45,13 @@
                     data-tab-target="org-list-panel"
                     data-tab-name="list">List</button>
         </div>
-        <div id="org-cards-panel"
-             role="tabpanel"
-             aria-labelledby="cards-tab">
+        <div id="org-cards-panel" role="tabpanel" aria-labelledby="cards-tab">
             <div class="org-grid">
                 {% for org in orgs %}
                     <article class="org-card">
                         <div class="org-logo">
                             {% if org.logo_url %}
-                                <img src="{{ org.logo_url }}"
-                                     alt=""
-                                     width="64"
-                                     height="64"
-                                     loading="lazy" />
+                                <img src="{{ org.logo_url }}" alt="" width="64" height="64" loading="lazy" />
                             {% else %}
                                 <span>{{ org.name|first|upper }}</span>
                             {% endif %}
@@ -68,17 +62,17 @@
                             </h3>
                             <p><small><data value="{{ org.campaign_count }}">{{ org.campaign_count }}</data> campaign{{ org.campaign_count|pluralize }}</small></p>
                             {% if org.url %}
-                                <p><small><a href="{{ org.url }}" target="_blank" rel="noopener" title="Visit {{ org.name }} website">Website &nearr;</a></small></p>
+                                <p><small><a href="{{ org.url }}"
+                                             target="_blank"
+                                             rel="noopener"
+                                             title="Visit {{ org.name }} website">Website ↗</a></small></p>
                             {% endif %}
                         </div>
                     </article>
                 {% endfor %}
             </div>
         </div>
-        <div id="org-list-panel"
-             role="tabpanel"
-             aria-labelledby="list-tab"
-             hidden>
+        <div id="org-list-panel" role="tabpanel" aria-labelledby="list-tab" hidden>
             <table>
                 <thead>
                     <tr>
@@ -96,7 +90,10 @@
                             <td><data value="{{ org.campaign_count }}">{{ org.campaign_count }}</data> campaign{{ org.campaign_count|pluralize }}</td>
                             <td>
                                 {% if org.url %}
-                                    <a href="{{ org.url }}" target="_blank" rel="noopener" title="Visit {{ org.name }} website">Website &nearr;</a>
+                                    <a href="{{ org.url }}"
+                                       target="_blank"
+                                       rel="noopener"
+                                       title="Visit {{ org.name }} website">Website ↗</a>
                                 {% else %}
                                     -
                                 {% endif %}

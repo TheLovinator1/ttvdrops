@@ -34,7 +34,7 @@
         </p>
         {% if latest_campaign_added_at %}
             <p>
-                <small>Last import
+                <small>Last updated
                     <time datetime="{{ latest_campaign_added_at|date:'c' }}"
                           title="{{ latest_campaign_added_at|date:'DATETIME_FORMAT' }}">{{ latest_campaign_added_at|timesince }} ago</time>
                 </small>

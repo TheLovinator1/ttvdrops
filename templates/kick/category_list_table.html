@@ -36,7 +36,8 @@
                        placeholder="Filter by game..."
                        autocomplete="off"
                        aria-controls="games-list-table" />
-                <span id="games-list-count" aria-live="polite">{{ categories|length }} game{{ categories|length|pluralize }}</span>
+                <span id="games-list-count"
+                      aria-live="polite">{{ categories|length }} game{{ categories|length|pluralize }}</span>
                 <button id="games-list-clear" type="button" hidden>Clear</button>
             </div>
         </section>
@@ -76,12 +77,13 @@
                             {% if category.last_campaign_ended_at %}
                                 <time datetime="{{ category.last_campaign_ended_at|date:'c' }}"
                                       title="{{ category.last_campaign_ended_at|date:'DATETIME_FORMAT' }}">{{ category.last_campaign_ended_at|date:"M d, Y" }}</time>
-                                <br /><small>{{ category.last_campaign_ended_at|timesince }} ago</small>
+                                <br />
+                                <small>{{ category.last_campaign_ended_at|timesince }} ago</small>
                             {% else %}
                                 <small>None</small>
                             {% endif %}
                         </td>
-                        <td><a href="{% url 'kick:game_detail' category.kick_id %}">View &rarr;</a></td>
+                        <td><a href="{% url 'kick:game_detail' category.kick_id %}">View →</a></td>
                     </tr>
                 {% endfor %}
                 <tr id="games-list-no-results" hidden>

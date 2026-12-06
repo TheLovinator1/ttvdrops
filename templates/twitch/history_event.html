@@ -17,7 +17,7 @@
             <small>A single recorded change from the Twitch drops archive.</small>
         </p>
         {% if event.object_url %}
-            <p><a href="{{ event.object_url }}">&larr; Back to {{ event.object_name }}</a></p>
+            <p><a href="{{ event.object_url }}">← Back to {{ event.object_name }}</a></p>
         {% endif %}
     </header>
     <section aria-label="Event metadata">
@@ -30,7 +30,9 @@
                 <small>({{ event.created_at|timesince }} ago)</small>
             </dd>
             <dt>Type</dt>
-            <dd>{{ event.model }} &middot; {{ event.label }}</dd>
+            <dd>
+                {{ event.model }} · {{ event.label }}
+            </dd>
             <dt>Source</dt>
             <dd>
                 {% if event.source_url %}
@@ -39,11 +41,14 @@
                     {{ event.source }}
                 {% endif %}
                 {% if event.source_file %}
-                    <br /><small>{{ event.source_file }}</small>
+                    <br />
+                    <small>{{ event.source_file }}</small>
                 {% endif %}
             </dd>
             <dt>Event ID</dt>
-            <dd><code>{{ event.slug }}</code></dd>
+            <dd>
+                <code>{{ event.slug }}</code>
+            </dd>
         </dl>
     </section>
     {% if event.before %}

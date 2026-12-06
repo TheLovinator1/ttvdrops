@@ -23,7 +23,8 @@
         {% if selected_status == "ios" %}
             <span class="page-tab" aria-current="page">{{ ios_label|default:"iOS available" }}</span>
         {% else %}
-            <a class="page-tab" href="{% querystring status='ios' page=None %}">{{ ios_label|default:"iOS available" }}</a>
+            <a class="page-tab"
+               href="{% querystring status='ios' page=None %}">{{ ios_label|default:"iOS available" }}</a>
         {% endif %}
     {% endif %}
 </nav>

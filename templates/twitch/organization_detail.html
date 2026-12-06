@@ -35,29 +35,39 @@
                 <p>{{ org_game_summary }}</p>
                 <p>
                     <strong>{{ games_count }}</strong> game{{ games_count|pluralize }}
-                    {% if total_campaigns %}&middot; <strong>{{ total_campaigns }}</strong> campaign{{ total_campaigns|pluralize }}{% endif %}
+                    {% if total_campaigns %}· <strong>{{ total_campaigns }}</strong> campaign{{ total_campaigns|pluralize }}{% endif %}
                 </p>
                 {% include "twitch/includes/external_site_links.html" with external_site_links=organization.external_site_links %}
                 <dl>
                     {% if campaign_stats.active_campaigns %}
                         <dt>Active</dt>
-                        <dd><data value="{{ campaign_stats.active_campaigns }}">{{ campaign_stats.active_campaigns }}</data></dd>
+                        <dd>
+                            <data value="{{ campaign_stats.active_campaigns }}">{{ campaign_stats.active_campaigns }}</data>
+                        </dd>
                     {% endif %}
                     {% if campaign_stats.upcoming_campaigns %}
                         <dt>Upcoming</dt>
-                        <dd><data value="{{ campaign_stats.upcoming_campaigns }}">{{ campaign_stats.upcoming_campaigns }}</data></dd>
+                        <dd>
+                            <data value="{{ campaign_stats.upcoming_campaigns }}">{{ campaign_stats.upcoming_campaigns }}</data>
+                        </dd>
                     {% endif %}
                     {% if campaign_stats.expired_campaigns %}
                         <dt>Expired campaigns</dt>
-                        <dd><data value="{{ campaign_stats.expired_campaigns }}">{{ campaign_stats.expired_campaigns }}</data></dd>
+                        <dd>
+                            <data value="{{ campaign_stats.expired_campaigns }}">{{ campaign_stats.expired_campaigns }}</data>
+                        </dd>
                     {% endif %}
                     {% if campaign_stats.first_campaign %}
                         <dt>First campaign</dt>
-                        <dd><time datetime="{{ campaign_stats.first_campaign|date:'c' }}">{{ campaign_stats.first_campaign|date:"M d, Y H:i" }}</time></dd>
+                        <dd>
+                            <time datetime="{{ campaign_stats.first_campaign|date:'c' }}">{{ campaign_stats.first_campaign|date:"M d, Y H:i" }}</time>
+                        </dd>
                     {% endif %}
                     {% if campaign_stats.last_campaign %}
                         <dt>Latest campaign</dt>
-                        <dd><time datetime="{{ campaign_stats.last_campaign|date:'c' }}">{{ campaign_stats.last_campaign|date:"M d, Y H:i" }}</time></dd>
+                        <dd>
+                            <time datetime="{{ campaign_stats.last_campaign|date:'c' }}">{{ campaign_stats.last_campaign|date:"M d, Y H:i" }}</time>
+                        </dd>
                     {% endif %}
                 </dl>
             </div>
@@ -89,57 +99,52 @@
                 data-tab-target="json-panel"
                 data-tab-name="json">JSON</button>
     </div>
-    <div id="campaign-panel"
-         role="tabpanel"
-         aria-labelledby="campaign-tab">
-    <section aria-labelledby="games-heading">
-        <h3 id="games-heading">Games by {{ organization.name }}</h3>
-        <div class="game-grid">
-            {% for game in games %}
-                <article class="game-card">
-                    <div>
-                        {% if game.box_art_best_url %}
-                            <a href="{% url 'twitch:game_detail' game.twitch_id %}">
-                                <img src="{{ game.box_art_best_url }}"
-                                     alt="Box art for {{ game.get_game_name }}"
-                                     width="180"
-                                     height="240"
-                                     loading="lazy" />
-                            </a>
-                        {% else %}
-                            <small>No image</small>
-                        {% endif %}
-                    </div>
-                    <h4>
-                        <a href="{% url 'twitch:game_detail' game.twitch_id %}">{{ game.get_game_name }}</a>
-                    </h4>
-                    <p><small>{{ game.campaign_count|default:0 }} campaign{{ game.campaign_count|default:0|pluralize }}</small></p>
-                </article>
-            {% endfor %}
-        </div>
-    </section>
+    <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
+        <section aria-labelledby="games-heading">
+            <h3 id="games-heading">Games by {{ organization.name }}</h3>
+            <div class="game-grid">
+                {% for game in games %}
+                    <article class="game-card">
+                        <div>
+                            {% if game.box_art_best_url %}
+                                <a href="{% url 'twitch:game_detail' game.twitch_id %}">
+                                    <img src="{{ game.box_art_best_url }}"
+                                         alt="Box art for {{ game.get_game_name }}"
+                                         width="180"
+                                         height="240"
+                                         loading="lazy" />
+                                </a>
+                            {% else %}
+                                <small>No image</small>
+                            {% endif %}
+                        </div>
+                        <h4>
+                            <a href="{% url 'twitch:game_detail' game.twitch_id %}">{{ game.get_game_name }}</a>
+                        </h4>
+                        <p><small>{{ game.campaign_count|default:0 }} campaign{{ game.campaign_count|default:0|pluralize }}</small></p>
+                    </article>
+                {% endfor %}
+            </div>
+        </section>
     </div>
     <div id="history-panel"
          role="tabpanel"
          aria-labelledby="history-tab"
          hidden>
-    <section aria-labelledby="history-heading">
-        <header>
-            <h3 id="history-heading">Change log</h3>
-            <p>Tracked changes for {{ organization.name }}, newest first. <a href="{% url 'twitch:organization_history' organization.twitch_id %}">View full history &rarr;</a></p>
-        </header>
-        {% if history_events %}
-            {% include "twitch/includes/history_table.html" with events=history_events %}
-        {% else %}
-            <h4>No history events</h4>
-            <p>No changes have been recorded for this organization yet.</p>
-        {% endif %}
-    </section>
+        <section aria-labelledby="history-heading">
+            <header>
+                <h3 id="history-heading">Change log</h3>
+                <p>Tracked changes for {{ organization.name }}, newest first. <a href="{% url 'twitch:organization_history' organization.twitch_id %}">View full history →</a></p>
+            </header>
+            {% if history_events %}
+                {% include "twitch/includes/history_table.html" with events=history_events %}
+            {% else %}
+                <h4>No history events</h4>
+                <p>No changes have been recorded for this organization yet.</p>
+            {% endif %}
+        </section>
     </div>
-    <div id="json-panel"
-         role="tabpanel"
-         aria-labelledby="json-tab"
-         hidden>
+    <div id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
         <section aria-labelledby="technical-heading">
             <h3 id="technical-heading">Technical details</h3>
             <pre><code>{{ technical_details_json }}</code></pre>

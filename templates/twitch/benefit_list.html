@@ -112,7 +112,7 @@
     {% else %}
         <h3>No Benefits Found</h3>
         {% if search_query %}
-            <p>No benefits match your search for &ldquo;{{ search_query }}&rdquo;. Try a different search term.</p>
+            <p>No benefits match your search for “{{ search_query }}”. Try a different search term.</p>
             <p><a href="{% url 'twitch:benefit_list' %}">Clear Search</a></p>
         {% else %}
             <p>No Twitch drop benefits are available yet.</p>
@@ -122,10 +122,12 @@
         <nav aria-label="Benefit pages">
             <p>
                 {% if benefits.has_previous %}
-                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page=1" aria-label="First page">&laquo;</a>
-                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ benefits.previous_page_number }}" aria-label="Previous">Previous</a>
+                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page=1"
+                       aria-label="First page">«</a>
+                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ benefits.previous_page_number }}"
+                       aria-label="Previous">Previous</a>
                 {% else %}
-                    &laquo; Previous
+                    « Previous
                 {% endif %}
                 {% for num in benefits.paginator.page_range %}
                     {% if benefits.number == num %}
@@ -135,14 +137,15 @@
                     {% elif num == 1 or num == benefits.paginator.num_pages %}
                         <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ num }}">{{ num }}</a>
                     {% elif num == benefits.number|add:"-10" or num == benefits.number|add:"10" %}
-                        &hellip;
+                        …
                     {% endif %}
                 {% endfor %}
                 {% if benefits.has_next %}
                     <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ benefits.next_page_number }}">Next</a>
-                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ benefits.paginator.num_pages }}" aria-label="Last page">&raquo;</a>
+                    <a href="?sort={{ selected_sort }}{% if search_query %}&search={{ search_query|urlencode }}{% endif %}&page={{ benefits.paginator.num_pages }}"
+                       aria-label="Last page">»</a>
                 {% else %}
-                    Next &raquo;
+                    Next »
                 {% endif %}
             </p>
             <p>

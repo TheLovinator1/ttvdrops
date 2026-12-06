@@ -20,7 +20,7 @@
             <small>{{ events|length }} event{{ events|length|pluralize }}.</small>
         </p>
         {% if entity_name %}
-            <p><a href="{{ entity_url }}">&larr; Back to {{ entity_name }}</a></p>
+            <p><a href="{{ entity_url }}">← Back to {{ entity_name }}</a></p>
         {% endif %}
     </header>
     {% if show_filters %}
@@ -31,7 +31,8 @@
                     <label for="history-model">Object:</label>
                     <select id="history-model" name="model" onchange="this.form.submit()">
                         {% for option in model_options %}
-                            <option value="{{ option.value }}" {% if selected_model == option.value %}selected{% endif %}>{{ option.label }}</option>
+                            <option value="{{ option.value }}"
+                                    {% if selected_model == option.value %}selected{% endif %}>{{ option.label }}</option>
                         {% endfor %}
                     </select>
                 </p>
@@ -39,7 +40,8 @@
                     <label for="history-action">Action:</label>
                     <select id="history-action" name="action" onchange="this.form.submit()">
                         {% for option in action_options %}
-                            <option value="{{ option.value }}" {% if selected_action == option.value %}selected{% endif %}>{{ option.label }}</option>
+                            <option value="{{ option.value }}"
+                                    {% if selected_action == option.value %}selected{% endif %}>{{ option.label }}</option>
                         {% endfor %}
                     </select>
                 </p>
@@ -47,7 +49,8 @@
                     <label for="history-period">Period:</label>
                     <select id="history-period" name="period" onchange="this.form.submit()">
                         {% for option in period_options %}
-                            <option value="{{ option.value }}" {% if selected_period == option.value %}selected{% endif %}>{{ option.label }}</option>
+                            <option value="{{ option.value }}"
+                                    {% if selected_period == option.value %}selected{% endif %}>{{ option.label }}</option>
                         {% endfor %}
                     </select>
                 </p>

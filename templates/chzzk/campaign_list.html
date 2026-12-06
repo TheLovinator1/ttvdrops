@@ -69,7 +69,7 @@
                         <small>
                             {% if c.start_date and c.end_date %}
                                 <time datetime="{{ c.start_date|date:'c' }}">{{ c.start_date|date:"M d, Y" }}</time>
-                                &ndash;
+                                –
                                 <time datetime="{{ c.end_date|date:'c' }}">{{ c.end_date|date:"M d, Y" }}</time>
                             {% else %}
                                 Dates unavailable

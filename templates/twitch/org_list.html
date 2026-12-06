@@ -14,28 +14,35 @@
             <div class="detail-links-grid">
                 <div>
                     <div class="detail-links-title">
-                                        Subscribe
-                                        <a href="{% url 'core:docs_rss' %}"
-                                           title="Feed documentation"
-                                           class="detail-links-help">(?)</a>
-                                    </div>
+                        Subscribe
+                        <a href="{% url 'core:docs_rss' %}"
+                           title="Feed documentation"
+                           class="detail-links-help">(?)</a>
+                    </div>
                     <div>
-                        <a href="{% url 'core:organization_feed' %}" title="RSS feed for all organizations">[rss]</a>
-                        <a href="{% url 'core:organization_feed_atom' %}" title="Atom feed for all organizations">[atom]</a>
-                        <a href="{% url 'core:organization_feed_discord' %}" title="Discord-flavored feed for all organizations">[discord-flavored]</a>
+                        <a href="{% url 'core:organization_feed' %}"
+                           title="RSS feed for all organizations">[rss]</a>
+                        <a href="{% url 'core:organization_feed_atom' %}"
+                           title="Atom feed for all organizations">[atom]</a>
+                        <a href="{% url 'core:organization_feed_discord' %}"
+                           title="Discord-flavored feed for all organizations">[discord-flavored]</a>
                     </div>
                 </div>
                 <div>
                     <div class="detail-links-title">Export</div>
                     <div>
-                        <a href="{% url 'twitch:export_organizations_csv' %}" title="Export all organizations as CSV">[csv]</a>
-                        <a href="{% url 'twitch:export_organizations_json' %}" title="Export all organizations as JSON">[json]</a>
+                        <a href="{% url 'twitch:export_organizations_csv' %}"
+                           title="Export all organizations as CSV">[csv]</a>
+                        <a href="{% url 'twitch:export_organizations_json' %}"
+                           title="Export all organizations as JSON">[json]</a>
                     </div>
                 </div>
                 <div>
                     <div class="detail-links-title">Developer</div>
                     <div>
-                        <a class="bracket-link" href="{% url 'api-v1:twitch-api-v1_list_organizations' %}" title="Twitch organizations API">API</a>
+                        <a class="bracket-link"
+                           href="{% url 'api-v1:twitch-api-v1_list_organizations' %}"
+                           title="Twitch organizations API">API</a>
                     </div>
                 </div>
             </div>

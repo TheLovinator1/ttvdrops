@@ -12,14 +12,15 @@ UMask=0002
 WorkingDirectory=/home/ttvdrops/ttvdrops
 EnvironmentFile=/home/ttvdrops/ttvdrops/.env
 ExecStart=/usr/bin/uv run celery -A config worker \
-    --queues imports,api-fetches,default \
+    --queues imports,api-fetches,image-downloads,default \
     --concurrency 4 \
     --loglevel INFO
 ExecStop=/bin/kill -s TERM $MAINPID
 ExecReload=/bin/kill -s HUP $MAINPID
 
-MemoryLimit=512M
-CPUQuota=75%
+MemoryHigh=1536M
+MemoryMax=2G
+CPUWeight=50
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=ttvdrops-celery-worker

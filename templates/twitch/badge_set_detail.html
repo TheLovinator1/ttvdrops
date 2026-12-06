@@ -28,9 +28,7 @@
                 {% for badge in badges %}
                     <tr>
                         <td><code>{{ badge.badge_id }}</code></td>
-                        <td>
-                            {% picture badge.image_url_4x alt=badge.title width=72 %}
-                        </td>
+                        <td>{% picture badge.image_url_4x alt=badge.title width=72 %}</td>
                         <td>{{ badge.title }}</td>
                         <td>
                             {{ badge.description }}

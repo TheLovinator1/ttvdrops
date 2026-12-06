@@ -12,16 +12,16 @@
             The TTVDrops
             <a href="https://modelcontextprotocol.io/">MCP</a>
             server lets AI clients search the archive
-            of Twitch, Kick and Chzzk drop campaigns. It is read-only and unauthenticated,
-            matching the public website and JSON API. The endpoint is
+            of Twitch, Kick and Chzzk drop campaigns. It is read-only and requires no
+            authentication. The endpoint is
             <code>{{ mcp_url }}</code>.
         </p>
     </header>
     <article aria-label="Client configuration">
         <h3>Connect a client</h3>
         <p>
-            Add the server to an MCP client as a Streamable HTTP server. It uses the MCP
-            protocol directly, so there is no separate API key or token.
+            Add the server to an MCP client as a Streamable HTTP server. No API key or
+            token is needed.
         </p>
         <pre><code>{
   "mcpServers": {
@@ -43,7 +43,7 @@
     <article aria-label="Available tools">
         <h3>Available tools</h3>
         <p>
-            Every tool is read-only and returns structured data. Dates are
+            Every tool is read-only. Dates are
             ISO 8601, and timestamps are
             UTC unless an offset
             is given. Searches return at most 100 campaigns per call; use the
@@ -70,11 +70,11 @@
     <article aria-label="Discovery">
         <h3>Discovery</h3>
         <p>
-            AI clients and registries can read the machine-readable server card at
-            <a href="{{ mcp_server_card_url }}">{{ mcp_server_card_url }}</a>. It describes the
-            endpoint, transport and capabilities without opening an MCP session. The same
-            information is also available to MCP clients through the protocol's
-            <code>tools/list</code> method.
+            AI clients and registries can find the server through its card at
+            <a href="{{ mcp_server_card_url }}">{{ mcp_server_card_url }}</a>.
+            The card lists the endpoint, transport and capabilities, so registries can
+            inspect the server without starting a session. Tool definitions are available
+            over the protocol with <code>tools/list</code>.
         </p>
         <p>
             Prefer feeds for new campaigns? See the

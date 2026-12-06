@@ -15,39 +15,38 @@
             <small>
                 {{ badge_data|length }} badge set{{ badge_data|length|pluralize }}{% if total_badges %},
                 {{ total_badges }} badge{{ total_badges|pluralize }}{% endif %}.
-            </small>
-        </p>
-        {% include "includes/link_footer.html" with api_url_name="api-v1:twitch-api-v1_list_badges" api_label="badges api" docs_url_name="api-v1:openapi-view" docs_label="api docs" %}
-    </header>
-    {% if badge_data %}
-        {% for data in badge_data %}
-            <article>
-                <header>
-                    <h3>
-                        <a href="{% url 'twitch:badge_set_detail' set_id=data.set.set_id %}">{{ data.set.set_id }}</a>
-                        {% if data.badges|length > 1 %}<small>({{ data.badges|length }} versions)</small>{% endif %}
-                    </h3>
-                </header>
-                {% if data.badges %}
-                    <div class="badge-grid">
-                        {% for badge in data.badges %}
-                            <div class="badge-card">
-                                {% picture badge.image_url_4x alt=badge.title width=72 height=72 %}
-                                <strong>{{ badge.title }}</strong>
-                                {% if data.badges|length > 1 or badge.badge_id != "1" %}
-                                    <code>{{ badge.badge_id }}</code>
-                                {% endif %}
-                            </div>
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    <p>No badges in this set.</p>
-                {% endif %}
-            </article>
-        {% endfor %}
-    {% else %}
-        <h3>No badge sets found</h3>
-        <p>No Twitch chat badges have been imported yet.</p>
-        <p><code>uv run python manage.py import_chat_badges</code></p>
-    {% endif %}
+        </small>
+    </p>
+    {% include "includes/link_footer.html" with api_url_name="api-v1:twitch-api-v1_list_badges" api_label="badges api" docs_url_name="api-v1:openapi-view" docs_label="api docs" %}
+</header>
+{% if badge_data %}
+    {% for data in badge_data %}
+        <article>
+            <header>
+                <h3>
+                    <a href="{% url 'twitch:badge_set_detail' set_id=data.set.set_id %}">{{ data.set.set_id }}</a>
+                    {% if data.badges|length > 1 %}<small>({{ data.badges|length }} versions)</small>{% endif %}
+                </h3>
+            </header>
+            {% if data.badges %}
+                <div class="badge-grid">
+                    {% for badge in data.badges %}
+                        <div class="badge-card">
+                            {% picture badge.image_url_4x alt=badge.title width=72 height=72 %}
+                            <strong>{{ badge.title }}</strong>
+                            {% if data.badges|length > 1 or badge.badge_id != "1" %}
+                                <code>{{ badge.badge_id }}</code>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p>No badges in this set.</p>
+            {% endif %}
+        </article>
+    {% endfor %}
+{% else %}
+    <h3>No badge sets found</h3>
+    <p>No Twitch chat badges are available yet.</p>
+{% endif %}
 {% endblock content %}

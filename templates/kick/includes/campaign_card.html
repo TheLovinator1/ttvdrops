@@ -22,8 +22,8 @@
     {% endif %}
     <p>
         <strong{% if status_key == "expired" %} class="status-expired"{% endif %}>{{ status_label }}</strong>
-        {% if campaign.rule_name %} | {{ campaign.rule_name }}{% endif %}
-        {% if campaign.duration %} | {{ campaign.duration }}{% endif %}
+        {% if campaign.rule_name %}| {{ campaign.rule_name }}{% endif %}
+        {% if campaign.duration %}| {{ campaign.duration }}{% endif %}
     </p>
     <p>
         {% if status_key == "active" %}

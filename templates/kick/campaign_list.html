@@ -108,7 +108,7 @@
                             <small>
                                 {% if campaign.starts_at and campaign.ends_at %}
                                     <time datetime="{{ campaign.starts_at|date:'c' }}">{{ campaign.starts_at|date:"M d, Y" }}</time>
-                                    &ndash;
+                                    –
                                     <time datetime="{{ campaign.ends_at|date:'c' }}">{{ campaign.ends_at|date:"M d, Y" }}</time>
                                 {% else %}
                                     Dates unavailable
@@ -141,10 +141,12 @@
         <nav aria-label="Campaign pages">
             <p>
                 {% if page_obj.has_previous %}
-                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}page=1" aria-label="First page">&laquo;</a>
-                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}page={{ page_obj.previous_page_number }}" aria-label="Previous">Previous</a>
+                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}page=1"
+                       aria-label="First page">«</a>
+                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}page={{ page_obj.previous_page_number }}"
+                       aria-label="Previous">Previous</a>
                 {% else %}
-                    &laquo; Previous
+                    « Previous
                 {% endif %}
                 {% for num in page_obj.paginator.page_range %}
                     {% if page_obj.number == num %}
@@ -154,14 +156,15 @@
                     {% elif num == 1 or num == page_obj.paginator.num_pages %}
                         <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}page={{ num }}">{{ num }}</a>
                     {% elif num == page_obj.number|add:"-10" or num == page_obj.number|add:"10" %}
-                        &hellip;
+                        …
                     {% endif %}
                 {% endfor %}
                 {% if page_obj.has_next %}
                     <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
-                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}page={{ page_obj.paginator.num_pages }}" aria-label="Last page">&raquo;</a>
+                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}page={{ page_obj.paginator.num_pages }}"
+                       aria-label="Last page">»</a>
                 {% else %}
-                    Next &raquo;
+                    Next »
                 {% endif %}
             </p>
             <p>

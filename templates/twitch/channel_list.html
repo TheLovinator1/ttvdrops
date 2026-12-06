@@ -66,7 +66,7 @@
     {% else %}
         <h3>No Channels Found</h3>
         {% if search_query %}
-            <p>No channels match your search for &ldquo;{{ search_query }}&rdquo;. Try a different search term.</p>
+            <p>No channels match your search for “{{ search_query }}”. Try a different search term.</p>
             <p><a href="{% url 'twitch:channel_list' %}">Clear Search</a></p>
         {% else %}
             <p>No channels are available yet.</p>
@@ -76,10 +76,12 @@
         <nav aria-label="Channel pages">
             <p>
                 {% if page_obj.has_previous %}
-                    <a href="?{% if search_query %}search={{ search_query|urlencode }}&{% endif %}page=1" aria-label="First page">&laquo;</a>
-                    <a href="?{% if search_query %}search={{ search_query|urlencode }}&{% endif %}page={{ page_obj.previous_page_number }}" aria-label="Previous">Previous</a>
+                    <a href="?{% if search_query %}search={{ search_query|urlencode }}&{% endif %}page=1"
+                       aria-label="First page">«</a>
+                    <a href="?{% if search_query %}search={{ search_query|urlencode }}&{% endif %}page={{ page_obj.previous_page_number }}"
+                       aria-label="Previous">Previous</a>
                 {% else %}
-                    &laquo; Previous
+                    « Previous
                 {% endif %}
                 {% for num in page_obj.paginator.page_range %}
                     {% if page_obj.number == num %}
@@ -89,14 +91,15 @@
                     {% elif num == 1 or num == page_obj.paginator.num_pages %}
                         <a href="?{% if search_query %}search={{ search_query|urlencode }}&{% endif %}page={{ num }}">{{ num }}</a>
                     {% elif num == page_obj.number|add:"-10" or num == page_obj.number|add:"10" %}
-                        &hellip;
+                        …
                     {% endif %}
                 {% endfor %}
                 {% if page_obj.has_next %}
                     <a href="?{% if search_query %}search={{ search_query|urlencode }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
-                    <a href="?{% if search_query %}search={{ search_query|urlencode }}&{% endif %}page={{ page_obj.paginator.num_pages }}" aria-label="Last page">&raquo;</a>
+                    <a href="?{% if search_query %}search={{ search_query|urlencode }}&{% endif %}page={{ page_obj.paginator.num_pages }}"
+                       aria-label="Last page">»</a>
                 {% else %}
-                    Next &raquo;
+                    Next »
                 {% endif %}
             </p>
             <p>

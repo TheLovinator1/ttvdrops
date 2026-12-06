@@ -35,7 +35,7 @@
                 <time datetime="{{ drop.drop.start_at|date:'c' }}"
                       title="{{ drop.drop.start_at|date:'DATETIME_FORMAT' }}">{{ drop.drop.start_at|date:"M d, Y H:i" }}</time>
             {% endif %}
-            {% if drop.drop.start_at and drop.drop.end_at %} &ndash; {% endif %}
+            {% if drop.drop.start_at and drop.drop.end_at %}–{% endif %}
             {% if drop.drop.end_at %}
                 <time datetime="{{ drop.drop.end_at|date:'c' }}"
                       title="{{ drop.drop.end_at|date:'DATETIME_FORMAT' }}">{{ drop.drop.end_at|date:"M d, Y H:i" }}</time>

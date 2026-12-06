@@ -39,45 +39,48 @@
             </div>
             <div class="detail-body">
                 <h1>{{ category_display }}</h1>
-                    <p>
-                        <small>
-                            {{ category_type }}
-                            | {{ campaigns|length }} campaign{{ campaigns|length|pluralize }}
-                            | Active: <data value="{{ active_count }}">{{ active_count }}</data>
-                            | Upcoming: <data value="{{ upcoming_count }}">{{ upcoming_count }}</data>
-                            | Expired: <data value="{{ expired_count }}">{{ expired_count }}</data>
-                            | {{ reward_count }} reward{{ reward_count|pluralize }}
-                        </small>
-                    </p>
-                    <footer class="detail-links" aria-label="Links">
-                        <div class="detail-links-grid">
+                <p>
+                    <small>
+                        {{ category_type }}
+                        | {{ campaigns|length }} campaign{{ campaigns|length|pluralize }}
+                        | Active: <data value="{{ active_count }}">{{ active_count }}</data>
+                        | Upcoming: <data value="{{ upcoming_count }}">{{ upcoming_count }}</data>
+                        | Expired: <data value="{{ expired_count }}">{{ expired_count }}</data>
+                        | {{ reward_count }} reward{{ reward_count|pluralize }}
+                    </small>
+                </p>
+                <footer class="detail-links" aria-label="Links">
+                    <div class="detail-links-grid">
+                        <div>
+                            <div class="detail-links-title">External</div>
                             <div>
-                                <div class="detail-links-title">External</div>
-                                <div>
-                                    <a href="{% url 'chzzk:campaign_list' %}">[all campaigns]</a>
-                                </div>
-                            </div>
-                            <div>
-                                <div class="detail-links-title">
-                                        Subscribe
-                                        <a href="{% url 'core:docs_rss' %}"
-                                           title="Feed documentation"
-                                           class="detail-links-help">(?)</a>
-                                    </div>
-                                <div>
-                                    <a href="{% url 'chzzk:campaign_feed' %}" title="RSS feed for all campaigns">[rss]</a>
-                                    <a href="{% url 'chzzk:campaign_feed_atom' %}" title="Atom feed for all campaigns">[atom]</a>
-                                    <a href="{% url 'chzzk:campaign_feed_discord' %}" title="Discord-flavored feed for all campaigns">[discord-flavored]</a>
-                                </div>
-                            </div>
-                            <div>
-                                <div class="detail-links-title">Developer</div>
-                                <div>
-                                    <a href="{% url 'api-v1:chzzk-api-v1_list_campaigns' %}?category_type={{ category_type|urlencode }}&category_id={{ category_id|urlencode }}">[api]</a>
-                                </div>
+                                <a href="{% url 'chzzk:campaign_list' %}">[all campaigns]</a>
                             </div>
                         </div>
-                    </footer>
+                        <div>
+                            <div class="detail-links-title">
+                                Subscribe
+                                <a href="{% url 'core:docs_rss' %}"
+                                   title="Feed documentation"
+                                   class="detail-links-help">(?)</a>
+                            </div>
+                            <div>
+                                <a href="{% url 'chzzk:campaign_feed' %}"
+                                   title="RSS feed for all campaigns">[rss]</a>
+                                <a href="{% url 'chzzk:campaign_feed_atom' %}"
+                                   title="Atom feed for all campaigns">[atom]</a>
+                                <a href="{% url 'chzzk:campaign_feed_discord' %}"
+                                   title="Discord-flavored feed for all campaigns">[discord-flavored]</a>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="detail-links-title">Developer</div>
+                            <div>
+                                <a href="{% url 'api-v1:chzzk-api-v1_list_campaigns' %}?category_type={{ category_type|urlencode }}&category_id={{ category_id|urlencode }}">[api]</a>
+                            </div>
+                        </div>
+                    </div>
+                </footer>
             </div>
         </div>
     </header>

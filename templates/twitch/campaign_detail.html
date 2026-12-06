@@ -49,7 +49,7 @@
                                 <strong class="status-active">Active</strong>
                             {% endif %}
                             {% if campaign_progress_percent < 100 %}
-                                 | Campaign progress:
+                                | Campaign progress:
                                 <progress id="campaign-progress"
                                           value="{{ campaign_progress_percent }}"
                                           max="100"></progress>
@@ -71,7 +71,9 @@
                                     <small>{% if campaign.end_at < now %}({{ campaign.end_at|timesince }} ago){% else %}(in {{ campaign.end_at|timeuntil }}){% endif %}</small>
                                 </dd>
                                 <dt>Duration</dt>
-                                <dd>{{ campaign.end_at|timeuntil:campaign.start_at }}</dd>
+                                <dd>
+                                    {{ campaign.end_at|timeuntil:campaign.start_at }}
+                                </dd>
                             </dl>
                         </section>
                     {% endif %}
@@ -123,16 +125,22 @@
                                 </div>
                                 <div>
                                     Campaigns:
-                                    <a href="{% url 'core:game_campaign_feed' campaign.game.twitch_id %}" title="RSS feed for {{ campaign.game.display_name }} campaigns">[rss]</a>
-                                    <a href="{% url 'core:game_campaign_feed_atom' campaign.game.twitch_id %}" title="Atom feed for {{ campaign.game.display_name }} campaigns">[atom]</a>
-                                    <a href="{% url 'core:game_campaign_feed_discord' campaign.game.twitch_id %}" title="Discord-flavored feed for {{ campaign.game.display_name }} campaigns">[discord-flavored]</a>
+                                    <a href="{% url 'core:game_campaign_feed' campaign.game.twitch_id %}"
+                                       title="RSS feed for {{ campaign.game.display_name }} campaigns">[rss]</a>
+                                    <a href="{% url 'core:game_campaign_feed_atom' campaign.game.twitch_id %}"
+                                       title="Atom feed for {{ campaign.game.display_name }} campaigns">[atom]</a>
+                                    <a href="{% url 'core:game_campaign_feed_discord' campaign.game.twitch_id %}"
+                                       title="Discord-flavored feed for {{ campaign.game.display_name }} campaigns">[discord-flavored]</a>
                                 </div>
                             </div>
                             <div>
                                 <div class="detail-links-title">Developer</div>
                                 <div>
-                                    <a class="bracket-link" href="{% url 'api-v1:twitch-api-v1_get_campaign' campaign.twitch_id %}" title="Twitch campaign API">API</a>
-                                    <a href="{% url 'twitch:campaign_history' campaign.twitch_id %}" title="Campaign history">[history]</a>
+                                    <a class="bracket-link"
+                                       href="{% url 'api-v1:twitch-api-v1_get_campaign' campaign.twitch_id %}"
+                                       title="Twitch campaign API">API</a>
+                                    <a href="{% url 'twitch:campaign_history' campaign.twitch_id %}"
+                                       title="Campaign history">[history]</a>
                                 </div>
                             </div>
                         </div>
@@ -166,55 +174,53 @@
                     data-tab-target="technical-panel"
                     data-tab-name="json">JSON</button>
         </div>
-        <div id="campaign-panel"
-             role="tabpanel"
-             aria-labelledby="campaign-tab">
-        <section aria-labelledby="drops-heading">
-            <h3 id="drops-heading">Drops (<data value="{{ drops|length }}">{{ drops|length }}</data>)</h3>
-            {% if drops %}
-                {% for drop in drops %}
-                    {% include "twitch/includes/drop_card.html" with drop=drop %}
-                {% endfor %}
-            {% else %}
-                <h4>No Drops</h4>
-                <p>No drops are available for this campaign.</p>
-            {% endif %}
-        </section>
-        <section id="allowed-channels" aria-labelledby="allowed-channels-heading">
-            <h3 id="allowed-channels-heading">Allowed Channels{% if allowed_channels %} (<data value="{{ allowed_channels|length }}">{{ allowed_channels|length }}</data>){% endif %}</h3>
-            {% if allowed_channels %}
-                <ul class="channel-list">
-                    {% for channel in allowed_channels %}
-                        <li>
-                            <a href="{% url 'twitch:channel_detail' channel.twitch_id %}"
-                               title="ID: {{ channel.twitch_id }} | name: {{ channel.name }} | display names: {{ channel.names_display }}">{{ channel.names_display }}</a>
-                        </li>
+        <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
+            <section aria-labelledby="drops-heading">
+                <h3 id="drops-heading">Drops (<data value="{{ drops|length }}">{{ drops|length }}</data>)</h3>
+                {% if drops %}
+                    {% for drop in drops %}
+                        {% include "twitch/includes/drop_card.html" with drop=drop %}
                     {% endfor %}
-                </ul>
-            {% else %}
-                <p>
-                    <a href="{{ campaign.game.twitch_directory_url }}"
-                       title="Find streamers playing {{ campaign.game.display_name }} with drops enabled">Go to a participating live channel</a>
-                </p>
-            {% endif %}
-        </section>
+                {% else %}
+                    <h4>No Drops</h4>
+                    <p>No drops are available for this campaign.</p>
+                {% endif %}
+            </section>
+            <section id="allowed-channels" aria-labelledby="allowed-channels-heading">
+                <h3 id="allowed-channels-heading">Allowed Channels{% if allowed_channels %} (<data value="{{ allowed_channels|length }}">{{ allowed_channels|length }}</data>){% endif %}</h3>
+                {% if allowed_channels %}
+                    <ul class="channel-list">
+                        {% for channel in allowed_channels %}
+                            <li>
+                                <a href="{% url 'twitch:channel_detail' channel.twitch_id %}"
+                                   title="ID: {{ channel.twitch_id }} | name: {{ channel.name }} | display names: {{ channel.names_display }}">{{ channel.names_display }}</a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p>
+                        <a href="{{ campaign.game.twitch_directory_url }}"
+                           title="Find streamers playing {{ campaign.game.display_name }} with drops enabled">Go to a participating live channel</a>
+                    </p>
+                {% endif %}
+            </section>
         </div>
         <div id="history-panel"
              role="tabpanel"
              aria-labelledby="history-tab"
              hidden>
-    <section aria-labelledby="history-heading">
-        <header>
-            <h3 id="history-heading">Change log</h3>
-            <p>Tracked changes for {{ campaign.clean_name }}, newest first. <a href="{% url 'twitch:campaign_history' campaign.twitch_id %}">View full history &rarr;</a></p>
-        </header>
-        {% if history_events %}
-            {% include "twitch/includes/history_table.html" with events=history_events %}
-        {% else %}
-            <h4>No history events</h4>
-            <p>No changes have been recorded for this campaign yet.</p>
-        {% endif %}
-    </section>
+            <section aria-labelledby="history-heading">
+                <header>
+                    <h3 id="history-heading">Change log</h3>
+                    <p>Tracked changes for {{ campaign.clean_name }}, newest first. <a href="{% url 'twitch:campaign_history' campaign.twitch_id %}">View full history →</a></p>
+                </header>
+                {% if history_events %}
+                    {% include "twitch/includes/history_table.html" with events=history_events %}
+                {% else %}
+                    <h4>No history events</h4>
+                    <p>No changes have been recorded for this campaign yet.</p>
+                {% endif %}
+            </section>
         </div>
         <div id="technical-panel"
              role="tabpanel"

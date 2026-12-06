@@ -16,9 +16,7 @@
         <div class="emote-grid">
             {% for emote in emotes %}
                 <a href="{% url 'twitch:campaign_detail' emote.campaign.twitch_id %}"
-                   title="{{ emote.campaign.name }}">
-                    {% picture emote.image_url alt="Emote" width=96 height=96 %}
-                </a>
+                   title="{{ emote.campaign.name }}">{% picture emote.image_url alt="Emote" width=96 height=96 %}</a>
             {% endfor %}
         </div>
     {% else %}

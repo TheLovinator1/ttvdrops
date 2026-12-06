@@ -40,7 +40,8 @@
                 <select id="reward-status" name="status" onchange="this.form.submit()">
                     <option value="">All statuses</option>
                     {% for status in status_options %}
-                        <option value="{{ status }}" {% if selected_status == status %}selected{% endif %}>
+                        <option value="{{ status }}"
+                                {% if selected_status == status %}selected{% endif %}>
                             {% if status == "expired" %}Ended{% else %}{{ status|title }}{% endif %}
                         </option>
                     {% endfor %}
@@ -51,7 +52,8 @@
                 <select id="reward-game" name="game" onchange="this.form.submit()">
                     <option value="">All games</option>
                     {% for game in games %}
-                        <option value="{{ game.twitch_id }}" {% if selected_game == game.twitch_id %}selected{% endif %}>
+                        <option value="{{ game.twitch_id }}"
+                                {% if selected_game == game.twitch_id %}selected{% endif %}>
                             {{ game.get_game_name }}
                         </option>
                     {% endfor %}
@@ -105,21 +107,21 @@
         <nav aria-label="Reward campaign pages">
             <p>
                 <small>
-                    Showing {{ reward_campaigns.start_index }}&ndash;{{ reward_campaigns.end_index }} of
+                    Showing {{ reward_campaigns.start_index }}–{{ reward_campaigns.end_index }} of
                     {{ reward_campaigns.paginator.count }} campaigns.
                 </small>
             </p>
             <p>
                 {% if reward_campaigns.has_previous %}
-                    <a href="?{% if selected_status %}status={{ selected_status|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game|urlencode }}&{% endif %}page={{ reward_campaigns.previous_page_number }}">&larr; Previous</a>
+                    <a href="?{% if selected_status %}status={{ selected_status|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game|urlencode }}&{% endif %}page={{ reward_campaigns.previous_page_number }}">← Previous</a>
                 {% else %}
-                    &larr; Previous
+                    ← Previous
                 {% endif %}
                 | Page {{ reward_campaigns.number }} of {{ reward_campaigns.paginator.num_pages }} |
                 {% if reward_campaigns.has_next %}
-                    <a href="?{% if selected_status %}status={{ selected_status|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game|urlencode }}&{% endif %}page={{ reward_campaigns.next_page_number }}">Next &rarr;</a>
+                    <a href="?{% if selected_status %}status={{ selected_status|urlencode }}&{% endif %}{% if selected_game %}game={{ selected_game|urlencode }}&{% endif %}page={{ reward_campaigns.next_page_number }}">Next →</a>
                 {% else %}
-                    Next &rarr;
+                    Next →
                 {% endif %}
             </p>
         </nav>

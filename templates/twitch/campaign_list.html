@@ -36,11 +36,11 @@
             <div class="detail-links-grid">
                 <div>
                     <div class="detail-links-title">
-                                        Subscribe
-                                        <a href="{% url 'core:docs_rss' %}"
-                                           title="Feed documentation"
-                                           class="detail-links-help">(?)</a>
-                                    </div>
+                        Subscribe
+                        <a href="{% url 'core:docs_rss' %}"
+                           title="Feed documentation"
+                           class="detail-links-help">(?)</a>
+                    </div>
                     <div>
                         <a href="{% url 'core:campaign_feed' %}">[rss]</a>
                         <a href="{% url 'core:campaign_feed_atom' %}">[atom]</a>
@@ -57,7 +57,8 @@
                 <div>
                     <div class="detail-links-title">Developer</div>
                     <div>
-                        <a class="bracket-link" href="{% url 'api-v1:twitch-api-v1_list_campaigns' %}">API</a>
+                        <a class="bracket-link"
+                           href="{% url 'api-v1:twitch-api-v1_list_campaigns' %}">API</a>
                     </div>
                 </div>
             </div>
@@ -115,10 +116,12 @@
         <nav aria-label="Campaign pages">
             <p>
                 {% if page_obj.has_previous %}
-                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page=1" aria-label="First page">&laquo;</a>
-                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.previous_page_number }}" aria-label="Previous">Previous</a>
+                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page=1"
+                       aria-label="First page">«</a>
+                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.previous_page_number }}"
+                       aria-label="Previous">Previous</a>
                 {% else %}
-                    &laquo; Previous
+                    « Previous
                 {% endif %}
                 {% for num in page_obj.paginator.page_range %}
                     {% if page_obj.number == num %}
@@ -128,14 +131,15 @@
                     {% elif num == 1 or num == page_obj.paginator.num_pages %}
                         <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ num }}">{{ num }}</a>
                     {% elif num == page_obj.number|add:"-10" or num == page_obj.number|add:"10" %}
-                        &hellip;
+                        …
                     {% endif %}
                 {% endfor %}
                 {% if page_obj.has_next %}
                     <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
-                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.paginator.num_pages }}" aria-label="Last page">&raquo;</a>
+                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.paginator.num_pages }}"
+                       aria-label="Last page">»</a>
                 {% else %}
-                    Next &raquo;
+                    Next »
                 {% endif %}
             </p>
             <p>

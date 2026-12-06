@@ -4,16 +4,16 @@
         <ul>
             <li>
                 {% if newer_cursor %}
-                    <a href="{{ history_base_url }}{{ page_join }}newer={{ newer_cursor|urlencode }}">&larr; Newer</a>
+                    <a href="{{ history_base_url }}{{ page_join }}newer={{ newer_cursor|urlencode }}">← Newer</a>
                 {% else %}
-                    &larr; Newer
+                    ← Newer
                 {% endif %}
             </li>
             <li>
                 {% if older_cursor %}
-                    <a href="{{ history_base_url }}{{ page_join }}older={{ older_cursor|urlencode }}">Older &rarr;</a>
+                    <a href="{{ history_base_url }}{{ page_join }}older={{ older_cursor|urlencode }}">Older →</a>
                 {% else %}
-                    Older &rarr;
+                    Older →
                 {% endif %}
             </li>
         </ul>

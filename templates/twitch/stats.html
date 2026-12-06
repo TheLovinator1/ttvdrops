@@ -17,7 +17,7 @@
     </header>
     {% if not stats.counters.campaigns %}
         <h3>No drops yet!</h3>
-        <p>The archive is empty, so there is nothing to brag about. Check back after the next drop import.</p>
+        <p>The archive is empty. Check back after the next update.</p>
     {% else %}
         <section aria-labelledby="totals-heading">
             <h3 id="totals-heading">Archive totals</h3>
@@ -31,7 +31,7 @@
             </div>
         </section>
         <section aria-labelledby="records-heading">
-            <h3 id="records-heading">Fun records</h3>
+            <h3 id="records-heading">Notable records</h3>
             <div class="stat-grid">
                 {% for record in stats.records %}
                     <div class="stat-card">

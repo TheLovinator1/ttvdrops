@@ -30,28 +30,34 @@
             <div class="detail-links-grid">
                 <div>
                     <div class="detail-links-title">
-                                        Subscribe
-                                        <a href="{% url 'core:docs_rss' %}"
-                                           title="Feed documentation"
-                                           class="detail-links-help">(?)</a>
-                                    </div>
+                        Subscribe
+                        <a href="{% url 'core:docs_rss' %}"
+                           title="Feed documentation"
+                           class="detail-links-help">(?)</a>
+                    </div>
                     <div>
                         <a href="{% url 'core:game_feed' %}" title="RSS feed for all games">[rss]</a>
-                        <a href="{% url 'core:game_feed_atom' %}" title="Atom feed for all games">[atom]</a>
-                        <a href="{% url 'core:game_feed_discord' %}" title="Discord-flavored feed for all games">[discord-flavored]</a>
+                        <a href="{% url 'core:game_feed_atom' %}"
+                           title="Atom feed for all games">[atom]</a>
+                        <a href="{% url 'core:game_feed_discord' %}"
+                           title="Discord-flavored feed for all games">[discord-flavored]</a>
                     </div>
                 </div>
                 <div>
                     <div class="detail-links-title">Export</div>
                     <div>
-                        <a href="{% url 'twitch:export_games_csv' %}" title="Export all games as CSV">[csv]</a>
-                        <a href="{% url 'twitch:export_games_json' %}" title="Export all games as JSON">[json]</a>
+                        <a href="{% url 'twitch:export_games_csv' %}"
+                           title="Export all games as CSV">[csv]</a>
+                        <a href="{% url 'twitch:export_games_json' %}"
+                           title="Export all games as JSON">[json]</a>
                     </div>
                 </div>
                 <div>
                     <div class="detail-links-title">Developer</div>
                     <div>
-                        <a class="bracket-link" href="{% url 'api-v1:twitch-api-v1_list_games' %}" title="Twitch games API">API</a>
+                        <a class="bracket-link"
+                           href="{% url 'api-v1:twitch-api-v1_list_games' %}"
+                           title="Twitch games API">API</a>
                     </div>
                 </div>
             </div>
@@ -114,12 +120,13 @@
                             {% if game.last_campaign_ended_at %}
                                 <time datetime="{{ game.last_campaign_ended_at|date:'c' }}"
                                       title="{{ game.last_campaign_ended_at|date:'DATETIME_FORMAT' }}">{{ game.last_campaign_ended_at|date:"M d, Y" }}</time>
-                                <br /><small>{{ game.last_campaign_ended_at|timesince }} ago</small>
+                                <br />
+                                <small>{{ game.last_campaign_ended_at|timesince }} ago</small>
                             {% else %}
                                 <small>None</small>
                             {% endif %}
                         </td>
-                        <td><a href="{% url 'twitch:game_detail' game.twitch_id %}">View &rarr;</a></td>
+                        <td><a href="{% url 'twitch:game_detail' game.twitch_id %}">View →</a></td>
                     </tr>
                 {% endfor %}
                 <tr id="games-list-no-results" hidden>

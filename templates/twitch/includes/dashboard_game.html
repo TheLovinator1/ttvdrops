@@ -21,7 +21,8 @@
     </header>
     {% for campaign_data in game_data.campaigns %}
         {% with campaign=campaign_data.campaign %}
-            <section class="dashboard-campaign" id="twitch-campaign-{{ campaign.twitch_id }}">
+            <section class="dashboard-campaign"
+                     id="twitch-campaign-{{ campaign.twitch_id }}">
                 <header class="dashboard-campaign-header">
                     <h4><a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a></h4>
                 </header>

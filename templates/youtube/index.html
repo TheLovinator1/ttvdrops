@@ -16,7 +16,8 @@
     </header>
     {% if organization_groups %}
         {% for group in organization_groups %}
-            <section class="dashboard-game" aria-labelledby="org-{{ forloop.counter }}-heading">
+            <section class="dashboard-game"
+                     aria-labelledby="org-{{ forloop.counter }}-heading">
                 <header class="dashboard-game-header">
                     <div>
                         <h3 id="org-{{ forloop.counter }}-heading">{{ group.organization }}</h3>
