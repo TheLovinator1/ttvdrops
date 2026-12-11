@@ -800,6 +800,7 @@ class SunkwiBotRewardSchema(BaseModel):
     self_field: dict | None = Field(default=None, alias="self")
     allow: SunkwiBotDropCampaignACLSchema | None = None
     account_link_url: str = Field(alias="accountLinkURL")
+    changed_at: str | None = Field(default=None, alias="changedAt")
     description: str
     details_url: str = Field(alias="detailsURL")
     end_at: str = Field(alias="endAt")
@@ -815,6 +816,7 @@ class SunkwiBotRewardSchema(BaseModel):
         default=[],
         alias="timeBasedDrops",
     )
+    version: int | None = None
     web_url: str | None = Field(default=None, alias="webUrl")
 
     model_config = {
@@ -938,6 +940,7 @@ class SunkwiBotRewardCampaignSchema(BaseModel):
 
     about_url: str = Field(alias="aboutURL")
     brand: str
+    changed_at: str | None = Field(default=None, alias="changedAt")
     ends_at: str = Field(alias="endsAt")
     external_url: str = Field(alias="externalURL")
     first_seen_at: str | None = Field(default=None, alias="firstSeenAt")
@@ -965,6 +968,7 @@ class SunkwiBotRewardCampaignSchema(BaseModel):
         default=None,
         alias="unlockRequirements",
     )
+    version: int | None = None
     web_url: str | None = Field(default=None, alias="webUrl")
 
     model_config = {

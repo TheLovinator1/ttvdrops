@@ -518,6 +518,7 @@ def test_sunkwibot_reward_campaign_accepts_live_channels() -> None:
     campaign = SunkwiBotRewardCampaignSchema.model_validate({
         "aboutURL": "https://example.com/about",
         "brand": "Example",
+        "changedAt": "2026-12-07T18:11:02.334Z",
         "endsAt": "2026-12-01T07:59:59.999Z",
         "externalURL": "https://example.com/redeem",
         "id": "campaign-1",
@@ -549,7 +550,11 @@ def test_sunkwibot_reward_campaign_accepts_live_channels() -> None:
             "subsGoal": 0,
             "turboSubsGoal": 0,
         },
+        "version": 1,
     })
+
+    assert campaign.changed_at == "2026-12-07T18:11:02.334Z"
+    assert campaign.version == 1
 
     assert campaign.live_channels_read_at == "2026-11-29T18:54:26.633Z"
     assert len(campaign.live_channels) == 1
