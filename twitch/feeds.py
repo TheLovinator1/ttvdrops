@@ -365,6 +365,28 @@ def generate_item_image_tag(item: DropCampaign) -> list[SafeString]:
     return parts
 
 
+def generate_reward_campaign_image(
+    item: RewardCampaign,
+    feed: TTVDropsBaseFeed,
+) -> list[SafeText]:
+    """Generate an image tag for a reward campaign if it has an image.
+
+    Returns:
+        list[SafeText]: A list with the formatted image tag, or an empty list.
+    """
+    image_url: str = getattr(item, "image_best_url", "")
+    if not image_url:
+        return []
+    item_name: str = getattr(item, "name", str(item))
+    return [
+        format_html(
+            "<img src='{}' alt='Artwork for {}' width='160' height='160' />",
+            feed._absolute_url(image_url),  # ruff:ignore[private-member-access]
+            item_name,
+        ),
+    ]
+
+
 def generate_details_link(item: DropCampaign) -> list[SafeString]:
     """Helper method to append a details link to the description if available.
 
@@ -1376,7 +1398,7 @@ class RewardCampaignFeed(TTVDropsBaseFeed):
 
     def item_description(self, item: RewardCampaign) -> SafeText:
         """Return a description of the reward campaign."""
-        parts: list = []
+        parts: list = generate_reward_campaign_image(item, self)
 
         if item.summary:
             parts.append(format_html("<p>{}</p>", item.summary))
@@ -1637,7 +1659,7 @@ class RewardCampaignDiscordFeed(TTVDropsAtomBaseFeed, RewardCampaignFeed):
 
     def item_description(self, item: RewardCampaign) -> SafeText:
         """Return a description of the reward campaign with Discord timestamps."""
-        parts: list = []
+        parts: list = generate_reward_campaign_image(item, self)
 
         if item.summary:
             parts.append(format_html("<p>{}</p>", item.summary))
@@ -1770,7 +1792,7 @@ class GameRewardCampaignFeed(TTVDropsBaseFeed):
 
     def item_description(self, item: RewardCampaign) -> SafeText:
         """Return a description of the reward campaign."""
-        parts: list = []
+        parts: list = generate_reward_campaign_image(item, self)
 
         if item.summary:
             parts.append(format_html("<p>{}</p>", item.summary))
@@ -1926,7 +1948,7 @@ class GameRewardCampaignDiscordFeed(TTVDropsAtomBaseFeed, GameRewardCampaignFeed
 
     def item_description(self, item: RewardCampaign) -> SafeText:
         """Return a description of the reward campaign with Discord timestamps."""
-        parts: list = []
+        parts: list = generate_reward_campaign_image(item, self)
 
         if item.summary:
             parts.append(format_html("<p>{}</p>", item.summary))
@@ -2042,7 +2064,7 @@ class SitewideRewardCampaignFeed(TTVDropsBaseFeed):
 
     def item_description(self, item: RewardCampaign) -> SafeText:
         """Return a description of the reward campaign."""
-        parts: list = []
+        parts: list = generate_reward_campaign_image(item, self)
 
         if item.summary:
             parts.append(format_html("<p>{}</p>", item.summary))
@@ -2171,7 +2193,7 @@ class SitewideRewardCampaignDiscordFeed(
 
     def item_description(self, item: RewardCampaign) -> SafeText:
         """Return a description of the reward campaign with Discord timestamps."""
-        parts: list = []
+        parts: list = generate_reward_campaign_image(item, self)
 
         if item.summary:
             parts.append(format_html("<p>{}</p>", item.summary))
@@ -2280,7 +2302,7 @@ class GameLessRewardCampaignFeed(TTVDropsBaseFeed):
 
     def item_description(self, item: RewardCampaign) -> SafeText:
         """Return a description of the reward campaign."""
-        parts: list = []
+        parts: list = generate_reward_campaign_image(item, self)
 
         if item.summary:
             parts.append(format_html("<p>{}</p>", item.summary))
@@ -2417,7 +2439,7 @@ class GameLessRewardCampaignDiscordFeed(
 
     def item_description(self, item: RewardCampaign) -> SafeText:
         """Return a description with Discord timestamps."""
-        parts: list = []
+        parts: list = generate_reward_campaign_image(item, self)
 
         if item.summary:
             parts.append(format_html("<p>{}</p>", item.summary))

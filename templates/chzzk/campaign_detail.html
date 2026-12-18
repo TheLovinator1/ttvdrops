@@ -97,17 +97,24 @@
                             <div>
                                 <div class="detail-links-title">External</div>
                                 <div>
-                                    {% if campaign.pc_link_url %}
+                                    {% if campaign.pc_link_url and campaign.pc_link_url == campaign.account_link_url %}
                                         <a href="{{ campaign.pc_link_url }}"
                                            target="_blank"
                                            rel="noopener"
-                                           title="Details for {{ campaign.title }}">[details]</a>
-                                    {% endif %}
-                                    {% if campaign.account_link_url and campaign.account_link_url != campaign.pc_link_url %}
-                                        <a href="{{ campaign.account_link_url }}"
-                                           target="_blank"
-                                           rel="noopener"
-                                           title="Connect your account for {{ campaign.title }}">[connect]</a>
+                                           title="Details and account connection for {{ campaign.title }}">[details / connect]</a>
+                                    {% else %}
+                                        {% if campaign.pc_link_url %}
+                                            <a href="{{ campaign.pc_link_url }}"
+                                               target="_blank"
+                                               rel="noopener"
+                                               title="Details for {{ campaign.title }}">[details]</a>
+                                        {% endif %}
+                                        {% if campaign.account_link_url and campaign.account_link_url != campaign.pc_link_url %}
+                                            <a href="{{ campaign.account_link_url }}"
+                                               target="_blank"
+                                               rel="noopener"
+                                               title="Connect your account for {{ campaign.title }}">[connect]</a>
+                                        {% endif %}
                                     {% endif %}
                                     {% if campaign.mobile_link_url and campaign.mobile_link_url != campaign.pc_link_url %}
                                         <a href="{{ campaign.mobile_link_url }}"

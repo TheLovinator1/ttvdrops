@@ -63,10 +63,23 @@
                 </dl>
                 <footer class="detail-links" aria-label="Links">
                     <div class="detail-links-grid detail-links-grid-end">
+                        {% if common_details_url or common_connect_url %}
+                            <div>
+                                <div class="detail-links-title">External</div>
+                                <div>
+                                    {% if common_details_url and common_details_url == common_connect_url %}
+                                        <a href="{{ common_details_url }}">[details / connect]</a>
+                                    {% else %}
+                                        {% if common_details_url %}<a href="{{ common_details_url }}">[details]</a>{% endif %}
+                                        {% if common_connect_url %}<a href="{{ common_connect_url }}">[connect]</a>{% endif %}
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endif %}
                         {% if game.external_site_links %}
                             <div>
                                 <div class="detail-links-title">Also on</div>
-                                <div>
+                                <div class="detail-links-grid-links">
                                     {% for link in game.external_site_links %}
                                         <a href="{{ link.url }}"
                                            target="_blank"
@@ -481,7 +494,7 @@
         <section aria-labelledby="benefits-heading">
             <header>
                 <h3 id="benefits-heading">Benefits</h3>
-                <p>All benefit artwork for {{ game.display_name }}. Click an image to open its benefit.</p>
+                <p>Benefits from {{ game.display_name }} campaigns. Select one to see details.</p>
             </header>
             {% if gallery_items %}
                 <div class="image-gallery">

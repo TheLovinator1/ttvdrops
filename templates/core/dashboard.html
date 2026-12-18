@@ -43,7 +43,7 @@
                 {% if latest_campaign_added_at %}
                     Last updated
                     <time datetime="{{ latest_campaign_added_at|date:'c' }}"
-                          title="{{ latest_campaign_added_at|date:'DATETIME_FORMAT' }}">{{ latest_campaign_added_at|timesince }} ago</time>.
+                          data-inline-timezone>{{ latest_campaign_added_at|timesince }} ago</time>.
                 {% else %}
                     No campaigns have been added yet.
                 {% endif %}
@@ -204,6 +204,9 @@
 
                     if (games) {
                         list.insertAdjacentHTML("beforeend", games.innerHTML);
+                        if (window.applyLocalTimezones) {
+                            window.applyLocalTimezones(list);
+                        }
                     }
                     if (toc && tocItems) {
                         toc.append(tocItems.content.cloneNode(true));

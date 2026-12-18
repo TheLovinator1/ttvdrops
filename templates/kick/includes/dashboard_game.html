@@ -69,11 +69,11 @@
                                 </span>
                                 <span>Started:
                                     <time datetime="{{ campaign.starts_at|date:'c' }}"
-                                          title="{{ campaign.starts_at|date:'DATETIME_FORMAT' }}">{{ campaign.starts_at|timesince }} ago</time>
+                                          data-inline-timezone>{{ campaign.starts_at|timesince }} ago</time>
                                 </span>
                                 <span>Ends:
                                     <time datetime="{{ campaign.ends_at|date:'c' }}"
-                                          title="{{ campaign.ends_at|date:'DATETIME_FORMAT' }}">in {{ campaign.ends_at|timeuntil }}</time>
+                                          data-inline-timezone>in {{ campaign.ends_at|timeuntil }}</time>
                                 </span>
                             </p>
                         </header>

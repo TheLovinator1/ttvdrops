@@ -169,6 +169,7 @@ def embed_buttons(*entries: tuple[str, str]) -> list[dict[str, str]]:
         list[dict[str, str]]: Button definitions for the component embed.
     """
     buttons: list[dict[str, str]] = []
+    buttons_by_url: dict[str, dict[str, str]] = {}
     for label, url in entries:
         absolute_url: str = _absolute_http_url(
             url,
@@ -176,7 +177,20 @@ def embed_buttons(*entries: tuple[str, str]) -> list[dict[str, str]]:
         )
         if not label or not absolute_url:
             continue
-        buttons.append({"label": label[:MAX_BUTTON_LABEL_LENGTH], "url": absolute_url})
+        existing_button: dict[str, str] | None = buttons_by_url.get(absolute_url)
+        if existing_button is not None:
+            existing_labels: list[str] = existing_button["label"].split(" / ")
+            if label not in existing_labels:
+                existing_button["label"] = f"{existing_button['label']} / {label}"[
+                    :MAX_BUTTON_LABEL_LENGTH
+                ]
+            continue
+        button: dict[str, str] = {
+            "label": label[:MAX_BUTTON_LABEL_LENGTH],
+            "url": absolute_url,
+        }
+        buttons.append(button)
+        buttons_by_url[absolute_url] = button
     return buttons
 
 

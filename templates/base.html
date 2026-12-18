@@ -546,6 +546,16 @@
                 font-weight: 600;
             }
 
+            .detail-links-grid-links {
+                display: grid;
+                grid-template-columns: repeat(3, max-content);
+                gap: 0.15rem 0.5rem;
+            }
+
+            .detail-links-grid-links a {
+                justify-self: start;
+            }
+
             .detail-links-help {
                 color: inherit;
                 text-decoration: none;
@@ -1162,38 +1172,27 @@
 
             .drop-card {
                 display: grid;
-                grid-template-columns: auto minmax(0, 1fr) auto auto;
+                grid-template-columns: minmax(0, 1fr) auto auto;
                 align-items: start;
-                gap: 0.75rem 1.5rem;
-                margin-top: 0.75rem;
-                padding: 0.75rem 0;
+                gap: 1rem 1.5rem;
+                margin-top: 1rem;
+                padding: 0;
                 border: 0;
                 border-radius: 0;
                 background-color: transparent;
             }
 
-            .drop-media {
-                flex: 0 0 auto;
-            }
-
-            .drop-media img {
-                display: block;
-                width: 160px;
-                height: 160px;
-                object-fit: cover;
-                border-radius: 6px;
-            }
-
             .drop-main h4 {
-                margin: 0;
+                margin: 0 0 0.6rem;
             }
 
             .drop-requirement {
-                margin: 0;
+                margin: 0.15rem 0 0;
                 white-space: nowrap;
             }
 
             .drop-dates {
+                margin-top: 0.15rem;
                 font-size: 0.9em;
                 white-space: nowrap;
             }
@@ -1205,28 +1204,32 @@
 
             .benefit-list {
                 display: grid;
-                gap: 0.25rem;
+                grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+                gap: 0.6rem 1rem;
             }
 
             .benefit-card {
                 display: flex;
-                align-items: flex-start;
-                gap: 0.75rem;
-                padding: 0.5rem;
-                border: 1px solid color-mix(in srgb, CanvasText 12%, transparent 88%);
-                border-radius: 6px;
-                background-color: Canvas;
+                align-items: center;
+                gap: 0.6rem;
+                min-width: 0;
+                padding: 0;
+                border: 0;
+                border-radius: 0;
+                background-color: transparent;
                 scroll-margin-top: 1rem;
             }
 
-            .benefit-card-compact {
-                padding: 0;
-                border: 0;
-                background-color: transparent;
+            .benefit-media {
+                flex: 0 0 56px;
             }
 
-            .benefit-media {
-                flex: 0 0 72px;
+            .benefit-media img {
+                display: block;
+                width: 56px;
+                height: 56px;
+                object-fit: cover;
+                border-radius: 6px;
             }
 
             .benefit-body {
@@ -1236,24 +1239,40 @@
 
             .benefit-body h6 {
                 margin: 0;
+                line-height: 1.25;
+            }
+
+            .benefit-body h6 a {
+                text-decoration: none;
+            }
+
+            .benefit-body h6 a:hover {
+                text-decoration: underline;
             }
 
             .benefit-meta {
                 display: flex;
                 flex-wrap: wrap;
                 gap: 0.3rem;
-                margin: 0.15rem 0;
+                margin: 0.2rem 0 0;
+            }
+
+            .benefit-meta:empty {
+                display: none;
             }
 
             @media (max-width: 700px) {
                 .drop-card {
-                    grid-template-columns: auto minmax(0, 1fr);
+                    grid-template-columns: minmax(0, 1fr);
                 }
 
                 .drop-requirement,
                 .drop-dates {
-                    grid-column: 1 / -1;
                     white-space: normal;
+                }
+
+                .benefit-list {
+                    grid-template-columns: minmax(0, 1fr);
                 }
             }
 
@@ -1534,12 +1553,51 @@
             </main>
             {% include "includes/footer.html" %}
             <script>
-            const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-            document.cookie = "timezone=" + tz + "; path=/; SameSite=Lax";
+            const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "local time";
             const footerTimezone = document.getElementById("footer-timezone");
             if (footerTimezone) {
-                footerTimezone.textContent = tz || "local time";
+                footerTimezone.textContent = tz;
             }
+
+            // Convert server-rendered UTC timestamps to the browser's local time.
+            // Exposed globally so dynamically loaded partials can call it too.
+            window.applyLocalTimezones = (root = document) => {
+                root.querySelectorAll("[data-local-timezone]").forEach(el => {
+                    el.textContent = tz;
+                });
+                root.querySelectorAll("time[datetime]").forEach(el => {
+                    if (el.dataset.localized) {
+                        return;
+                    }
+                    const d = new Date(el.getAttribute("datetime"));
+                    if (!isNaN(d)) {
+                        el.dataset.localized = "true";
+                        const showTimezone = el.hasAttribute("data-inline-timezone");
+                        const originalText = el.textContent.trim();
+                        const isRelative = /\b(ago|in)\b/i.test(originalText);
+                        const absoluteText = d.toLocaleString(undefined, {
+                            year: "numeric", month: "short", day: "numeric",
+                            hour: "2-digit", minute: "2-digit", hour12: false,
+                            ...(showTimezone ? { timeZoneName: "short" } : {})
+                        });
+                        el.textContent = isRelative
+                            ? `${absoluteText} (${originalText})`
+                            : absoluteText;
+                        if (showTimezone) {
+                            el.removeAttribute("title");
+                        } else {
+                            const titlePrefix = (el.title.match(/^(Ends|Starts|Started|Ended)\b/) || [])[0];
+                            const localTitle = d.toLocaleString(undefined, {
+                                weekday: "long", year: "numeric", month: "long", day: "numeric",
+                                hour: "2-digit", minute: "2-digit", second: "2-digit",
+                                hour12: false, timeZoneName: "short"
+                            });
+                            el.title = titlePrefix ? `${titlePrefix} ${localTitle}` : localTitle;
+                        }
+                    }
+                });
+            };
+            window.applyLocalTimezones();
 
             // Highlight the game and drop currently in view in dashboard sidebars.
             document.querySelectorAll(".dashboard-toc").forEach(toc => {
@@ -1691,26 +1749,6 @@
                 document.querySelectorAll(".nav-dropdown[open]").forEach(dropdown => {
                     dropdown.open = false;
                 });
-            });
-
-            document.querySelectorAll("time[datetime]").forEach(el => {
-                const d = new Date(el.getAttribute("datetime"));
-                if (!isNaN(d)) {
-                    const originalText = el.textContent.trim();
-                    const isRelative = /\b(ago|in)\b/i.test(originalText);
-                    const absoluteText = d.toLocaleString(undefined, {
-                        year: "numeric", month: "short", day: "numeric",
-                        hour: "2-digit", minute: "2-digit"
-                    });
-                    el.textContent = isRelative
-                        ? `${absoluteText} (${originalText})`
-                        : absoluteText;
-                    el.title = d.toLocaleString(undefined, {
-                        weekday: "long", year: "numeric", month: "long", day: "numeric",
-                        hour: "2-digit", minute: "2-digit", second: "2-digit",
-                        timeZoneName: "short"
-                    });
-                }
             });
 
             // Register the service worker that provides offline support and makes

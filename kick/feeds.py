@@ -234,19 +234,29 @@ class KickOrganizationFeed(TTVDropsBaseFeed):
 
     def item_description(self, item: KickOrganization) -> SafeText:
         """Return organization summary HTML."""
+        name: str = item.name or "Unknown Organization"
+        organization_url: str = self._absolute_url(
+            reverse("kick:organization_detail", args=[item.kick_id]),
+        )
         parts: list[SafeText] = []
 
         if item.logo_url:
             parts.append(
                 format_html(
-                    '<img src="{}" alt="{}" width="160" height="160" />',
+                    "<img src='{}' alt='Logo for {}' width='160' height='160' />",
                     item.logo_url,
-                    item.name,
+                    name,
                 ),
             )
 
+        parts.append(
+            SafeText(
+                f"<p>New Kick organization added to TTVDrops:</p>\n"
+                f'<p><a href="{organization_url}">{name}</a></p>',
+            ),
+        )
         if item.url:
-            parts.append(format_html('<p><a href="{}">Website</a></p>', item.url))
+            parts.append(format_html("<p><a href='{}'>Website</a></p>", item.url))
 
         return SafeText("".join(str(p) for p in parts))
 
@@ -309,30 +319,32 @@ class KickCategoryFeed(TTVDropsBaseFeed):
 
     def item_description(self, item: KickCategory) -> SafeText:
         """Return game summary HTML."""
+        game_name: str = item.name or str(item.kick_id)
         parts: list[SafeText] = []
 
         if item.image_url:
             parts.append(
                 format_html(
-                    '<img src="{}" alt="{}" width="320" height="180" />',
+                    "<img src='{}' alt='Banner for {}' width='600' height='338' />",
                     item.image_url,
-                    item.name,
+                    game_name,
                 ),
             )
 
-        if item.kick_url:
-            parts.append(
-                format_html('<p><a href="{}">Kick game</a></p>', item.kick_url),
-            )
-
+        game_url: str = reverse("kick:game_detail", args=[item.kick_id])
         category_campaign_feed: str = reverse(
             "kick:game_campaign_feed",
             args=[item.kick_id],
         )
+        kick_link: str = (
+            f"<a href='{item.kick_url}'>[Kick]</a> " if item.kick_url else ""
+        )
         parts.append(
-            format_html(
-                '<p><a href="{}">Campaign feed</a></p>',
-                category_campaign_feed,
+            SafeText(
+                f"<p>{game_name} has been added to ttvdrops.lovinator.space!\n\n"
+                f"<a href='{game_url}'>[Details]</a> "
+                f"{kick_link}"
+                f"<a href='{category_campaign_feed}'>[RSS feed]</a>\n</p>",
             ),
         )
 

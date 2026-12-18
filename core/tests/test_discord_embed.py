@@ -208,6 +208,26 @@ def test_builds_media_gallery() -> None:
     assert "description" not in gallery["items"][1]
 
 
+def test_embed_buttons_merges_duplicate_urls() -> None:
+    """Buttons sharing a URL should be merged into one combined button."""
+    buttons: list[dict[str, str]] = embed_buttons(
+        ("Details", "https://example.com/campaign"),
+        ("Connect", "https://example.com/campaign"),
+        ("Twitch", "https://www.twitch.tv/drops/campaigns"),
+    )
+
+    assert buttons == [
+        {
+            "label": "Details / Connect",
+            "url": "https://example.com/campaign",
+        },
+        {
+            "label": "Twitch",
+            "url": "https://www.twitch.tv/drops/campaigns",
+        },
+    ]
+
+
 def test_limits_buttons_and_skips_invalid_urls() -> None:
     """Only link buttons with valid absolute HTTP(S) URLs are kept."""
     buttons: list[dict[str, str]] = embed_buttons(

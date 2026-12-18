@@ -83,6 +83,14 @@
            data-tab-target="campaign-panel"
            data-tab-name="campaign">Campaigns</a>
         <a class="page-tab"
+           id="benefits-tab"
+           role="tab"
+           aria-selected="{% if selected_tab == 'benefits' %}true{% else %}false{% endif %}"
+           aria-controls="benefits-panel"
+           href="{% querystring tab='benefits' %}"
+           data-tab-target="benefits-panel"
+           data-tab-name="benefits">Benefits{% if gallery_items %} ({{ gallery_items|length }}){% endif %}</a>
+        <a class="page-tab"
            id="history-tab"
            role="tab"
            aria-selected="{% if selected_tab == 'history' %}true{% else %}false{% endif %}"
@@ -129,6 +137,36 @@
                     </article>
                 {% endfor %}
             </div>
+        </section>
+    </div>
+    <div id="benefits-panel"
+         role="tabpanel"
+         aria-labelledby="benefits-tab"
+         {% if selected_tab != "benefits" %}hidden{% endif %}>
+        <section aria-labelledby="benefits-heading">
+            <header>
+                <h3 id="benefits-heading">Benefits</h3>
+                <p>Benefits from {{ organization.name }} games. Select one to see details.</p>
+            </header>
+            {% if gallery_items %}
+                <div class="image-gallery">
+                    {% for item in gallery_items %}
+                        <a class="image-gallery-item"
+                           href="{{ item.url }}"
+                           title="{{ item.kind }}: {{ item.title }}">
+                            <div class="image-gallery-media">
+                                {% picture item.image_url alt=item.title width=200 height=200 %}
+                            </div>
+                            <div class="image-gallery-caption">
+                                <span class="image-gallery-kind">{{ item.kind }}</span>
+                                <span class="image-gallery-title">{{ item.title }}</span>
+                            </div>
+                        </a>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p>No benefit images are available for this organization yet.</p>
+            {% endif %}
         </section>
     </div>
     <div id="history-panel"

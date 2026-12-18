@@ -32,17 +32,17 @@
                     {% if date_mode == "upcoming" %}
                         <span>Starts:
                             <time datetime="{{ campaign.starts_at|date:'c' }}"
-                                  title="{{ campaign.starts_at|date:'DATETIME_FORMAT' }}">in {{ campaign.starts_at|timeuntil }}</time>
+                                  data-inline-timezone>in {{ campaign.starts_at|timeuntil }}</time>
                         </span>
                     {% elif date_mode == "expired" %}
                         <span>Ended:
                             <time datetime="{{ campaign.ends_at|date:'c' }}"
-                                  title="{{ campaign.ends_at|date:'DATETIME_FORMAT' }}">{{ campaign.ends_at|timesince }} ago</time>
+                                  data-inline-timezone>{{ campaign.ends_at|timesince }} ago</time>
                         </span>
                     {% else %}
                         <span>Ends:
                             <time datetime="{{ campaign.ends_at|date:'c' }}"
-                                  title="{{ campaign.ends_at|date:'DATETIME_FORMAT' }}">in {{ campaign.ends_at|timeuntil }}</time>
+                                  data-inline-timezone>in {{ campaign.ends_at|timeuntil }}</time>
                         </span>
                     {% endif %}
                 </p>

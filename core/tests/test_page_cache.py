@@ -284,8 +284,8 @@ class TestQueryNormalization:
 class TestPageKey:
     """Cache key construction tests."""
 
-    def test_timezone_changes_key(self) -> None:
-        """Different timezone cookies produce different keys."""
+    def test_timezone_does_not_change_key(self) -> None:
+        """Timezone cookies do not fragment the shared UTC cache."""
         spec, match = _resolve("/twitch/")
         versions = {"twitch": "v1"}
         utc = _page_key(spec, match, _request("/twitch/"), versions)
@@ -295,12 +295,10 @@ class TestPageKey:
             _request("/twitch/", cookies={"timezone": "Europe/Oslo"}),
             versions,
         )
-        assert utc != oslo
-        assert ":UTC:" in utc
-        assert ":Europe/Oslo:" in oslo
+        assert utc == oslo
 
-    def test_invalid_timezone_falls_back_to_utc(self) -> None:
-        """An invalid timezone cookie is normalized to UTC."""
+    def test_invalid_timezone_cookie_is_ignored(self) -> None:
+        """An invalid timezone cookie does not affect the cache key."""
         spec, match = _resolve("/twitch/")
         key = _page_key(
             spec,
@@ -308,7 +306,12 @@ class TestPageKey:
             _request("/twitch/", cookies={"timezone": "Not/AZone"}),
             {"twitch": "v1"},
         )
-        assert ":UTC:" in key
+        assert key == _page_key(
+            spec,
+            match,
+            _request("/twitch/"),
+            {"twitch": "v1"},
+        )
 
     def test_query_changes_key(self) -> None:
         """Different allowlisted queries produce different keys."""
@@ -579,17 +582,19 @@ class TestMiddleware(TestCase):
         assert second["X-Cache"] == "BYPASS"
         assert len(cache_urls.calls) == 2
 
-    def test_timezones_are_cached_separately(self) -> None:
-        """Each timezone cookie gets its own cache entry."""
+    def test_timezones_share_one_cache_entry(self) -> None:
+        """Timezone cookies share the single UTC cache entry."""
         oslo_headers = {"Cookie": "timezone=Europe/Oslo"}
-        oslo = self.client.get("/about/", headers=oslo_headers)
-        utc = self.client.get("/about/")
-        assert oslo["X-Cache"] == "MISS"
-        assert utc["X-Cache"] == "MISS"
-
-        assert self.client.get("/about/", headers=oslo_headers)["X-Cache"] == "HIT"
-        assert self.client.get("/about/")["X-Cache"] == "HIT"
-        assert len(cache_urls.calls) == 2
+        tokyo_headers = {"Cookie": "timezone=Asia/Tokyo"}
+        first = self.client.get("/about/", headers=oslo_headers)
+        second = self.client.get("/about/")
+        third = self.client.get("/about/", headers=tokyo_headers)
+        assert first["X-Cache"] == "MISS"
+        assert second["X-Cache"] == "HIT"
+        assert third["X-Cache"] == "HIT"
+        assert second.content == first.content
+        assert third.content == first.content
+        assert len(cache_urls.calls) == 1
 
     def test_release_change_invalidates(self) -> None:
         """Changing the release serves a fresh response."""

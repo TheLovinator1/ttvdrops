@@ -20,6 +20,9 @@
                     throw new Error(`HTTP ${response.status}`);
                 }
                 panel.innerHTML = await response.text();
+                if (window.applyLocalTimezones) {
+                    window.applyLocalTimezones(panel);
+                }
                 panel.dataset.loaded = "true";
             } catch (error) {
                 panel.innerHTML =

@@ -2075,6 +2075,102 @@ class TestChannelListView:
         assert "campaign" in response.context
 
     @pytest.mark.django_db
+    def test_drop_campaign_detail_shows_image_for_every_benefit(
+        self,
+        client: Client,
+    ) -> None:
+        """Every benefit in a drop should show its image, not just the first one."""
+        game: Game = Game.objects.create(
+            twitch_id="g-benefit-images",
+            name="Game",
+            display_name="Game",
+        )
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="c-benefit-images",
+            name="Campaign",
+            game=game,
+            operation_names=["DropCampaignDetails"],
+        )
+        drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+            twitch_id="d-benefit-images",
+            name="Drop",
+            campaign=campaign,
+            required_minutes_watched=15,
+        )
+        image_urls: list[str] = [
+            f"https://example.com/benefit-{i}.png" for i in range(3)
+        ]
+        for i, image_url in enumerate(image_urls):
+            benefit: DropBenefit = DropBenefit.objects.create(
+                twitch_id=f"b-benefit-images-{i}",
+                name=f"Benefit {i}",
+                image_asset_url=image_url,
+            )
+            drop.benefits.add(benefit)
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:campaign_detail", args=[campaign.twitch_id]),
+        )
+        assert response.status_code == 200
+
+        html: str = response.content.decode("utf-8")
+        for image_url in image_urls:
+            assert image_url in html
+
+    @pytest.mark.django_db
+    def test_drop_campaign_detail_benefits_tab_lists_unique_benefits(
+        self,
+        client: Client,
+    ) -> None:
+        """Campaign detail should have a benefits tab with each benefit once."""
+        game: Game = Game.objects.create(
+            twitch_id="g-campaign-benefits-tab",
+            name="Game",
+            display_name="Game",
+        )
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="c-campaign-benefits-tab",
+            name="Campaign",
+            game=game,
+            operation_names=["DropCampaignDetails"],
+        )
+        images: list[str] = [
+            "https://example.com/campaign-benefit-a.png",
+            "https://example.com/campaign-benefit-b.png",
+        ]
+        benefits: list[DropBenefit] = [
+            DropBenefit.objects.create(
+                twitch_id=f"b-campaign-benefits-tab-{i}",
+                name=f"Benefit {i}",
+                image_asset_url=image_url,
+            )
+            for i, image_url in enumerate(images)
+        ]
+        for i in range(2):
+            drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+                twitch_id=f"d-campaign-benefits-tab-{i}",
+                name=f"Drop {i}",
+                campaign=campaign,
+                required_minutes_watched=15 * (i + 1),
+            )
+            drop.benefits.add(*benefits)
+
+        url: str = reverse("twitch:campaign_detail", args=[campaign.twitch_id])
+        response: _MonkeyPatchedWSGIResponse = client.get(f"{url}?tab=benefits")
+        assert response.status_code == 200
+        assert response.context["selected_tab"] == "benefits"
+        assert len(response.context["gallery_items"]) == 2
+
+        html: str = response.content.decode("utf-8")
+        assert 'id="benefits-tab"' in html
+        assert 'id="benefits-panel"' in html
+        assert 'href="?tab=benefits"' in html
+        for image_url in images:
+            assert image_url in html
+        for benefit in benefits:
+            assert reverse("twitch:benefit_detail", args=[benefit.twitch_id]) in html
+
+    @pytest.mark.django_db
     def test_drop_campaign_detail_view_badge_benefit_includes_description_from_chatbadge(
         self,
         client: Client,
@@ -2726,6 +2822,52 @@ class TestChannelListView:
         response: _MonkeyPatchedWSGIResponse = client.get(url)
         assert response.status_code == 200
         assert "organization" in response.context
+
+    @pytest.mark.django_db
+    def test_organization_detail_benefits_tab_lists_benefits_from_owned_games(
+        self,
+        client: Client,
+    ) -> None:
+        """Organization benefits tab should show unique benefits from its games."""
+        org: Organization = Organization.objects.create(
+            twitch_id="o-benefits",
+            name="Org",
+        )
+        game: Game = Game.objects.create(
+            twitch_id="g-org-benefits",
+            name="Game",
+            display_name="Game",
+        )
+        game.owners.add(org)
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="c-org-benefits",
+            name="Campaign",
+            game=game,
+        )
+        benefit: DropBenefit = DropBenefit.objects.create(
+            twitch_id="b-org-benefits",
+            name="Org Benefit",
+            image_asset_url="https://example.com/org-benefit.png",
+        )
+        for i in range(2):
+            drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+                twitch_id=f"d-org-benefits-{i}",
+                name=f"Drop {i}",
+                campaign=campaign,
+            )
+            drop.benefits.add(benefit)
+
+        url: str = reverse("twitch:organization_detail", args=[org.twitch_id])
+        response: _MonkeyPatchedWSGIResponse = client.get(f"{url}?tab=benefits")
+        assert response.status_code == 200
+        assert response.context["selected_tab"] == "benefits"
+        assert len(response.context["gallery_items"]) == 1
+
+        html: str = response.content.decode("utf-8")
+        assert 'id="benefits-tab"' in html
+        assert 'id="benefits-panel"' in html
+        assert "Org Benefit" in html
+        assert reverse("twitch:benefit_detail", args=[benefit.twitch_id]) in html
 
     @pytest.mark.django_db
     def test_organization_detail_queryset_only_selects_rendered_fields(self) -> None:
@@ -4041,6 +4183,107 @@ class TestSEOMetaTags:
 
         assert buttons["Details"] == "https://example.com/details"
         assert buttons["Connect"] == "https://example.com/connect"
+
+    def test_game_detail_shows_shared_connect_link(
+        self,
+        client: Client,
+        game_with_campaign: dict[str, Any],
+    ) -> None:
+        """Show the connect link when every campaign shares the same URL."""
+        game: Game = game_with_campaign["game"]
+        campaign: DropCampaign = game_with_campaign["campaign"]
+        campaign.details_url = "https://example.com/details"
+        campaign.account_link_url = "https://example.com/connect"
+        campaign.save(update_fields=["details_url", "account_link_url"])
+        DropCampaign.objects.create(
+            twitch_id="second-camp",
+            name="Second campaign",
+            game=game,
+            details_url="https://example.com/details",
+            account_link_url="https://example.com/connect",
+        )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:game_detail", args=[game.twitch_id]),
+        )
+        html: str = response.content.decode()
+
+        assert 'href="https://example.com/connect">[connect]' in html
+        assert 'href="https://example.com/details">[details]' in html
+
+    def test_game_detail_merges_shared_details_and_connect_link(
+        self,
+        client: Client,
+        game_with_campaign: dict[str, Any],
+    ) -> None:
+        """Use one link when details and connect point to the same URL."""
+        game: Game = game_with_campaign["game"]
+        campaign: DropCampaign = game_with_campaign["campaign"]
+        campaign.details_url = "https://example.com/connect"
+        campaign.account_link_url = "https://example.com/connect"
+        campaign.save(update_fields=["details_url", "account_link_url"])
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:game_detail", args=[game.twitch_id]),
+        )
+        html: str = response.content.decode()
+
+        assert html.count('href="https://example.com/connect"') == 1
+        assert 'href="https://example.com/connect">[details / connect]</a>' in html
+        assert ">[details]</a>" not in html
+        assert ">[connect]</a>" not in html
+
+    def test_game_detail_embed_merges_shared_details_and_connect_button(
+        self,
+        client: Client,
+        game_with_campaign: dict[str, Any],
+    ) -> None:
+        """Use one embed button when details and connect share a URL."""
+        game: Game = game_with_campaign["game"]
+        campaign: DropCampaign = game_with_campaign["campaign"]
+        campaign.details_url = "https://example.com/connect"
+        campaign.account_link_url = "https://example.com/connect"
+        campaign.save(update_fields=["details_url", "account_link_url"])
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:game_detail", args=[game.twitch_id]),
+        )
+        labels: list[str] = [
+            button["label"] for button in response.context["discord_embed_buttons"]
+        ]
+
+        assert labels == [
+            "Twitch",
+            "Details / Connect",
+        ]
+
+    def test_game_detail_hides_connect_link_when_campaigns_differ(
+        self,
+        client: Client,
+        game_with_campaign: dict[str, Any],
+    ) -> None:
+        """Do not show a connect link when campaigns use different URLs."""
+        game: Game = game_with_campaign["game"]
+        campaign: DropCampaign = game_with_campaign["campaign"]
+        campaign.details_url = "https://example.com/details"
+        campaign.account_link_url = "https://example.com/connect"
+        campaign.save(update_fields=["details_url", "account_link_url"])
+        DropCampaign.objects.create(
+            twitch_id="second-camp",
+            name="Second campaign",
+            game=game,
+            details_url="https://example.com/details",
+            account_link_url="https://example.com/other-connect",
+        )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:game_detail", args=[game.twitch_id]),
+        )
+        html: str = response.content.decode()
+
+        assert "example.com/connect" not in html
+        assert "example.com/other-connect" not in html
+        assert 'href="https://example.com/details">[details]' in html
 
     def test_game_detail_embed_buttons_are_game_specific(
         self,

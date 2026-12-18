@@ -4,6 +4,7 @@ from copy import deepcopy
 from datetime import UTC
 from datetime import datetime as dt
 from datetime import timedelta
+from html import unescape
 from io import StringIO
 from typing import TYPE_CHECKING
 from typing import Any
@@ -1601,6 +1602,39 @@ class KickFeedsTest(TestCase):
             assert response.status_code == 200
             assert response["Content-Type"] == "application/xml; charset=utf-8"
             assert response["Content-Disposition"] == "inline"
+
+    def test_game_feed_item_description_matches_twitch_layout(self) -> None:
+        """Kick game feed items should have a banner and inline details links."""
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:game_feed"),
+        )
+        content: str = unescape(response.content.decode("utf-8"))
+        game_url: str = reverse("kick:game_detail", args=[self.category.kick_id])
+        campaign_feed_url: str = reverse(
+            "kick:game_campaign_feed",
+            args=[self.category.kick_id],
+        )
+        assert "Feed Category has been added to ttvdrops.lovinator.space!" in content
+        assert "width='600' height='338'" in content
+        assert f"<a href='{game_url}'>[Details]</a>" in content
+        assert f"<a href='{campaign_feed_url}'>[RSS feed]</a>" in content
+        assert f"<a href='{self.category.kick_url}'>[Kick]</a>" in content
+
+    def test_organization_feed_item_description_matches_twitch_layout(self) -> None:
+        """Kick organization feed items should link to the organization page."""
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:organization_feed"),
+        )
+        content: str = unescape(response.content.decode("utf-8"))
+        organization_url: str = reverse(
+            "kick:organization_detail",
+            args=[self.org.kick_id],
+        )
+        assert "New Kick organization added to TTVDrops:" in content
+        assert f'href="https://ttvdrops.lovinator.space{organization_url}"' in content
+        assert ">Feed Org</a>" in content
+        assert "src='https://example.com/org-logo.png'" in content
+        assert "href='https://example.com/org'" in content
 
     def test_atom_feed_routes_return_200(self) -> None:
         """Kick Atom feeds should return 200 and include Atom XML root."""

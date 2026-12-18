@@ -47,13 +47,13 @@
                     <dt>Started</dt>
                     <dd>
                         <time datetime="{{ campaign.start_at|date:'c' }}"
-                              title="{{ campaign.start_at|date:'DATETIME_FORMAT' }}">{{ campaign.start_at|date:"M j, Y H:i" }}</time>
+                              data-inline-timezone>{{ campaign.start_at|date:"M j, Y H:i" }}</time>
                         <small>({{ campaign.start_at|timesince }} ago)</small>
                     </dd>
                     <dt>Ends</dt>
                     <dd>
                         <time datetime="{{ campaign.end_at|date:'c' }}"
-                              title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|date:"M j, Y H:i" }}</time>
+                              data-inline-timezone>{{ campaign.end_at|date:"M j, Y H:i" }}</time>
                         <small>({{ campaign.end_at|timeuntil }})</small>
                     </dd>
                 </dl>

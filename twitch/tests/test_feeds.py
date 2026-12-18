@@ -894,6 +894,86 @@ class RSSFeedTestCase(TestCase):
         assert "Game Past Reward" not in content
         assert "Game Upcoming Reward" not in content
 
+    def test_reward_campaign_feeds_include_campaign_image(self) -> None:
+        """Reward campaign feeds should render the campaign image in each item."""
+        now: datetime.datetime = timezone.now()
+        self.reward_campaign.image_url = "https://example.com/reward-image.png"
+        self.reward_campaign.save(update_fields=["image_url"])
+        RewardCampaign.objects.create(
+            twitch_id="sitewide-reward-image",
+            name="Sitewide Reward Image",
+            brand="Test Brand",
+            starts_at=now - timedelta(days=1),
+            ends_at=now + timedelta(days=1),
+            status="ACTIVE",
+            summary="Sitewide reward",
+            is_sitewide=True,
+            image_url="https://example.com/sitewide-reward-image.png",
+        )
+        RewardCampaign.objects.create(
+            twitch_id="brand-reward-image",
+            name="Brand Reward Image",
+            brand="Test Brand",
+            starts_at=now - timedelta(days=1),
+            ends_at=now + timedelta(days=1),
+            status="ACTIVE",
+            summary="Brand reward",
+            is_sitewide=False,
+            game=None,
+            image_url="https://example.com/brand-reward-image.png",
+        )
+
+        feed_cases: list[tuple[str, str, dict[str, str]]] = [
+            (
+                "core:reward_campaign_feed",
+                "https://example.com/reward-image.png",
+                {},
+            ),
+            (
+                "core:reward_campaign_feed_atom",
+                "https://example.com/reward-image.png",
+                {},
+            ),
+            (
+                "core:game_reward_feed",
+                "https://example.com/reward-image.png",
+                {"twitch_id": self.game.twitch_id},
+            ),
+            (
+                "core:sitewide_reward_feed",
+                "https://example.com/sitewide-reward-image.png",
+                {},
+            ),
+            (
+                "core:game_less_reward_feed",
+                "https://example.com/brand-reward-image.png",
+                {},
+            ),
+        ]
+        for url_name, expected_image_url, kwargs in feed_cases:
+            response: _MonkeyPatchedWSGIResponse = self.client.get(
+                reverse(url_name, kwargs=kwargs),
+            )
+            assert response.status_code == 200, url_name
+            content: str = response.content.decode("utf-8")
+            assert expected_image_url in content, url_name
+
+        for url_name, kwargs in (
+            ("core:reward_campaign_feed_discord", {}),
+            (
+                "core:game_reward_feed_discord",
+                {"twitch_id": self.game.twitch_id},
+            ),
+            ("core:sitewide_reward_feed_discord", {}),
+            ("core:game_less_reward_feed_discord", {}),
+        ):
+            response: _MonkeyPatchedWSGIResponse = self.client.get(
+                reverse(url_name, kwargs=kwargs),
+            )
+            assert response.status_code == 200, url_name
+            content: str = response.content.decode("utf-8")
+            assert "alt='Artwork for " in content, url_name
+
     def test_game_campaign_feed_enclosure_helpers(self) -> None:
         """GameCampaignFeed helper methods should pull from the model fields."""
         feed = GameCampaignFeed()

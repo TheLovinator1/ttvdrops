@@ -20,11 +20,11 @@
                     {% endif %}
                     <span>Started:
                         <time datetime="{{ campaign.start_date|date:'c' }}"
-                              title="{{ campaign.start_date|date:'DATETIME_FORMAT' }}">{{ campaign.start_date|timesince }} ago</time>
+                              data-inline-timezone>{{ campaign.start_date|timesince }} ago</time>
                     </span>
                     <span>Ends:
                         <time datetime="{{ campaign.end_date|date:'c' }}"
-                              title="{{ campaign.end_date|date:'DATETIME_FORMAT' }}">in {{ campaign.end_date|timeuntil }}</time>
+                              data-inline-timezone>in {{ campaign.end_date|timeuntil }}</time>
                     </span>
                     {% if campaign.has_ios_based_reward %}<span class="badge">iOS</span>{% endif %}
                 </p>

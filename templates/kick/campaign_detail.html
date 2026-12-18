@@ -102,18 +102,27 @@
                                            rel="noopener"
                                            title="View {{ campaign.category.name }} on Kick">[category]</a>
                                     {% endif %}
-                                    {% if campaign.url %}
+                                    {% if campaign.url and campaign.url == campaign.connect_url %}
                                         <a href="{{ campaign.url }}"
                                            target="_blank"
                                            rel="noopener"
-                                           title="{% if 'kick.com' in campaign.url %}View channel on Kick{% else %}Details for {{ campaign.name }}{% endif %}">
-                                            {% if "kick.com" in campaign.url %}[channel]{% else %}[details]{% endif %}
+                                           title="Details and account connection for {{ campaign.name }}">
+                                            {% if "kick.com" in campaign.url %}[channel / connect]{% else %}[details / connect]{% endif %}
                                         </a>
+                                    {% else %}
+                                        {% if campaign.url %}
+                                            <a href="{{ campaign.url }}"
+                                               target="_blank"
+                                               rel="noopener"
+                                               title="{% if 'kick.com' in campaign.url %}View channel on Kick{% else %}Details for {{ campaign.name }}{% endif %}">
+                                                {% if "kick.com" in campaign.url %}[channel]{% else %}[details]{% endif %}
+                                            </a>
+                                        {% endif %}
+                                        {% if campaign.connect_url %}<a href="{{ campaign.connect_url }}"
+                                                                        target="_blank"
+                                                                        rel="noopener"
+                                                                        title="Connect your account for {{ campaign.name }}">[connect]</a>{% endif %}
                                     {% endif %}
-                                    {% if campaign.connect_url %}<a href="{{ campaign.connect_url }}"
-                                                                    target="_blank"
-                                                                    rel="noopener"
-                                                                    title="Connect your account for {{ campaign.name }}">[connect]</a>{% endif %}
                                 </div>
                             </div>
                             {% if campaign.category %}

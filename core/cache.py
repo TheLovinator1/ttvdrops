@@ -21,7 +21,6 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl
 from urllib.parse import urlencode
-from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.cache import caches
@@ -294,18 +293,6 @@ def route_version_names(spec: RouteSpec, match: Match[str]) -> tuple[str, ...]:
     return tuple(names)
 
 
-def request_timezone_name(request: HttpRequest) -> str:
-    """Return the validated request timezone, defaulting to UTC."""
-    name: str | None = request.COOKIES.get("timezone")
-    if not name:
-        return "UTC"
-    try:
-        ZoneInfo(name)
-    except KeyError, ValueError, TypeError:
-        return "UTC"
-    return name
-
-
 def normalize_query(query_string: str) -> str | None:
     """Return a stable query string, or ``None`` if the query cannot be cached.
 
@@ -373,8 +360,7 @@ def build_page_key(
         "_",
         settings.PAGE_CACHE_RELEASE,
     )
-    timezone_name: str = request_timezone_name(request)
-    return f"{_PAGE_KEY_PREFIX}:{release}:{scope}:{timezone_name}:{host}{request.path}?{query}"
+    return f"{_PAGE_KEY_PREFIX}:{release}:{scope}:{host}{request.path}?{query}"
 
 
 def load_page(key: str) -> CachedPage | None:

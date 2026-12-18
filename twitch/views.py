@@ -850,6 +850,35 @@ def organization_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespon
     )
     total_campaigns: int = sum(getattr(g, "campaign_count", 0) or 0 for g in games)
 
+    gallery_items: list[dict[str, str]] = []
+    org_benefits: QuerySet[DropBenefit, DropBenefit] = (
+        DropBenefit.objects
+        .filter(drops__campaign__game__owners=organization)
+        .distinct()
+        .only(
+            "twitch_id",
+            "name",
+            "image_asset_url",
+            "image_file",
+            "image_width",
+            "image_height",
+        )
+    )
+    for benefit in org_benefits:
+        benefit_image: str = benefit.image_best_url or benefit.image_asset_url
+        if not benefit_image:
+            continue
+        gallery_items.append({
+            "image_url": benefit_image,
+            "title": benefit.name,
+            "kind": "Benefit",
+            "url": reverse(
+                "twitch:benefit_detail",
+                args=[benefit.twitch_id],
+            ),
+        })
+    gallery_items.sort(key=lambda item: item["title"].casefold())
+
     now: datetime.datetime = timezone.now()
     campaign_stats: dict[str, Any] = DropCampaign.objects.filter(
         game__owners=organization,
@@ -895,10 +924,11 @@ def organization_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespon
         "org_game_summary": org_game_summary,
         "total_campaigns": total_campaigns,
         "campaign_stats": campaign_stats,
+        "gallery_items": gallery_items,
         "selected_tab": _selected_tab(
             request,
             default="campaign",
-            allowed=frozenset({"campaign", "history", "json"}),
+            allowed=frozenset({"campaign", "benefits", "history", "json"}),
         ),
         "technical_details_json": json.dumps(
             technical_details,
@@ -1117,6 +1147,26 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
     now: datetime.datetime = timezone.now()
     owners: list[Organization] = list(getattr(campaign.game, "owners_for_detail", []))
     enhanced_drops: list[dict[str, Any]] = campaign.enhanced_drops_for_detail(now)
+    gallery_items: list[dict[str, str]] = []
+    seen_benefit_ids: set[int] = set()
+    for drop in campaign.time_based_drops.all():  # pyright: ignore[reportAttributeAccessIssue]
+        for benefit in drop.benefits.all():  # pyright: ignore[reportAttributeAccessIssue]
+            if benefit.pk in seen_benefit_ids:
+                continue
+            seen_benefit_ids.add(benefit.pk)
+            benefit_image: str = benefit.image_best_url or benefit.image_asset_url
+            if not benefit_image:
+                continue
+            gallery_items.append({
+                "image_url": benefit_image,
+                "title": benefit.name,
+                "kind": "Benefit",
+                "url": reverse(
+                    "twitch:benefit_detail",
+                    args=[benefit.twitch_id],
+                ),
+            })
+    gallery_items.sort(key=lambda item: item["title"].casefold())
     if campaign.start_at and campaign.end_at:
         if campaign.start_at <= now <= campaign.end_at:
             campaign_status: str = "active"
@@ -1229,6 +1279,7 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         "campaign": campaign,
         "now": now,
         "drops": enhanced_drops,
+        "gallery_items": gallery_items,
         "owners": owners,
         "allowed_channels": getattr(campaign, "channels_ordered", []),
         "campaign_status": campaign_status,
@@ -1238,7 +1289,7 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         "selected_tab": _selected_tab(
             request,
             default="campaign",
-            allowed=frozenset({"campaign", "history", "json"}),
+            allowed=frozenset({"campaign", "benefits", "history", "json"}),
         ),
         "technical_details_json": json.dumps(
             technical_details,
@@ -1778,6 +1829,8 @@ class GameDetailView(DetailView):
             "owners": owners,
             "gallery_items": gallery_items,
             "game_summary": game_summary,
+            "common_details_url": common_details_url,
+            "common_connect_url": common_connect_url,
             "now": now,
             "selected_tab": _selected_tab(
                 self.request,

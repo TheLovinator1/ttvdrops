@@ -111,7 +111,7 @@
         <h1>RSS &amp; Atom Feeds</h1>
         <p>
             Follow new Twitch, Kick and Chzzk drops in a feed reader, Discord server or bot.
-            Every feed is also available as Atom and a Discord-formatted variant.
+            Every feed is also available as Atom and a Discord-flavoured variant.
         </p>
     </header>
     <aside class="feed-tip" aria-label="Rate limit note">
@@ -132,10 +132,33 @@
                 <p>Atom 1.0 feeds with ISO-8601 timestamps.</p>
             </article>
             <article class="feed-format">
-                <h3>Discord</h3>
-                <p>Atom feed with Discord Markdown and relative timestamps.</p>
+                <h3>Discord-flavoured</h3>
+                <p>Atom feed with Discord relative timestamps where dates are available.</p>
             </article>
         </div>
+    </section>
+    <section aria-labelledby="discord-flavoured-heading">
+        <h2 id="discord-flavoured-heading">Discord-flavoured feeds</h2>
+        <p>
+            Discord-flavoured feeds are standard Atom 1.0 feeds intended for bots or
+            integrations that forward feed entries into Discord.
+        </p>
+        <ul>
+            <li>
+                Campaign and reward feeds include Discord relative timestamp syntax
+                (for example <code>&lt;t:1773450272:R&gt;</code>) for start and end dates.
+                Discord renders these as localized times such as “in 2 hours” or
+                “3 days ago”.
+            </li>
+            <li>
+                They keep the same item contents as the Atom feed, including images,
+                links, lists and descriptions.
+            </li>
+            <li>
+                Game and organization Discord-flavoured feeds currently match their Atom
+                feeds, because those items have no campaign start or end dates to replace.
+            </li>
+        </ul>
     </section>
     <section aria-labelledby="twitch-feeds-heading">
         <h2 id="twitch-feeds-heading">Twitch feeds</h2>
@@ -147,7 +170,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
             <article class="feed-card">
@@ -156,7 +179,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:campaign_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:campaign_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:campaign_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:campaign_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
             <article class="feed-card">
@@ -165,7 +188,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:organization_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:organization_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:organization_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:organization_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
             <article class="feed-card">
@@ -174,7 +197,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:reward_campaign_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:reward_campaign_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:reward_campaign_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:reward_campaign_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
             <article class="feed-card">
@@ -183,7 +206,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:sitewide_reward_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
             <article class="feed-card">
@@ -192,7 +215,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_less_reward_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_less_reward_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_less_reward_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'core:game_less_reward_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
         </div>
@@ -207,7 +230,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:campaign_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:campaign_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:campaign_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:campaign_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
             <article class="feed-card">
@@ -216,7 +239,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:game_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:game_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:game_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:game_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
             <article class="feed-card">
@@ -225,7 +248,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:organization_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:organization_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:organization_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'kick:organization_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
         </div>
@@ -240,7 +263,7 @@
                 <div class="feed-actions">
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'chzzk:campaign_feed' %}">RSS</a>
                     <a class="feed-action" href="{{ BASE_URL }}{% url 'chzzk:campaign_feed_atom' %}">Atom</a>
-                    <a class="feed-action" href="{{ BASE_URL }}{% url 'chzzk:campaign_feed_discord' %}">Discord</a>
+                    <a class="feed-action" href="{{ BASE_URL }}{% url 'chzzk:campaign_feed_discord' %}">Discord-flavoured</a>
                 </div>
             </article>
         </div>
@@ -262,7 +285,7 @@
                         <a class="feed-action"
                            href="{{ BASE_URL }}{% url 'core:game_campaign_feed_atom' game.twitch_id %}">Atom</a>
                         <a class="feed-action"
-                           href="{{ BASE_URL }}{% url 'core:game_campaign_feed_discord' game.twitch_id %}">Discord</a>
+                           href="{{ BASE_URL }}{% url 'core:game_campaign_feed_discord' game.twitch_id %}">Discord-flavoured</a>
                     </div>
                 </article>
                 <article class="feed-card">
@@ -274,7 +297,7 @@
                         <a class="feed-action"
                            href="{{ BASE_URL }}{% url 'core:game_reward_feed_atom' game.twitch_id %}">Atom</a>
                         <a class="feed-action"
-                           href="{{ BASE_URL }}{% url 'core:game_reward_feed_discord' game.twitch_id %}">Discord</a>
+                           href="{{ BASE_URL }}{% url 'core:game_reward_feed_discord' game.twitch_id %}">Discord-flavoured</a>
                     </div>
                 </article>
             </div>

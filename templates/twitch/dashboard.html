@@ -36,7 +36,7 @@
             <p>
                 <small>Last updated
                     <time datetime="{{ latest_campaign_added_at|date:'c' }}"
-                          title="{{ latest_campaign_added_at|date:'DATETIME_FORMAT' }}">{{ latest_campaign_added_at|timesince }} ago</time>
+                          data-inline-timezone>{{ latest_campaign_added_at|timesince }} ago</time>
                 </small>
             </p>
         {% endif %}
@@ -111,7 +111,7 @@
                                 </td>
                                 <td>
                                     <time datetime="{{ campaign.end_at|date:'c' }}"
-                                          title="Ends {{ campaign.end_at|date:'DATETIME_FORMAT' }}">Ends in {{ campaign.end_at|timeuntil }}</time>
+                                          data-inline-timezone>Ends in {{ campaign.end_at|timeuntil }}</time>
                                 </td>
                                 <td>
                                     {% if channel_count %}
@@ -122,7 +122,7 @@
                                 </td>
                                 <td>
                                     <time datetime="{{ campaign.start_at|date:'c' }}"
-                                          title="Started {{ campaign.start_at|date:'DATETIME_FORMAT' }}">{{ campaign.start_at|timesince }} ago</time>
+                                          data-inline-timezone>{{ campaign.start_at|timesince }} ago</time>
                                 </td>
                             </tr>
                         {% endwith %}
@@ -180,7 +180,7 @@
                                 <td>{{ campaign.brand|default:"-" }}</td>
                                 <td>
                                     <time datetime="{{ campaign.ends_at|date:'c' }}"
-                                          title="Ends {{ campaign.ends_at|date:'DATETIME_FORMAT' }}">Ends in {{ campaign.ends_at|timeuntil }}</time>
+                                          data-inline-timezone>Ends in {{ campaign.ends_at|timeuntil }}</time>
                                     {% if campaign.is_sitewide %}<br />Site-wide{% endif %}
                                 </td>
                                 <td>{{ reward_count }} reward{{ reward_count|pluralize }}</td>
