@@ -19,6 +19,7 @@ class WebAppManifestTest(TestCase):
 
         assert response.status_code == 200
         assert response["Content-Type"] == "application/manifest+json"
+        assert response["Cache-Control"] == "no-cache"
         manifest: dict[str, object] = json.loads(response.content)
         assert manifest["id"] == "/"
         assert manifest["start_url"] == "/"

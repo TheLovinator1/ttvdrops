@@ -1781,11 +1781,16 @@
                 setInstallButtonsVisible(true);
             }
 
-            window.addEventListener("beforeinstallprompt", event => {
-                event.preventDefault();
-                installPrompt = event;
-                setInstallButtonsVisible(true);
-            });
+            // Chrome logs an informational message when beforeinstallprompt is
+            // deferred. Only defer it on browsers without the Web Install API,
+            // so modern browsers can still show their own install UI.
+            if (!("install" in navigator)) {
+                window.addEventListener("beforeinstallprompt", event => {
+                    event.preventDefault();
+                    installPrompt = event;
+                    setInstallButtonsVisible(true);
+                });
+            }
 
             window.addEventListener("appinstalled", () => {
                 installPrompt = null;

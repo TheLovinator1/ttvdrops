@@ -639,7 +639,9 @@ def web_app_manifest_view(request: HttpRequest) -> HttpResponse:
         manifest_path.read_bytes(),
         content_type="application/manifest+json",
     )
-    response["Cache-Control"] = "public, max-age=3600"
+    # Browsers cache manifests aggressively and an installed app can keep the
+    # old icon URLs for a long time. Always revalidate so fixes reach users.
+    response["Cache-Control"] = "no-cache"
     return response
 
 
