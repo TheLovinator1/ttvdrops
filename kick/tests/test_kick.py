@@ -1673,6 +1673,68 @@ class KickFeedsTest(TestCase):
             assert "<feed" in content
             assert "http://www.w3.org/2005/Atom" in content
 
+    def test_campaign_feeds_can_hide_badges(self) -> None:
+        """Kick campaign feeds should support ?hide_badges=1 for badge rewards."""
+        KickReward.objects.create(
+            kick_id="reward-feed-badge",
+            name="Feed Badge",
+            required_units=15000,
+            in_app_reward_type="badge",
+            campaign=self.campaign,
+            category=self.category,
+            organization=self.org,
+        )
+        badge_only_campaign: KickDropCampaign = KickDropCampaign.objects.create(
+            kick_id="camp-feed-badge-only",
+            name="Badge Only Campaign",
+            status="active",
+            starts_at=timezone.now() - timedelta(hours=1),
+            ends_at=timezone.now() + timedelta(days=1),
+            organization=self.org,
+            category=self.category,
+            rule_id=1,
+            rule_name="Watch to redeem",
+        )
+        KickReward.objects.create(
+            kick_id="reward-feed-badge-only",
+            name="Only Badge",
+            required_units=60,
+            in_app_reward_type="badge",
+            campaign=badge_only_campaign,
+            category=self.category,
+            organization=self.org,
+        )
+
+        urls: list[str] = [
+            reverse("kick:campaign_feed"),
+            reverse("kick:game_campaign_feed", args=[self.category.kick_id]),
+            reverse("kick:campaign_feed_atom"),
+            reverse("kick:game_campaign_feed_atom", args=[self.category.kick_id]),
+            reverse("kick:campaign_feed_discord"),
+            reverse(
+                "kick:game_campaign_feed_discord",
+                args=[self.category.kick_id],
+            ),
+        ]
+
+        for url in urls:
+            hidden_response: _MonkeyPatchedWSGIResponse = self.client.get(
+                url,
+                {"hide_badges": "1"},
+            )
+            assert hidden_response.status_code == 200
+            hidden_content: str = hidden_response.content.decode("utf-8")
+            assert self.campaign.name in hidden_content
+            assert "Feed Reward" in hidden_content
+            assert "Feed Badge" not in hidden_content
+            assert badge_only_campaign.name not in hidden_content
+
+            default_response: _MonkeyPatchedWSGIResponse = self.client.get(url)
+            assert default_response.status_code == 200
+            default_content: str = default_response.content.decode("utf-8")
+            assert "Feed Badge" in default_content
+            assert badge_only_campaign.name in default_content
+
     def test_discord_campaign_feeds_contain_discord_timestamps(self) -> None:
         """Kick Discord campaign feeds should include escaped Discord relative timestamps."""
         urls: list[str] = [

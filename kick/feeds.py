@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.contrib.humanize.templatetags.humanize import naturaltime
+from django.db.models import Exists
+from django.db.models import OuterRef
 from django.db.models import Prefetch
 from django.urls import reverse
 from django.utils import timezone
@@ -17,6 +19,8 @@ from kick.models import KickOrganization
 from kick.models import KickReward
 from twitch.feeds import TTVDropsAtomBaseFeed
 from twitch.feeds import TTVDropsBaseFeed
+from twitch.feeds import _query_bool  # ruff: ignore[import-private-name]
+from twitch.feeds import _query_limit  # ruff: ignore[import-private-name]
 from twitch.feeds import discord_timestamp
 
 if TYPE_CHECKING:
@@ -59,6 +63,22 @@ def _active_campaigns(
     """
     now: datetime.datetime = timezone.now()
     return queryset.filter(starts_at__lte=now, ends_at__gte=now)
+
+
+def _campaigns_with_non_badge_rewards(
+    queryset: QuerySet[KickDropCampaign],
+) -> QuerySet[KickDropCampaign]:
+    """Keep campaigns that have a non-badge reward or no rewards at all.
+
+    Returns:
+        QuerySet[KickDropCampaign]: Campaigns that are not badge-only.
+    """
+    rewards: QuerySet[KickReward] = KickReward.objects.filter(
+        campaign_id=OuterRef("pk"),
+    )
+    return queryset.filter(
+        Exists(rewards.exclude(in_app_reward_type__iexact="badge")) | ~Exists(rewards),
+    )
 
 
 def _campaign_dates_html(
@@ -105,10 +125,18 @@ def _campaign_dates_html(
     return format_html("<p>{}</p>", end_part)
 
 
-def _campaign_rewards_html(campaign: KickDropCampaign) -> SafeText:
+def _campaign_rewards_html(
+    campaign: KickDropCampaign,
+    *,
+    hide_badges: bool = False,
+) -> SafeText:
     """Render a compact rewards summary for a campaign.
 
     Rewards are rendered as a simple list of "X minutes: Reward Name" entries.
+
+    Args:
+        campaign: The Kick drop campaign whose rewards should be rendered.
+        hide_badges: Exclude Kick badge rewards from the summary.
 
     Returns:
         SafeText: HTML with rewards summary or empty if no rewards are available.
@@ -118,6 +146,13 @@ def _campaign_rewards_html(campaign: KickDropCampaign) -> SafeText:
         rewards = list(
             campaign.rewards.order_by("required_units", "name"),  # type: ignore[reportAttributeAccessIssue]
         )
+
+    if hide_badges:
+        rewards = [
+            reward
+            for reward in rewards
+            if (reward.in_app_reward_type or "").casefold() != "badge"
+        ]
 
     if not rewards:
         return SafeText("")
@@ -380,6 +415,7 @@ class KickCampaignFeed(TTVDropsBaseFeed):
 
     item_guid_is_permalink = True
     _limit: int | None = None
+    _hide_badges: bool = False
 
     def __call__(
         self,
@@ -387,18 +423,16 @@ class KickCampaignFeed(TTVDropsBaseFeed):
         *args: str | int,
         **kwargs: str | int,
     ) -> HttpResponse:
-        """Capture optional ?limit query parameter.
+        """Capture supported feed query parameters from request.
 
         A ?limit parameter can be used to limit the number of campaigns returned by the feed.
+        A ?hide_badges=1 parameter hides badge rewards and badge-only campaigns.
 
         Returns:
             HttpResponse: An HTTP response containing the feed XML.
         """
-        if request.GET.get("limit"):
-            try:
-                self._limit = int(request.GET.get("limit", 200))
-            except TypeError, ValueError:
-                self._limit = None
+        self._limit = _query_limit(request)
+        self._hide_badges = _query_bool(request, "hide_badges")
         return super().__call__(request, *args, **kwargs)
 
     def items(self) -> list[KickDropCampaign]:
@@ -407,6 +441,8 @@ class KickCampaignFeed(TTVDropsBaseFeed):
         queryset: QuerySet[KickDropCampaign] = _active_campaigns(
             KickDropCampaign.objects.order_by("-starts_at"),
         )
+        if self._hide_badges:
+            queryset = _campaigns_with_non_badge_rewards(queryset)
         return list(_with_campaign_related(queryset)[:limit])
 
     def item_title(self, item: KickDropCampaign) -> SafeText:
@@ -430,7 +466,7 @@ class KickCampaignFeed(TTVDropsBaseFeed):
         parts.extend(
             (
                 _campaign_dates_html(item),
-                _campaign_rewards_html(item),
+                _campaign_rewards_html(item, hide_badges=self._hide_badges),
                 _campaign_channels_html(item),
                 _campaign_links_html(item),
             ),
@@ -489,6 +525,7 @@ class KickCategoryCampaignFeed(TTVDropsBaseFeed):
 
     item_guid_is_permalink = True
     _limit: int | None = None
+    _hide_badges: bool = False
 
     def __call__(
         self,
@@ -496,16 +533,13 @@ class KickCategoryCampaignFeed(TTVDropsBaseFeed):
         *args: str | int,
         **kwargs: str | int,
     ) -> HttpResponse:
-        """Capture optional ?limit query parameter.
+        """Capture supported feed query parameters from request.
 
         Returns:
             HttpResponse: The response from the parent __call__ after capturing the limit.
         """
-        if request.GET.get("limit"):
-            try:
-                self._limit = int(request.GET.get("limit", 200))
-            except TypeError, ValueError:
-                self._limit = None
+        self._limit = _query_limit(request)
+        self._hide_badges = _query_bool(request, "hide_badges")
         return super().__call__(request, *args, **kwargs)
 
     def get_object(self, request: HttpRequest, kick_id: int) -> KickCategory:  # ruff:ignore[unused-method-parameter]
@@ -530,6 +564,8 @@ class KickCategoryCampaignFeed(TTVDropsBaseFeed):
         queryset: QuerySet[KickDropCampaign] = _active_campaigns(
             KickDropCampaign.objects.filter(category=obj).order_by("-starts_at"),
         )
+        if self._hide_badges:
+            queryset = _campaigns_with_non_badge_rewards(queryset)
         return list(_with_campaign_related(queryset)[:limit])
 
     def item_title(self, item: KickDropCampaign) -> SafeText:
@@ -553,7 +589,7 @@ class KickCategoryCampaignFeed(TTVDropsBaseFeed):
         parts.extend(
             (
                 _campaign_dates_html(item),
-                _campaign_rewards_html(item),
+                _campaign_rewards_html(item, hide_badges=self._hide_badges),
                 _campaign_channels_html(item),
                 _campaign_links_html(item),
             ),
@@ -675,7 +711,7 @@ class KickCampaignDiscordFeed(TTVDropsAtomBaseFeed, KickCampaignFeed):
         parts.extend(
             (
                 _campaign_dates_html(item, use_discord_relative=True),
-                _campaign_rewards_html(item),
+                _campaign_rewards_html(item, hide_badges=self._hide_badges),
                 _campaign_channels_html(item),
                 _campaign_links_html(item),
             ),
@@ -707,7 +743,7 @@ class KickCategoryCampaignDiscordFeed(TTVDropsAtomBaseFeed, KickCategoryCampaign
         parts.extend(
             (
                 _campaign_dates_html(item, use_discord_relative=True),
-                _campaign_rewards_html(item),
+                _campaign_rewards_html(item, hide_badges=self._hide_badges),
                 _campaign_channels_html(item),
                 _campaign_links_html(item),
             ),

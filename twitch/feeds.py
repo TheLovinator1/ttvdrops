@@ -8,9 +8,12 @@ from django.conf import settings
 from django.contrib.humanize.templatetags.humanize import naturaltime
 from django.contrib.sites.shortcuts import get_current_site
 from django.contrib.syndication.views import Feed
+from django.db.models import Count
 from django.db.models import Exists
+from django.db.models import F
 from django.db.models import OuterRef
 from django.db.models import Prefetch
+from django.db.models import Q
 from django.db.models.query import QuerySet
 from django.http.request import HttpRequest
 from django.templatetags.static import static
@@ -289,6 +292,31 @@ def _campaigns_with_free_drops(
     return queryset.filter(Exists(free_drops))
 
 
+def _campaigns_with_non_badge_drops(
+    queryset: QuerySet[DropCampaign],
+) -> QuerySet[DropCampaign]:
+    """Keep campaigns that contain at least one drop with a non-badge benefit.
+
+    Drops with no benefits are also kept so campaigns that are not badge-only remain visible.
+
+    Returns:
+        QuerySet[DropCampaign]: Campaigns that have at least one non-badge drop.
+    """
+    visible_drops: QuerySet[TimeBasedDrop] = (
+        TimeBasedDrop.objects
+        .filter(campaign_id=OuterRef("pk"))
+        .annotate(
+            benefit_count=Count("benefits"),
+            badge_count=Count(
+                "benefits",
+                filter=Q(benefits__distribution_type="BADGE"),
+            ),
+        )
+        .filter(Q(benefit_count=0) | Q(benefit_count__gt=F("badge_count")))
+    )
+    return queryset.filter(Exists(visible_drops))
+
+
 def _active_reward_campaigns(
     queryset: QuerySet[RewardCampaign],
 ) -> QuerySet[RewardCampaign]:
@@ -509,12 +537,14 @@ def generate_drops_summary_html(
     item: DropCampaign,
     *,
     hide_paid: bool = False,
+    hide_badges: bool = False,
 ) -> list[SafeString]:
     """Generate HTML summary for drops and append to parts list.
 
     Args:
         item (DropCampaign): The drop campaign item containing the drops to summarize.
         hide_paid: Exclude drops that require paid subscriptions from the summary.
+        hide_badges: Exclude Twitch chat badge benefits from the summary.
 
     Returns:
         list[SafeString]: A list of SafeText elements summarizing the drops, or empty if no drops.
@@ -527,7 +557,11 @@ def generate_drops_summary_html(
 
     drops: QuerySet[TimeBasedDrop] | None = getattr(item, "time_based_drops", None)
     if drops:
-        drops_data = _build_drops_data(drops.all(), hide_paid=hide_paid)
+        drops_data = _build_drops_data(
+            drops.all(),
+            hide_paid=hide_paid,
+            hide_badges=hide_badges,
+        )
 
     if drops_data:
         parts.append(
@@ -664,6 +698,7 @@ def _build_drops_data(
     drops_qs: QuerySet[TimeBasedDrop],
     *,
     hide_paid: bool = False,
+    hide_badges: bool = False,
 ) -> list[dict]:
     """Build a simplified data structure for rendering drops in a template.
 
@@ -678,6 +713,16 @@ def _build_drops_data(
         required_subs: int = getattr(drop, "required_subs", 0) or 0
         if hide_paid and required_subs > 0:
             continue
+        benefits: list[DropBenefit] = list(drop.benefits.all())
+        had_benefits: bool = bool(benefits)
+        if hide_badges:
+            benefits = [
+                benefit
+                for benefit in benefits
+                if getattr(benefit, "distribution_type", "") != "BADGE"
+            ]
+            if had_benefits and not benefits:
+                continue
         if required_minutes:
             requirements = f"{required_minutes} minutes watched"
         if required_subs > 0:
@@ -700,7 +745,7 @@ def _build_drops_data(
 
         drops_data.append({
             "name": getattr(drop, "name", str(drop)),
-            "benefits": list(drop.benefits.all()),
+            "benefits": benefits,
             "requirements": requirements,
             "period": period,
         })
@@ -1039,6 +1084,7 @@ class DropCampaignFeed(TTVDropsBaseFeed):
 
     _limit: int | None = None
     _hide_paid: bool = False
+    _hide_badges: bool = False
 
     def __call__(
         self,
@@ -1049,7 +1095,7 @@ class DropCampaignFeed(TTVDropsBaseFeed):
         """Override to capture supported feed query parameters from request.
 
         Args:
-            request (HttpRequest): The incoming HTTP request, potentially containing 'limit' and 'hide_paid' query parameters.
+            request (HttpRequest): The incoming HTTP request, potentially containing 'limit', 'hide_paid' and 'hide_badges' query parameters.
             *args: Additional positional arguments.
             **kwargs: Additional keyword arguments.
 
@@ -1058,6 +1104,7 @@ class DropCampaignFeed(TTVDropsBaseFeed):
         """
         self._limit = _query_limit(request)
         self._hide_paid = _query_bool(request, "hide_paid")
+        self._hide_badges = _query_bool(request, "hide_badges")
         return super().__call__(request, *args, **kwargs)
 
     def items(self) -> list[DropCampaign]:
@@ -1068,6 +1115,8 @@ class DropCampaignFeed(TTVDropsBaseFeed):
         )
         if self._hide_paid:
             queryset = _campaigns_with_free_drops(queryset)
+        if self._hide_badges:
+            queryset = _campaigns_with_non_badge_drops(queryset)
         return list(_with_campaign_related(queryset)[:limit])
 
     def item_title(self, item: DropCampaign) -> SafeText:
@@ -1082,7 +1131,13 @@ class DropCampaignFeed(TTVDropsBaseFeed):
         parts.extend(generate_item_image(item))
         parts.extend(generate_description_html(item=item))
         parts.extend(generate_date_html(item=item))
-        parts.extend(generate_drops_summary_html(item=item, hide_paid=self._hide_paid))
+        parts.extend(
+            generate_drops_summary_html(
+                item=item,
+                hide_paid=self._hide_paid,
+                hide_badges=self._hide_badges,
+            ),
+        )
         parts.extend(generate_channels_html(item, hide_paid=self._hide_paid))
         parts.extend(generate_details_link_html(item))
 
@@ -1178,6 +1233,7 @@ class GameCampaignFeed(TTVDropsBaseFeed):
     item_guid_is_permalink = True
     _limit: int | None = None
     _hide_paid: bool = False
+    _hide_badges: bool = False
 
     def __call__(
         self,
@@ -1188,7 +1244,7 @@ class GameCampaignFeed(TTVDropsBaseFeed):
         """Override to capture supported feed query parameters from request.
 
         Args:
-            request (HttpRequest): The incoming HTTP request, potentially containing 'limit' and 'hide_paid' query parameters.
+            request (HttpRequest): The incoming HTTP request, potentially containing 'limit', 'hide_paid' and 'hide_badges' query parameters.
             *args: Additional positional arguments.
             **kwargs: Additional keyword arguments.
 
@@ -1197,6 +1253,7 @@ class GameCampaignFeed(TTVDropsBaseFeed):
         """
         self._limit = _query_limit(request)
         self._hide_paid = _query_bool(request, "hide_paid")
+        self._hide_badges = _query_bool(request, "hide_badges")
         return super().__call__(request, *args, **kwargs)
 
     def get_object(self, request: HttpRequest, twitch_id: str) -> Game:  # ruff:ignore[unused-method-parameter]
@@ -1233,6 +1290,8 @@ class GameCampaignFeed(TTVDropsBaseFeed):
         )
         if self._hide_paid:
             queryset = _campaigns_with_free_drops(queryset)
+        if self._hide_badges:
+            queryset = _campaigns_with_non_badge_drops(queryset)
         return list(_with_campaign_related(queryset)[:limit])
 
     def item_title(self, item: DropCampaign) -> SafeText:
@@ -1247,7 +1306,13 @@ class GameCampaignFeed(TTVDropsBaseFeed):
         parts.extend(generate_item_image_tag(item))
         parts.extend(generate_details_link(item))
         parts.extend(generate_date_html(item))
-        parts.extend(generate_drops_summary_html(item, hide_paid=self._hide_paid))
+        parts.extend(
+            generate_drops_summary_html(
+                item,
+                hide_paid=self._hide_paid,
+                hide_badges=self._hide_badges,
+            ),
+        )
         parts.extend(generate_channels_html(item, hide_paid=self._hide_paid))
 
         return SafeText("".join(str(p) for p in parts))
@@ -1621,7 +1686,13 @@ class DropCampaignDiscordFeed(TTVDropsAtomBaseFeed, DropCampaignFeed):
         parts.extend(generate_item_image(item))
         parts.extend(generate_description_html(item=item))
         parts.extend(generate_discord_date_html(item=item))
-        parts.extend(generate_drops_summary_html(item=item, hide_paid=self._hide_paid))
+        parts.extend(
+            generate_drops_summary_html(
+                item=item,
+                hide_paid=self._hide_paid,
+                hide_badges=self._hide_badges,
+            ),
+        )
         parts.extend(generate_channels_html(item, hide_paid=self._hide_paid))
         parts.extend(generate_details_link_html(item))
 
@@ -1642,7 +1713,13 @@ class GameCampaignDiscordFeed(TTVDropsAtomBaseFeed, GameCampaignFeed):
         parts.extend(generate_item_image_tag(item))
         parts.extend(generate_details_link(item))
         parts.extend(generate_discord_date_html(item))
-        parts.extend(generate_drops_summary_html(item, hide_paid=self._hide_paid))
+        parts.extend(
+            generate_drops_summary_html(
+                item,
+                hide_paid=self._hide_paid,
+                hide_badges=self._hide_badges,
+            ),
+        )
         parts.extend(generate_channels_html(item, hide_paid=self._hide_paid))
 
         return SafeText("".join(str(p) for p in parts))

@@ -683,6 +683,103 @@ class RSSFeedTestCase(TestCase):
         content: str = response.content.decode("utf-8")
         assert "This badge was earned by subscribing." in content
 
+    def test_campaign_feeds_can_hide_badges(self) -> None:
+        """Twitch campaign feeds should support ?hide_badges=1."""
+        badge_drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+            twitch_id="badge-drop-1",
+            name="Diana Chat Badge",
+            campaign=self.campaign,
+            required_minutes_watched=0,
+            required_subs=1,
+        )
+        badge_benefit: DropBenefit = DropBenefit.objects.create(
+            twitch_id="badge-benefit-1",
+            name="Diana",
+            distribution_type="BADGE",
+        )
+        badge_drop.benefits.add(badge_benefit)
+
+        free_drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+            twitch_id="free-drop-1",
+            name="Free Drop",
+            campaign=self.campaign,
+            required_minutes_watched=30,
+            required_subs=0,
+        )
+        free_benefit: DropBenefit = DropBenefit.objects.create(
+            twitch_id="free-benefit-1",
+            name="Free Skin",
+            distribution_type="OTHER",
+        )
+        free_drop.benefits.add(free_benefit)
+
+        badge_set: ChatBadgeSet = ChatBadgeSet.objects.create(set_id="diana")
+        ChatBadge.objects.create(
+            badge_set=badge_set,
+            badge_id="1",
+            image_url_1x="https://example.com/1x.png",
+            image_url_2x="https://example.com/2x.png",
+            image_url_4x="https://example.com/4x.png",
+            title="Diana",
+            description="This badge was earned by subscribing.",
+        )
+
+        badge_only_campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="badge-only-campaign-123",
+            name="Badge Only Campaign",
+            game=self.game,
+            start_at=timezone.now() - timedelta(hours=1),
+            end_at=timezone.now() + timedelta(days=7),
+            operation_names=["DropCampaignDetails"],
+        )
+        badge_only_drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+            twitch_id="badge-only-drop-1",
+            name="Badge Only Drop",
+            campaign=badge_only_campaign,
+            required_minutes_watched=0,
+            required_subs=0,
+        )
+        badge_only_drop.benefits.add(badge_benefit)
+
+        feed_urls: list[str] = [
+            reverse("core:campaign_feed"),
+            reverse("core:game_campaign_feed", args=[self.game.twitch_id]),
+            reverse("core:campaign_feed_atom"),
+            reverse("core:game_campaign_feed_atom", args=[self.game.twitch_id]),
+            reverse("core:campaign_feed_discord"),
+            reverse("core:game_campaign_feed_discord", args=[self.game.twitch_id]),
+        ]
+
+        for url in feed_urls:
+            hidden_response: _MonkeyPatchedWSGIResponse = self.client.get(
+                url,
+                {"hide_badges": "1"},
+            )
+            assert hidden_response.status_code == 200
+            hidden_content: str = hidden_response.content.decode("utf-8")
+            assert self.campaign.name in hidden_content
+            assert "Free Skin" in hidden_content
+            assert "Diana" not in hidden_content
+            assert "This badge was earned by subscribing." not in hidden_content
+            assert badge_only_campaign.name not in hidden_content
+
+            default_response: _MonkeyPatchedWSGIResponse = self.client.get(url)
+            assert default_response.status_code == 200
+            default_content: str = default_response.content.decode("utf-8")
+            assert "Diana" in default_content
+            assert "This badge was earned by subscribing." in default_content
+            assert badge_only_campaign.name in default_content
+
+            combined_response: _MonkeyPatchedWSGIResponse = self.client.get(
+                url,
+                {"hide_paid": "1", "hide_badges": "1", "limit": "10"},
+            )
+            assert combined_response.status_code == 200
+            combined_content: str = combined_response.content.decode("utf-8")
+            assert "Free Skin" in combined_content
+            assert "Diana" not in combined_content
+            assert badge_only_campaign.name not in combined_content
+
     def test_game_campaign_feed(self) -> None:
         """Test game-specific campaign feed returns 200."""
         url: str = reverse("core:game_campaign_feed", args=[self.game.twitch_id])
