@@ -218,7 +218,7 @@ class Command(BaseCommand):
             ),
         )
 
-    def handle(self, *args: Any, **options: Any) -> None:  # ruff:ignore[any-type, unused-method-argument, too-many-locals, too-many-statements]
+    def handle(self, *args: Any, **options: Any) -> None:  # ruff:ignore[any-type, unused-method-parameter, too-many-locals, too-many-statements]
         """Main entry point for the command.
 
         Raises:
@@ -328,7 +328,7 @@ class Command(BaseCommand):
                         crash_on_error=crash_on_error,
                         skip_existing=skip_existing,
                     )
-                except Exception as exc:  # ruff:ignore[blind-except]
+                except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
                     msg = f"Failed to import drops.json: {exc}"
                     self.stderr.write(self.style.ERROR(msg))
                     errors.append(msg)
@@ -342,7 +342,7 @@ class Command(BaseCommand):
                         crash_on_error=crash_on_error,
                         skip_existing=skip_existing,
                     )
-                except Exception as exc:  # ruff:ignore[blind-except]
+                except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
                     msg = f"Failed to import rewards.json: {exc}"
                     self.stderr.write(self.style.ERROR(msg))
                     errors.append(msg)
@@ -455,7 +455,7 @@ class Command(BaseCommand):
                 skip_existing=skip_existing,
                 start_from=start_from,
             )
-        except Exception as exc:  # ruff:ignore[blind-except]
+        except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
             errors.append(str(exc))
         finally:
             if own_clone:
@@ -909,7 +909,7 @@ class Command(BaseCommand):
             self.stdout.write(f"\n--- {label.upper()} ---")
             try:
                 raw_data = self._fetch_json(raw_url, f"{label}.json")
-            except Exception as exc:  # ruff:ignore[blind-except]
+            except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
                 self.stderr.write(
                     self.style.ERROR(f"  Failed to fetch {label}.json: {exc}"),
                 )
@@ -1332,7 +1332,7 @@ class Command(BaseCommand):
         self,
         tbd_schema: SunkwiBotTimeBasedDropSchema,
         campaign_obj: DropCampaign,
-        source: str,  # ruff:ignore[unused-method-argument]
+        source: str,  # ruff:ignore[unused-method-parameter]
         *,
         verbose: bool,
     ) -> None:
@@ -2206,7 +2206,7 @@ class Command(BaseCommand):
         twitch_id: str,
         display_name: str,
         box_art_url: str,
-        source: str,  # ruff:ignore[unused-method-argument]
+        source: str,  # ruff:ignore[unused-method-parameter]
         *,
         verbose: bool,
         org_obj: Organization | None = None,

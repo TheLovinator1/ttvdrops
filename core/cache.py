@@ -46,7 +46,19 @@ _TRACKING_PARAMS: frozenset[str] = frozenset(
 )
 _TRACKING_PREFIXES: tuple[str, ...] = ("utm_",)
 _ALLOWED_QUERY_PARAMS: frozenset[str] = frozenset(
-    {"page", "page_size", "status", "game", "organization", "category", "limit"},
+    {
+        "page",
+        "page_size",
+        "status",
+        "game",
+        "organization",
+        "category",
+        "limit",
+        "tab",
+    },
+)
+_ALLOWED_TAB_VALUES: frozenset[str] = frozenset(
+    {"campaign", "benefits", "history", "json", "rewards"},
 )
 _SKIP_RESPONSE_HEADERS: frozenset[str] = frozenset(
     {
@@ -78,6 +90,10 @@ class RouteSpec:
 # feeds must come before the platform prefix so they get the longer TTL.
 _ROUTE_TABLE: tuple[tuple[str, RouteSpec], ...] = (
     (r"^/$", RouteSpec("core-dashboard", 60, ("twitch", "kick", "chzzk"))),
+    (
+        r"^/dashboard/twitch-campaigns/$",
+        RouteSpec("dashboard-twitch-campaigns", 60, ("twitch",)),
+    ),
     (r"^/about/$", RouteSpec("about", 86400)),
     (r"^/docs/rss/$", RouteSpec("docs-rss", 86400)),
     (r"^/docs/mcp/$", RouteSpec("docs-mcp", 86400)),
@@ -159,6 +175,9 @@ _EXCLUDED_PATHS: frozenset[str] = frozenset(
         "/favicon.ico",
         "/games/",
         "/mcp",
+        "/offline/",
+        "/site.webmanifest",
+        "/sw.js",
     },
 )
 _EXCLUDED_PREFIXES: tuple[str, ...] = (
@@ -222,7 +241,7 @@ def read_versions(names: tuple[str, ...]) -> dict[str, str]:
     key_map: dict[str, str] = {version_key(name): name for name in unique}
     try:
         values: dict[str, str] = _cache().get_many(key_map)
-    except Exception as exc:  # ruff: ignore[blind-except]
+    except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]
         log_cache_error("get_many", exc)
         return dict.fromkeys(unique, "0")
 
@@ -244,7 +263,7 @@ def bump_version(*names: str) -> None:
             {version_key(name): uuid.uuid4().hex for name in unique},
             timeout=None,
         )
-    except Exception as exc:  # ruff: ignore[blind-except]
+    except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]
         log_cache_error("set_many", exc)
 
 
@@ -312,6 +331,8 @@ def normalize_query(query_string: str) -> str | None:
             continue
         if key not in _ALLOWED_QUERY_PARAMS:
             return None
+        if key == "tab" and value not in _ALLOWED_TAB_VALUES:
+            return None
         kept.append((key, value))
 
     kept.sort()
@@ -367,7 +388,7 @@ def load_page(key: str) -> CachedPage | None:
     """
     try:
         page: CachedPage | None = _cache().get(key)
-    except Exception as exc:  # ruff: ignore[blind-except]
+    except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]
         log_cache_error("get", exc)
         return None
 
@@ -377,7 +398,7 @@ def load_page(key: str) -> CachedPage | None:
         # Unknown entry shape (for example after a deploy): treat as a miss.
         try:
             _cache().delete(key)
-        except Exception as exc:  # ruff: ignore[blind-except]
+        except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]
             log_cache_error("delete", exc)
     return None
 
@@ -441,7 +462,7 @@ def store_page(key: str, response: HttpResponse, ttl: int) -> bool:
 
     try:
         _cache().set(key, entry, timeout=ttl)
-    except Exception as exc:  # ruff: ignore[blind-except]
+    except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]
         log_cache_error("set", exc)
         return False
     return True

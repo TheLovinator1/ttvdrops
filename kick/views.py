@@ -26,6 +26,7 @@ from core.campaign_timing import format_minutes_range
 from core.discord_embed import KICK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.seo import build_meta_description
+from core.tabs import get_selected_tab
 from kick.models import KickCategory
 from kick.models import KickDropCampaign
 from kick.models import KickOrganization
@@ -968,6 +969,11 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
             "channels": channels,
             "now": now,
             "campaign_progress_percent": campaign_progress_percent,
+            "selected_tab": get_selected_tab(
+                request,
+                default="campaign",
+                allowed=frozenset({"campaign", "json"}),
+            ),
             "breadcrumb_schema": breadcrumb_schema,
             "technical_details_json": json.dumps(
                 technical_details,
@@ -1254,6 +1260,11 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
             "last_campaign_end_at": last_campaign_end_at,
             "average_gap_days": average_gap_days,
             "now": now,
+            "selected_tab": get_selected_tab(
+                request,
+                default="campaign",
+                allowed=frozenset({"campaign", "json"}),
+            ),
             "breadcrumb_schema": breadcrumb_schema,
             "technical_details_json": json.dumps(
                 technical_details,
@@ -1320,6 +1331,11 @@ def organization_list_view(request: HttpRequest) -> HttpResponse:
         "kick/org_list.html",
         {
             "orgs": orgs,
+            "selected_tab": get_selected_tab(
+                request,
+                default="cards",
+                allowed=frozenset({"cards", "list"}),
+            ),
             **seo_context,
         },
     )
@@ -1483,6 +1499,11 @@ def organization_detail_view(
             "org": org,
             "campaigns": campaigns,
             "now": now,
+            "selected_tab": get_selected_tab(
+                request,
+                default="campaign",
+                allowed=frozenset({"campaign", "json"}),
+            ),
             "breadcrumb_schema": breadcrumb_schema,
             "technical_details_json": json.dumps(
                 technical_details,

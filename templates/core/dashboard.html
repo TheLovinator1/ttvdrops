@@ -55,26 +55,8 @@
             <h2 class="dashboard-toc-title">On this page</h2>
                     <nav aria-label="On this page">
                         {% if campaigns_by_game %}
-                            <ul>
-                                {% for game_id, game_data in campaigns_by_game.items %}
-                                    <li>
-                                        <a class="dashboard-toc-game"
-                                           href="#twitch-game-article-{{ game_id }}"
-                                           title="{{ game_data.name }}"
-                                           aria-label="Jump to Twitch game {{ game_data.name }} section">{{ game_data.name }}</a>
-                                        {% if game_data.campaigns %}
-                                            <ul class="dashboard-toc-sub">
-                                                {% for campaign_data in game_data.campaigns %}
-                                                    <li>
-                                                        <a href="#twitch-campaign-{{ campaign_data.campaign.twitch_id }}"
-                                                           title="{{ campaign_data.campaign.clean_name }}"
-                                                           aria-label="Jump to Twitch campaign {{ game_data.name }}: {{ campaign_data.campaign.clean_name }}">{{ campaign_data.campaign.clean_name }}</a>
-                                                    </li>
-                                                {% endfor %}
-                                            </ul>
-                                        {% endif %}
-                                    </li>
-                                {% endfor %}
+                            <ul data-dashboard-twitch-toc>
+                                {% include "twitch/includes/dashboard_toc_games.html" %}
                             </ul>
                         {% endif %}
                         {% if active_reward_campaigns %}
@@ -130,9 +112,12 @@
                         {% include "includes/link_footer.html" with rss_url_name="core:campaign_feed" atom_url_name="core:campaign_feed_atom" discord_url_name="core:campaign_feed_discord" api_url_name="api-v1:twitch-api-v1_list_campaigns" docs_url_name="core:docs_rss" link_context="Twitch campaigns" %}
                     </header>
                     {% if campaigns_by_game %}
-                        {% for game_id, game_data in campaigns_by_game.items %}
-                            {% include "twitch/includes/dashboard_game.html" with game_id=game_id game_data=game_data %}
-                        {% endfor %}
+                        <div id="twitch-campaigns-list" data-dashboard-twitch-list>
+                            {% for game_id, game_data in campaigns_by_game.items %}
+                                {% include "twitch/includes/dashboard_game.html" with game_id=game_id game_data=game_data %}
+                            {% endfor %}
+                        </div>
+                        {% include "twitch/includes/dashboard_pagination.html" %}
                     {% else %}
                         <p>No active Twitch campaigns at the moment.</p>
                     {% endif %}
@@ -171,3 +156,111 @@
         </div>
     </div>
 {% endblock content %}
+
+{% block extra_scripts %}
+    <script>
+        (() => {
+            const list = document.querySelector("[data-dashboard-twitch-list]");
+            if (!list || !("IntersectionObserver" in window) || !("fetch" in window)) {
+                return;
+            }
+
+            let pagination = document.querySelector("[data-dashboard-pagination]");
+            if (!pagination) {
+                return;
+            }
+
+            const toc = document.querySelector("[data-dashboard-twitch-toc]");
+            let loading = false;
+            let observer;
+
+            const loadNext = async () => {
+                if (loading || !pagination) {
+                    return false;
+                }
+                const nextPage = pagination.dataset.nextPage;
+                const partialUrl = pagination.dataset.partialUrl;
+                if (!nextPage || !partialUrl) {
+                    return false;
+                }
+
+                loading = true;
+                pagination.dataset.loading = "true";
+                try {
+                    const separator = partialUrl.includes("?") ? "&" : "?";
+                    const response = await fetch(
+                        `${partialUrl}${separator}page=${encodeURIComponent(nextPage)}`,
+                        { headers: { "X-Requested-With": "fetch" } },
+                    );
+                    if (!response.ok) {
+                        return false;
+                    }
+
+                    const wrapper = document.createElement("div");
+                    wrapper.innerHTML = await response.text();
+                    const games = wrapper.querySelector("[data-dashboard-games]");
+                    const nextPagination = wrapper.querySelector("[data-dashboard-pagination]");
+                    const tocItems = wrapper.querySelector("template[data-dashboard-toc-items]");
+
+                    if (games) {
+                        list.insertAdjacentHTML("beforeend", games.innerHTML);
+                    }
+                    if (toc && tocItems) {
+                        toc.append(tocItems.content.cloneNode(true));
+                    }
+                    if (nextPagination) {
+                        pagination.replaceWith(nextPagination);
+                        pagination = nextPagination;
+                        observeNext();
+                    }
+                    return true;
+                } catch (error) {
+                    console.warn("Failed to load more campaigns", error);
+                    return false;
+                } finally {
+                    loading = false;
+                    if (pagination) {
+                        delete pagination.dataset.loading;
+                    }
+                }
+            };
+
+            const observeNext = () => {
+                if (observer) {
+                    observer.disconnect();
+                }
+                if (!pagination) {
+                    return;
+                }
+                const nextLink = pagination.querySelector("[data-dashboard-next]");
+                if (!nextLink) {
+                    return;
+                }
+                observer = new IntersectionObserver(
+                    (entries) => {
+                        if (entries.some((entry) => entry.isIntersecting)) {
+                            loadNext();
+                        }
+                    },
+                    { rootMargin: "400px 0px" },
+                );
+                observer.observe(nextLink);
+            };
+
+            document.addEventListener("click", (event) => {
+                const nextLink = event.target.closest("[data-dashboard-next]");
+                if (!nextLink || !pagination) {
+                    return;
+                }
+                event.preventDefault();
+                loadNext().then((loaded) => {
+                    if (!loaded) {
+                        window.location.assign(nextLink.href);
+                    }
+                });
+            });
+
+            observeNext();
+        })();
+    </script>
+{% endblock extra_scripts %}

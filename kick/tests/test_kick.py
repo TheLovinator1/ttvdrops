@@ -1126,6 +1126,29 @@ class KickCampaignDetailViewTest(TestCase):
         )
         assert response.status_code == 404
 
+    def test_campaign_detail_tabs_are_server_rendered_for_no_javascript(
+        self,
+    ) -> None:
+        """JSON tab should be a real link and its panel should render server-side."""
+        campaign: KickDropCampaign = self._make_campaign()
+        url: str = reverse(
+            "kick:campaign_detail",
+            kwargs={"kick_id": campaign.kick_id},
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(f"{url}?tab=json")
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert 'href="?tab=json"' in content
+        campaign_markup: str = content.split('id="campaign-panel"', 1)[1].split(
+            ">",
+            1,
+        )[0]
+        json_markup: str = content.split('id="json-panel"', 1)[1].split(">", 1)[0]
+        assert "hidden" in campaign_markup
+        assert "hidden" not in json_markup
+
 
 class KickCategoryListViewTest(TestCase):
     """Tests for the kick category list view."""
@@ -1254,6 +1277,26 @@ class KickCategoryDetailViewTest(TestCase):
         assert 'id="empty-status-message"' in upcoming_content
         assert "No upcoming campaigns" in upcoming_content
 
+    def test_category_detail_tabs_are_server_rendered_for_no_javascript(
+        self,
+    ) -> None:
+        """JSON tab should be a real link and its panel should render server-side."""
+        cat: KickCategory = self._make_category()
+        url: str = reverse("kick:game_detail", kwargs={"kick_id": cat.kick_id})
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(f"{url}?tab=json")
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert 'href="?tab=json"' in content
+        campaign_markup: str = content.split('id="campaign-panel"', 1)[1].split(
+            ">",
+            1,
+        )[0]
+        json_markup: str = content.split('id="json-panel"', 1)[1].split(">", 1)[0]
+        assert "hidden" in campaign_markup
+        assert "hidden" not in json_markup
+
 
 class KickOrganizationListViewTest(TestCase):
     """Tests for the kick organization list view."""
@@ -1275,6 +1318,32 @@ class KickOrganizationListViewTest(TestCase):
             reverse("kick:organization_list"),
         )
         assert org.name in response.content.decode()
+
+    def test_organization_list_tabs_are_server_rendered_for_no_javascript(
+        self,
+    ) -> None:
+        """List tab should be a real link and its panel should render server-side."""
+        KickOrganization.objects.create(
+            kick_id="org-list-tab-1",
+            name="List Tab Org",
+        )
+        url: str = reverse("kick:organization_list")
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(f"{url}?tab=list")
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert 'href="?tab=list"' in content
+        cards_markup: str = content.split('id="org-cards-panel"', 1)[1].split(
+            ">",
+            1,
+        )[0]
+        list_markup: str = content.split('id="org-list-panel"', 1)[1].split(
+            ">",
+            1,
+        )[0]
+        assert "hidden" in cards_markup
+        assert "hidden" not in list_markup
 
 
 class KickOrganizationDetailViewTest(TestCase):
@@ -1315,6 +1384,29 @@ class KickOrganizationDetailViewTest(TestCase):
             reverse("kick:organization_detail", kwargs={"kick_id": org.kick_id}),
         )
         assert org.name in response.content.decode()
+
+    def test_organization_detail_tabs_are_server_rendered_for_no_javascript(
+        self,
+    ) -> None:
+        """JSON tab should be a real link and its panel should render server-side."""
+        org: KickOrganization = self._make_org()
+        url: str = reverse(
+            "kick:organization_detail",
+            kwargs={"kick_id": org.kick_id},
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(f"{url}?tab=json")
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert 'href="?tab=json"' in content
+        campaign_markup: str = content.split('id="campaign-panel"', 1)[1].split(
+            ">",
+            1,
+        )[0]
+        json_markup: str = content.split('id="json-panel"', 1)[1].split(">", 1)[0]
+        assert "hidden" in campaign_markup
+        assert "hidden" not in json_markup
 
     def test_organization_detail_has_rich_seo(self) -> None:
         """Organization detail SEO should summarize its campaigns and rewards."""

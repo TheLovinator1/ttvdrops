@@ -790,7 +790,7 @@ def get_campaign(request: HttpRequest, twitch_id: str) -> V1DropCampaignDetailSc
 
 
 @api.get("/benefits/", response=V1BenefitListSchema)
-def list_benefits(  # ruff:ignore[too-many-positional-arguments]
+def list_benefits(  # ruff:ignore[too-many-positional-parameters]
     request: HttpRequest,
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,

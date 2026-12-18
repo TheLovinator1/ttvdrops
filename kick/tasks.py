@@ -9,7 +9,7 @@ logger = logging.getLogger("ttvdrops.tasks")
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=120)
-def import_kick_drops(self) -> None:  # ruff:ignore[missing-type-function-argument]
+def import_kick_drops(self) -> None:  # ruff:ignore[unannotated-parameter]
     """Fetch and upsert Kick drop campaigns from the public API."""
     try:
         call_command("import_kick_drops")

@@ -2301,6 +2301,240 @@ class TestChannelListView:
         assert "game" in response.context
 
     @pytest.mark.django_db
+    def test_game_detail_benefits_tab_shows_only_deduplicated_benefit_art(
+        self,
+        client: Client,
+    ) -> None:
+        """The images tab should show benefit art only, deduplicated by benefit."""
+        now: datetime.datetime = timezone.now()
+        game: Game = Game.objects.create(
+            twitch_id="game-gallery",
+            name="Game Gallery",
+            display_name="Game Gallery",
+        )
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="game-gallery-campaign",
+            name="Gallery Campaign",
+            game=game,
+            operation_names=[],
+            image_url="https://example.com/campaign.png",
+            start_at=now - timedelta(hours=1),
+            end_at=now + timedelta(hours=1),
+        )
+        benefit: DropBenefit = DropBenefit.objects.create(
+            twitch_id="game-gallery-benefit",
+            name="Gallery Benefit",
+            image_asset_url="https://example.com/benefit.png",
+        )
+        for index in range(2):
+            drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+                twitch_id=f"game-gallery-drop-{index}",
+                name=f"Gallery Drop {index}",
+                campaign=campaign,
+            )
+            drop.benefits.add(benefit)
+        reward_campaign: RewardCampaign = RewardCampaign.objects.create(
+            twitch_id="game-gallery-reward-campaign",
+            name="Gallery Reward Campaign",
+            game=game,
+            image_url="https://example.com/reward.png",
+            starts_at=now - timedelta(hours=1),
+            ends_at=now + timedelta(hours=1),
+        )
+
+        url: str = reverse("twitch:game_detail", args=[game.twitch_id])
+        response: _MonkeyPatchedWSGIResponse = client.get(url)
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert 'data-tab-name="benefits"' in content
+        benefits_panel: str = content.split('id="benefits-panel"', 1)[1].split(
+            'id="history-panel"',
+            1,
+        )[0]
+
+        assert (
+            reverse("twitch:benefit_detail", args=[benefit.twitch_id]) in benefits_panel
+        )
+        assert (
+            reverse("twitch:campaign_detail", args=[campaign.twitch_id])
+            not in benefits_panel
+        )
+        assert (
+            reverse("twitch:reward_campaign_detail", args=[reward_campaign.twitch_id])
+            not in benefits_panel
+        )
+
+        gallery_items: list[dict[str, str]] = response.context["gallery_items"]
+        assert len(gallery_items) == 1
+        assert gallery_items[0]["kind"] == "Benefit"
+        assert gallery_items[0]["title"] == benefit.name
+
+    @pytest.mark.django_db
+    def test_game_detail_history_tab_loads_lazily(
+        self,
+        client: Client,
+    ) -> None:
+        """History stays out of the initial game page and loads from its own URL."""
+        game: Game = Game.objects.create(
+            twitch_id="game-lazy-history",
+            name="Lazy History Game",
+            display_name="Lazy History Game",
+        )
+        for index in range(5):
+            campaign: DropCampaign = DropCampaign.objects.create(
+                twitch_id=f"game-lazy-history-campaign-{index}",
+                name=f"Lazy History Campaign {index}",
+                game=game,
+                operation_names=[],
+            )
+            drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+                twitch_id=f"game-lazy-history-drop-{index}",
+                name=f"Lazy History Drop {index}",
+                campaign=campaign,
+            )
+            benefit: DropBenefit = DropBenefit.objects.create(
+                twitch_id=f"game-lazy-history-benefit-{index}",
+                name=f"Lazy History Benefit {index}",
+                image_asset_url=f"https://example.com/benefit-{index}.png",
+            )
+            drop.benefits.add(benefit)
+
+        url: str = reverse("twitch:game_detail", args=[game.twitch_id])
+        with CaptureQueriesContext(connection) as queries:
+            response: _MonkeyPatchedWSGIResponse = client.get(url)
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert "Loading history…" in content
+        assert reverse("twitch:game_history_tab", args=[game.twitch_id]) in content
+        assert (
+            f'href="{reverse("twitch:game_history", args=[game.twitch_id])}"' in content
+        )
+        assert len(queries.captured_queries) <= 8
+        event_tables: tuple[str, ...] = (
+            "twitch_gameevent",
+            "twitch_dropcampaignevent",
+            "twitch_rewardcampaignevent",
+            "twitch_dropbenefitevent",
+            "twitch_gameownerevent",
+        )
+        queried_sql: str = "\n".join(
+            query_info["sql"].lower() for query_info in queries.captured_queries
+        )
+        assert not any(table in queried_sql for table in event_tables)
+
+        fragment_url: str = reverse("twitch:game_history_tab", args=[game.twitch_id])
+        fragment: _MonkeyPatchedWSGIResponse = client.get(fragment_url)
+        assert fragment.status_code == 200
+        fragment_content: str = fragment.content.decode()
+        assert "Change log" in fragment_content
+        assert "Loading history…" not in fragment_content
+
+    @pytest.mark.django_db
+    def test_other_detail_pages_load_history_lazily(
+        self,
+        client: Client,
+    ) -> None:
+        """Organization, campaign, channel, and reward pages defer history too."""
+        now: datetime.datetime = timezone.now()
+        organization: Organization = Organization.objects.create(
+            twitch_id="lazy-history-org",
+            name="Lazy History Org",
+        )
+        game: Game = Game.objects.create(
+            twitch_id="lazy-history-org-game",
+            name="Lazy History Org Game",
+            display_name="Lazy History Org Game",
+        )
+        game.owners.add(organization)
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="lazy-history-campaign",
+            name="Lazy History Campaign",
+            game=game,
+            operation_names=[],
+            start_at=now - timedelta(hours=1),
+            end_at=now + timedelta(hours=1),
+        )
+        TimeBasedDrop.objects.create(
+            twitch_id="lazy-history-campaign-drop",
+            name="Lazy History Campaign Drop",
+            campaign=campaign,
+        ).benefits.add(
+            DropBenefit.objects.create(
+                twitch_id="lazy-history-campaign-benefit",
+                name="Lazy History Campaign Benefit",
+                image_asset_url="https://example.com/benefit.png",
+            ),
+        )
+        reward_campaign: RewardCampaign = RewardCampaign.objects.create(
+            twitch_id="lazy-history-reward",
+            name="Lazy History Reward",
+            game=game,
+            starts_at=now - timedelta(hours=1),
+            ends_at=now + timedelta(hours=1),
+        )
+        channel: Channel = Channel.objects.create(
+            twitch_id="lazy-history-channel",
+            name="lazyhistorychannel",
+            display_name="Lazy History Channel",
+        )
+        campaign.allow_channels.add(channel)
+
+        cases: list[tuple[str, str, str, str]] = [
+            (
+                "twitch:organization_detail",
+                organization.twitch_id,
+                "twitch:organization_history_tab",
+                "twitch:organization_history",
+            ),
+            (
+                "twitch:campaign_detail",
+                campaign.twitch_id,
+                "twitch:campaign_history_tab",
+                "twitch:campaign_history",
+            ),
+            (
+                "twitch:channel_detail",
+                channel.twitch_id,
+                "twitch:channel_history_tab",
+                "twitch:channel_history",
+            ),
+            (
+                "twitch:reward_campaign_detail",
+                reward_campaign.twitch_id,
+                "twitch:reward_campaign_history_tab",
+                "twitch:reward_campaign_history",
+            ),
+        ]
+        event_tables: tuple[str, ...] = (
+            "twitch_gameevent",
+            "twitch_dropcampaignevent",
+            "twitch_rewardcampaignevent",
+            "twitch_dropbenefitevent",
+            "twitch_gameownerevent",
+        )
+
+        for detail_name, identifier, tab_name, history_name in cases:
+            with CaptureQueriesContext(connection) as queries:
+                response: _MonkeyPatchedWSGIResponse = client.get(
+                    reverse(detail_name, args=[identifier]),
+                )
+            assert response.status_code == 200, detail_name
+            content: str = response.content.decode()
+            assert "Loading history…" in content, detail_name
+            tab_url: str = reverse(tab_name, args=[identifier])
+            history_url: str = reverse(history_name, args=[identifier])
+            assert tab_url in content, detail_name
+            assert f'href="{history_url}"' in content, detail_name
+            queried_sql: str = "\n".join(
+                query_info["sql"].lower() for query_info in queries.captured_queries
+            )
+            assert not any(table in queried_sql for table in event_tables), detail_name
+
+            fragment: _MonkeyPatchedWSGIResponse = client.get(tab_url)
+            assert fragment.status_code == 200, detail_name
+            assert "Change log" in fragment.content.decode(), detail_name
+
+    @pytest.mark.django_db
     def test_game_detail_status_tabs_filter_campaigns(
         self,
         client: Client,
@@ -5889,6 +6123,39 @@ class TestTwitchEndpointSEO:
             urls: list[str] = [item["item"] for item in crumbs["itemListElement"]]
             assert urls[0] == "https://ttvdrops.lovinator.space/"
             assert all("/twitch/" in url for url in urls[1:])
+
+    def test_detail_tabs_are_server_rendered_for_no_javascript(
+        self,
+        client: Client,
+        seo_objects: dict[str, Any],
+    ) -> None:
+        """Selected tabs render visible without JavaScript and remain real links."""
+        cases: list[tuple[str, str, str, str]] = [
+            ("game_detail", "game", "campaign-panel", "json-panel"),
+            ("organization_detail", "org", "campaign-panel", "json-panel"),
+            ("campaign_detail", "campaign", "campaign-panel", "technical-panel"),
+            ("reward_campaign_detail", "reward", "rewards-panel", "json-panel"),
+            ("channel_detail", "channel", "campaign-panel", "json-panel"),
+        ]
+
+        for name, object_key, default_panel, json_panel in cases:
+            obj = seo_objects[object_key]
+            url: str = reverse(f"twitch:{name}", args=[obj.twitch_id])
+            response: _MonkeyPatchedWSGIResponse = client.get(f"{url}?tab=json")
+            assert response.status_code == 200, name
+            content: str = response.content.decode()
+            assert 'href="?tab=json"' in content, name
+
+            default_markup: str = content.split(
+                f'id="{default_panel}"',
+                1,
+            )[1].split(">", 1)[0]
+            json_markup: str = content.split(
+                f'id="{json_panel}"',
+                1,
+            )[1].split(">", 1)[0]
+            assert "hidden" in default_markup, name
+            assert "hidden" not in json_markup, name
 
     def test_benefit_breadcrumb_uses_campaign_parent(
         self,

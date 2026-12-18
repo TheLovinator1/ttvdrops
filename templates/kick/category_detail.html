@@ -93,24 +93,27 @@
         </div>
     </header>
     <div class="page-tabs" role="tablist" aria-label="Game sections">
-        <button type="button"
-                class="page-tab"
-                id="campaign-tab"
-                role="tab"
-                aria-selected="true"
-                aria-controls="campaign-panel"
-                data-tab-target="campaign-panel"
-                data-tab-name="campaign">Campaigns</button>
-        <button type="button"
-                class="page-tab"
-                id="json-tab"
-                role="tab"
-                aria-selected="false"
-                aria-controls="json-panel"
-                data-tab-target="json-panel"
-                data-tab-name="json">JSON</button>
+        <a class="page-tab"
+           id="campaign-tab"
+           role="tab"
+           aria-selected="{% if selected_tab == 'campaign' %}true{% else %}false{% endif %}"
+           aria-controls="campaign-panel"
+           href="{% querystring tab=None %}"
+           data-tab-target="campaign-panel"
+           data-tab-name="campaign">Campaigns</a>
+        <a class="page-tab"
+           id="json-tab"
+           role="tab"
+           aria-selected="{% if selected_tab == 'json' %}true{% else %}false{% endif %}"
+           aria-controls="json-panel"
+           href="{% querystring tab='json' %}"
+           data-tab-target="json-panel"
+           data-tab-name="json">JSON</a>
     </div>
-    <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
+    <div id="campaign-panel"
+         role="tabpanel"
+         aria-labelledby="campaign-tab"
+         {% if selected_tab != "campaign" %}hidden{% endif %}>
         <section aria-labelledby="campaign-history-heading">
             <h3 id="campaign-history-heading">Campaign history</h3>
             <p>
@@ -195,7 +198,10 @@
             <p>No campaigns found for this game.</p>
         {% endif %}
     </div>
-    <div id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
+    <div id="json-panel"
+         role="tabpanel"
+         aria-labelledby="json-tab"
+         {% if selected_tab != "json" %}hidden{% endif %}>
         <section aria-labelledby="technical-heading">
             <h3 id="technical-heading">Technical details</h3>
             <pre><code>{{ technical_details_json }}</code></pre>

@@ -166,32 +166,36 @@
         <div class="page-tabs"
              role="tablist"
              aria-label="Reward campaign sections">
-            <button type="button"
-                    class="page-tab"
-                    id="rewards-tab"
-                    role="tab"
-                    aria-selected="true"
-                    aria-controls="rewards-panel"
-                    data-tab-target="rewards-panel"
-                    data-tab-name="rewards">Rewards</button>
-            <button type="button"
-                    class="page-tab"
-                    id="history-tab"
-                    role="tab"
-                    aria-selected="false"
-                    aria-controls="history-panel"
-                    data-tab-target="history-panel"
-                    data-tab-name="history">History{% if history_events %} ({{ history_events|length }}){% endif %}</button>
-            <button type="button"
-                    class="page-tab"
-                    id="json-tab"
-                    role="tab"
-                    aria-selected="false"
-                    aria-controls="json-panel"
-                    data-tab-target="json-panel"
-                    data-tab-name="json">JSON</button>
+            <a class="page-tab"
+               id="rewards-tab"
+               role="tab"
+               aria-selected="{% if selected_tab == 'rewards' %}true{% else %}false{% endif %}"
+               aria-controls="rewards-panel"
+               href="{% querystring tab=None %}"
+               data-tab-target="rewards-panel"
+               data-tab-name="rewards">Rewards</a>
+            <a class="page-tab"
+               id="history-tab"
+               role="tab"
+               aria-selected="{% if selected_tab == 'history' %}true{% else %}false{% endif %}"
+               aria-controls="history-panel"
+               href="{% url 'twitch:reward_campaign_history' reward_campaign.twitch_id %}"
+               data-tab-target="history-panel"
+               data-tab-name="history"
+               data-tab-src="{% url 'twitch:reward_campaign_history_tab' reward_campaign.twitch_id %}">History</a>
+            <a class="page-tab"
+               id="json-tab"
+               role="tab"
+               aria-selected="{% if selected_tab == 'json' %}true{% else %}false{% endif %}"
+               aria-controls="json-panel"
+               href="{% querystring tab='json' %}"
+               data-tab-target="json-panel"
+               data-tab-name="json">JSON</a>
         </div>
-        <div id="rewards-panel" role="tabpanel" aria-labelledby="rewards-tab">
+        <div id="rewards-panel"
+             role="tabpanel"
+             aria-labelledby="rewards-tab"
+             {% if selected_tab != "rewards" %}hidden{% endif %}>
             <section aria-labelledby="rewards-title">
                 <h3 id="rewards-title">Rewards (<data value="{{ rewards|length }}">{{ rewards|length }}</data>)</h3>
                 {% if rewards %}
@@ -269,21 +273,24 @@
         <div id="history-panel"
              role="tabpanel"
              aria-labelledby="history-tab"
-             hidden>
+             {% if selected_tab != "history" %}hidden{% endif %}>
             <section aria-labelledby="history-heading">
                 <header>
                     <h3 id="history-heading">Change log</h3>
                     <p>Tracked changes for {{ reward_campaign.name }}, newest first. <a href="{% url 'twitch:reward_campaign_history' reward_campaign.twitch_id %}">View full history →</a></p>
                 </header>
-                {% if history_events %}
-                    {% include "twitch/includes/history_table.html" with events=history_events %}
-                {% else %}
-                    <h4>No history events</h4>
-                    <p>No changes have been recorded for this reward campaign yet.</p>
-                {% endif %}
+                <p>Loading history…</p>
+                <noscript>
+                    <p>
+                        <a href="{% url 'twitch:reward_campaign_history' reward_campaign.twitch_id %}">View the full change history</a>
+                    </p>
+                </noscript>
             </section>
         </div>
-        <div id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
+        <div id="json-panel"
+             role="tabpanel"
+             aria-labelledby="json-tab"
+             {% if selected_tab != "json" %}hidden{% endif %}>
             <section aria-labelledby="technical-heading">
                 <h3 id="technical-heading">Technical details</h3>
                 <pre><code>{{ technical_details_json }}</code></pre>

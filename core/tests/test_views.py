@@ -13,6 +13,8 @@ from core.views import _build_base_url
 from kick.models import KickCategory
 from kick.models import KickDropCampaign
 from kick.models import KickOrganization
+from twitch.models import DropCampaign
+from twitch.models import Game
 from twitch.models import Reward
 from twitch.models import RewardCampaign
 
@@ -220,3 +222,74 @@ class TestCoreDashboardLatestCampaign(TestCase):
 
         assert response.status_code == 200
         assert "No campaigns have been added yet." in content
+
+
+class TestCoreDashboardPagination(TestCase):
+    """Tests for no-JS pagination and the fetch/htmx campaign fragment."""
+
+    def _create_active_campaigns(self, count: int) -> list[DropCampaign]:
+        now = timezone.now()
+        campaigns: list[DropCampaign] = []
+        for index in range(count):
+            game: Game = Game.objects.create(
+                twitch_id=f"pagination-game-{index}",
+                name=f"Pagination Game {index + 1:02d}",
+                display_name=f"Pagination Game {index + 1:02d}",
+                slug=f"pagination-game-{index}",
+            )
+            campaigns.append(
+                DropCampaign.objects.create(
+                    twitch_id=f"pagination-campaign-{index}",
+                    name=f"Pagination Campaign {index + 1:02d}",
+                    game=game,
+                    start_at=now - timedelta(minutes=index + 1),
+                    end_at=now + timedelta(hours=1),
+                ),
+            )
+        return campaigns
+
+    def test_dashboard_paginates_games_with_working_links(self) -> None:
+        """Page 1 links to page 2, and page 2 renders through normal requests."""
+        self._create_active_campaigns(13)
+
+        first_response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("core:dashboard"),
+        )
+        first_content: str = first_response.content.decode()
+
+        assert first_response.status_code == 200
+        assert "Pagination Game 01" in first_content
+        assert "Pagination Game 13" not in first_content
+        assert 'href="/?page=2"' in first_content
+        assert "data-dashboard-next" in first_content
+        assert "data-dashboard-prev" not in first_content
+
+        second_response: _MonkeyPatchedWSGIResponse = self.client.get(
+            f"{reverse('core:dashboard')}?page=2",
+        )
+        second_content: str = second_response.content.decode()
+
+        assert second_response.status_code == 200
+        assert "Pagination Game 13" in second_content
+        assert "Pagination Game 01" not in second_content
+        assert 'href="/?page=1"' in second_content
+        assert "data-dashboard-prev" in second_content
+
+    def test_partial_fragment_contains_only_next_page(self) -> None:
+        """The fetch fragment returns campaign markup and pagination metadata."""
+        self._create_active_campaigns(13)
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("core:dashboard_twitch_campaigns_partial"),
+            {"page": 2},
+        )
+        content: str = response.content.decode()
+
+        assert response.status_code == 200
+        assert "Pagination Game 13" in content
+        assert "Pagination Game 01" not in content
+        assert "<html" not in content
+        assert "data-dashboard-games" in content
+        assert "data-dashboard-pagination" in content
+        assert "data-dashboard-toc-items" in content
+        assert "data-dashboard-prev" not in content

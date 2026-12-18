@@ -37,7 +37,7 @@ class Command(BaseCommand):
             help="Path to directory to watch for JSON files",
         )
 
-    def handle(self, *args, **options) -> None:  # ruff:ignore[unused-method-argument]
+    def handle(self, *args, **options) -> None:  # ruff:ignore[unused-method-parameter]
         """Main entry point for the watch command.
 
         Args:

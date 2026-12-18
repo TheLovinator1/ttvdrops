@@ -284,6 +284,41 @@ class ChzzkDashboardViewTests(TestCase):
         ]
         assert len(reward_queries) == 1
 
+    def test_campaign_detail_tabs_are_server_rendered_for_no_javascript(
+        self,
+    ) -> None:
+        """JSON tab should be a real link and its panel should render server-side."""
+        now: datetime = timezone.now()
+        campaign: ChzzkCampaign = ChzzkCampaign.objects.create(
+            campaign_no=2003,
+            title="Campaign Tab Test",
+            description="",
+            category_type="game",
+            category_id="1",
+            category_value="TestGame",
+            service_id="chzzk",
+            state="ACTIVE",
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=1),
+            has_ios_based_reward=False,
+            drops_campaign_not_started=False,
+            source_api="unit-test",
+        )
+        url: str = reverse("chzzk:campaign_detail", args=[campaign.campaign_no])
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(f"{url}?tab=json")
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert 'href="?tab=json"' in content
+        campaign_markup: str = content.split('id="campaign-panel"', 1)[1].split(
+            ">",
+            1,
+        )[0]
+        json_markup: str = content.split('id="json-panel"', 1)[1].split(">", 1)[0]
+        assert "hidden" in campaign_markup
+        assert "hidden" not in json_markup
+
     def test_campaign_feed_only_includes_campaigns_with_raw_json(self) -> None:
         """Test that the RSS feed only includes campaigns with raw JSON data."""
         now: datetime = timezone.now()

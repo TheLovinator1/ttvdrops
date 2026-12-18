@@ -22,6 +22,7 @@ RSS/Atom feeds. Historical campaign data is available as
 - **Historical archive**: Past campaigns remain searchable and downloadable
 - **Search and browse**: Find campaigns by game, organization, channel, or reward
 - **Open data**: All data is freely available under CC0
+- **Installable app**: Install the site as a progressive web app from your browser
 
 ## MCP server
 

@@ -9,7 +9,7 @@ logger: logging.Logger = logging.getLogger("ttvdrops.tasks")
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
-def submit_indexnow_task(self) -> None:  # ruff:ignore[missing-type-function-argument]
+def submit_indexnow_task(self) -> None:  # ruff:ignore[unannotated-parameter]
     """Submit all site URLs to the IndexNow search index."""
     try:
         call_command("submit_indexnow")
@@ -19,7 +19,7 @@ def submit_indexnow_task(self) -> None:  # ruff:ignore[missing-type-function-arg
 
 @shared_task(bind=True, max_retries=5, default_retry_delay=60)
 def publish_bluesky_post(
-    self,  # ruff:ignore[missing-type-function-argument]
+    self,  # ruff:ignore[unannotated-parameter]
     platform: str,
     drop_id: str,
 ) -> None:

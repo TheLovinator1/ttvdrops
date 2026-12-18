@@ -238,7 +238,7 @@ class Command(BaseCommand):
                 file_name, file_field = futures[future]
                 try:
                     status, content = future.result()
-                except Exception as exc:  # ruff:ignore[blind-except]
+                except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
                     self.stdout.write(
                         self.style.WARNING(
                             f"Failed to download image {file_name}: {exc}",
@@ -295,7 +295,7 @@ class Command(BaseCommand):
         """
         try:
             save_file_field(file_field, file_name, ContentFile(content))
-        except Exception as exc:  # ruff:ignore[blind-except]
+        except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
             self.stdout.write(
                 self.style.WARNING(f"Failed to save image {file_name}: {exc}"),
             )

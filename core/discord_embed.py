@@ -283,7 +283,7 @@ def _markdown_url(url: str) -> str:
     return url.replace("(", "%28").replace(")", "%29").replace(" ", "%20")
 
 
-def _make_payload(  # ruff:ignore[too-many-positional-arguments]
+def _make_payload(  # ruff:ignore[too-many-positional-parameters]
     title: str,
     description: str,
     image_url: str,

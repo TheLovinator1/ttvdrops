@@ -26,6 +26,7 @@ from core.campaign_timing import campaign_timing_stats
 from core.discord_embed import CHZZK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.seo import build_meta_description
+from core.tabs import get_selected_tab
 from twitch.feeds import TTVDropsBaseFeed
 
 if TYPE_CHECKING:
@@ -915,6 +916,11 @@ def campaign_detail_view(  # ruff:ignore[too-many-locals]
             "rewards": rewards,
             "now": now,
             "campaign_progress_percent": campaign_progress_percent,
+            "selected_tab": get_selected_tab(
+                request,
+                default="campaign",
+                allowed=frozenset({"campaign", "json"}),
+            ),
             "technical_details_json": json.dumps(
                 technical_details,
                 indent=2,

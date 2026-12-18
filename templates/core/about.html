@@ -9,20 +9,10 @@
     <header>
         <h1>About TTVDrops</h1>
         <p>
-            TTVDrops archives limited-time drops, rewards and campaigns from Twitch, Kick
-            and Chzzk. It keeps past campaigns searchable and provides RSS feeds and a JSON API
-            for updates.
+            TTVDrops tracks drops, rewards and campaigns from Twitch, Kick and Chzzk. Old
+            campaigns stay searchable, and there are RSS and Atom feeds plus a JSON API.
         </p>
     </header>
-    <article>
-        <h2>Features</h2>
-        <ul>
-            <li>Twitch, Kick and Chzzk campaign archives</li>
-            <li>RSS and Atom feeds</li>
-            <li>Search and historical data</li>
-            <li>Open data under CC0</li>
-        </ul>
-    </article>
     <article>
         <h2>Similar projects</h2>
         <ul>
@@ -37,7 +27,7 @@
     <article>
         <h2>Contact</h2>
         <ul>
-            <li>Email: <a href="mailto:tlovinator@gmail.com">tlovinator@gmail.com</a></li>
+            <li>Email: <a href="mailto:webmaster@lovinator.space">webmaster@lovinator.space</a></li>
             <li>Discord: <a href="https://discord.com/users/126462229892694018">TheLovinator</a></li>
             <li>GitHub: <a href="https://github.com/TheLovinator1/ttvdrops/issues/new">Open an issue</a></li>
         </ul>
@@ -45,17 +35,16 @@
     <article>
         <h2>Data and API</h2>
         <p>
-            Data is collected from public sources and may contain errors. Use at most one API
-            request per second, and prefer
-            <a href="{% url 'core:dataset_backups' %}">dataset downloads</a> for bulk analysis.
-            The service may limit or block abusive usage.
+            Data is collected from public sources, so it may have mistakes. Keep API requests to
+            one per second, and use <a href="{% url 'core:dataset_backups' %}">dataset downloads</a>
+            for bulk data.
         </p>
     </article>
     <article>
         <h2>License</h2>
         <p>
-            The <a href="https://github.com/TheLovinator1/ttvdrops">source code</a> is MIT
-            licensed. Collected data is released under CC0.
+            <a href="https://github.com/TheLovinator1/ttvdrops">Source code</a> is MIT licensed.
+            Data is CC0.
         </p>
     </article>
 {% endblock content %}

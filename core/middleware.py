@@ -82,7 +82,7 @@ class PageCacheMiddleware:
         cached_response: HttpResponse | None = None
         try:
             key, cached_response = self._read_cache(request, spec, match)
-        except Exception as exc:  # ruff: ignore[blind-except]
+        except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]
             log_cache_error("middleware", exc)
             key = None
 
@@ -96,7 +96,7 @@ class PageCacheMiddleware:
         stored: bool = False
         try:
             stored = store_page(key, response, spec.ttl)
-        except Exception as exc:  # ruff: ignore[blind-except]
+        except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]
             log_cache_error("store", exc)
 
         if not stored:

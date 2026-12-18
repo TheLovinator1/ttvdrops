@@ -35,14 +35,14 @@ def _enqueue(platform: str, drop_id: str) -> None:
             args=[platform, drop_id],
             countdown=10,
         )
-    except Exception:  # ruff:ignore[blind-except]
+    except Exception:  # ruff:ignore[catch-exception-or-base-exception]
         logger.debug("Could not queue Bluesky post for %s:%s", platform, drop_id)
 
 
 def on_campaign_saved(
     sender: Any,  # ruff:ignore[any-type]
     instance: Model,
-    created: bool,  # ruff:ignore[boolean-type-hint-positional-argument]
+    created: bool,  # ruff:ignore[boolean-annotated-positional-parameter]
     **kwargs: Any,  # ruff:ignore[any-type]
 ) -> None:
     """Queue a Bluesky post for newly created campaign records."""

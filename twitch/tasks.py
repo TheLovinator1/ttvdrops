@@ -23,7 +23,7 @@ logger: logging.Logger = logging.getLogger("ttvdrops.tasks")
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
-def scan_pending_twitch_files(self) -> None:  # ruff:ignore[missing-type-function-argument]
+def scan_pending_twitch_files(self) -> None:  # ruff:ignore[unannotated-parameter]
     """Scan TTVDROPS_PENDING_DIR for JSON files and dispatch an import task for each."""
     pending_dir: str = os.getenv("TTVDROPS_PENDING_DIR", "")
     if not pending_dir:
@@ -44,7 +44,7 @@ def scan_pending_twitch_files(self) -> None:  # ruff:ignore[missing-type-functio
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
-def import_twitch_file(self, file_path: str) -> None:  # ruff:ignore[missing-type-function-argument]
+def import_twitch_file(self, file_path: str) -> None:  # ruff:ignore[unannotated-parameter]
     """Import a single Twitch JSON drop file via BetterImportDrops logic."""
     from twitch.management.commands.better_import_drops import Command as Importer  # ruff:ignore[import-outside-top-level]
 
@@ -110,7 +110,7 @@ def _convert_to_modern_formats(source: Path) -> None:
 
     try:
         img = _open_and_prepare_image(source)
-    except Exception:  # ruff:ignore[blind-except]
+    except Exception:  # ruff:ignore[catch-exception-or-base-exception]
         logger.debug("Format conversion failed for %s.", source)
         return
 
@@ -147,7 +147,7 @@ def _save_modern_formats(img: Image, source: Path) -> None:
         out: Path = source.with_suffix(ext)
         try:
             img.save(out, fmt, quality=80)
-        except Exception:  # ruff:ignore[blind-except]
+        except Exception:  # ruff:ignore[catch-exception-or-base-exception]
             logger.debug("Could not convert %s to %s.", source, fmt)
 
 
@@ -157,7 +157,7 @@ def _save_modern_formats(img: Image, source: Path) -> None:
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
-def download_game_image(self, game_pk: int) -> None:  # ruff:ignore[missing-type-function-argument]
+def download_game_image(self, game_pk: int) -> None:  # ruff:ignore[unannotated-parameter]
     """Download and cache the box art image for a single Game."""
     from twitch.models import Game  # ruff:ignore[import-outside-top-level]
     from twitch.utils import is_twitch_box_art_url  # ruff:ignore[import-outside-top-level]
@@ -179,7 +179,7 @@ def download_game_image(self, game_pk: int) -> None:  # ruff:ignore[missing-type
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
-def download_campaign_image(self, campaign_pk: int) -> None:  # ruff:ignore[missing-type-function-argument]
+def download_campaign_image(self, campaign_pk: int) -> None:  # ruff:ignore[unannotated-parameter]
     """Download and cache the image for a single DropCampaign."""
     from twitch.models import DropCampaign  # ruff:ignore[import-outside-top-level]
 
@@ -198,7 +198,7 @@ def download_campaign_image(self, campaign_pk: int) -> None:  # ruff:ignore[miss
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
-def download_benefit_image(self, benefit_pk: int) -> None:  # ruff:ignore[missing-type-function-argument]
+def download_benefit_image(self, benefit_pk: int) -> None:  # ruff:ignore[unannotated-parameter]
     """Download and cache the image for a single DropBenefit."""
     from twitch.models import DropBenefit  # ruff:ignore[import-outside-top-level]
 
@@ -221,7 +221,7 @@ def download_benefit_image(self, benefit_pk: int) -> None:  # ruff:ignore[missin
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
-def download_reward_campaign_image(self, reward_pk: int) -> None:  # ruff:ignore[missing-type-function-argument]
+def download_reward_campaign_image(self, reward_pk: int) -> None:  # ruff:ignore[unannotated-parameter]
     """Download and cache the image for a single RewardCampaign."""
     from twitch.models import RewardCampaign  # ruff:ignore[import-outside-top-level]
 
@@ -253,7 +253,7 @@ def download_all_images() -> None:
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=120)
-def import_chat_badges(self) -> None:  # ruff:ignore[missing-type-function-argument]
+def import_chat_badges(self) -> None:  # ruff:ignore[unannotated-parameter]
     """Fetch and upsert Twitch global chat badges via the Helix API."""
     try:
         call_command("import_chat_badges")

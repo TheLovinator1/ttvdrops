@@ -1,0 +1,12 @@
+<section aria-labelledby="history-heading">
+    <header>
+        <h3 id="history-heading">Change log</h3>
+        <p>Tracked changes for {{ history_entity_name }}, newest first. <a href="{{ history_full_url }}">View full history →</a></p>
+    </header>
+    {% if history_events %}
+        {% include "twitch/includes/history_table.html" with events=history_events %}
+    {% else %}
+        <h4>No history events</h4>
+        <p>{{ history_empty_message }}</p>
+    {% endif %}
+</section>

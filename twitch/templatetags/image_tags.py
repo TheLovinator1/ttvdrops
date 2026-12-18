@@ -106,7 +106,7 @@ def get_format_url(
 
 
 @register.simple_tag
-def picture(  # ruff:ignore[too-many-positional-arguments]
+def picture(  # ruff:ignore[too-many-positional-parameters]
     src: str,
     alt: str = "",
     width: int | None = None,

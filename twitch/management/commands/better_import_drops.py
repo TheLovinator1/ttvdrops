@@ -462,7 +462,7 @@ def repair_partially_broken_json(raw_text: str) -> str:
     valid_lines: list[dict[str, Any]] = []
 
     for line in lines:
-        line: str = line.strip()  # ruff:ignore[redefined-loop-name]
+        line: str = line.strip()  # ruff:ignore[redefined-for-or-with-target]
         if line and line.startswith("{"):
             try:
                 fixed_line: str = json_repair.repair_json(line, logging=False)
@@ -1648,7 +1648,7 @@ class Command(BaseCommand):
             msg: str = f"Path does not exist: {input_path}"
             raise CommandError(msg)
 
-    def handle(self, *args, **options) -> None:  # ruff:ignore[unused-method-argument]
+    def handle(self, *args, **options) -> None:  # ruff:ignore[unused-method-parameter]
         """Main entry point for the command."""
         input_path: Path = Path(options["path"]).resolve()
 

@@ -380,7 +380,7 @@ def stats(request: HttpRequest) -> V1StatsSchema:
 
 
 @api.get("/campaigns/", response=V1CampaignListSchema)
-def list_campaigns(  # ruff:ignore[too-many-positional-arguments]
+def list_campaigns(  # ruff:ignore[too-many-positional-parameters]
     request: HttpRequest,
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,

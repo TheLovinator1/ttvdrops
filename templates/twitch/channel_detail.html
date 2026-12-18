@@ -58,32 +58,36 @@
         </footer>
     </header>
     <div class="page-tabs" role="tablist" aria-label="Channel sections">
-        <button type="button"
-                class="page-tab"
-                id="campaign-tab"
-                role="tab"
-                aria-selected="true"
-                aria-controls="campaign-panel"
-                data-tab-target="campaign-panel"
-                data-tab-name="campaign">Campaigns</button>
-        <button type="button"
-                class="page-tab"
-                id="history-tab"
-                role="tab"
-                aria-selected="false"
-                aria-controls="history-panel"
-                data-tab-target="history-panel"
-                data-tab-name="history">History{% if history_events %} ({{ history_events|length }}){% endif %}</button>
-        <button type="button"
-                class="page-tab"
-                id="json-tab"
-                role="tab"
-                aria-selected="false"
-                aria-controls="json-panel"
-                data-tab-target="json-panel"
-                data-tab-name="json">JSON</button>
+        <a class="page-tab"
+           id="campaign-tab"
+           role="tab"
+           aria-selected="{% if selected_tab == 'campaign' %}true{% else %}false{% endif %}"
+           aria-controls="campaign-panel"
+           href="{% querystring tab=None %}"
+           data-tab-target="campaign-panel"
+           data-tab-name="campaign">Campaigns</a>
+        <a class="page-tab"
+           id="history-tab"
+           role="tab"
+           aria-selected="{% if selected_tab == 'history' %}true{% else %}false{% endif %}"
+           aria-controls="history-panel"
+           href="{% url 'twitch:channel_history' channel.twitch_id %}"
+           data-tab-target="history-panel"
+           data-tab-name="history"
+           data-tab-src="{% url 'twitch:channel_history_tab' channel.twitch_id %}">History</a>
+        <a class="page-tab"
+           id="json-tab"
+           role="tab"
+           aria-selected="{% if selected_tab == 'json' %}true{% else %}false{% endif %}"
+           aria-controls="json-panel"
+           href="{% querystring tab='json' %}"
+           data-tab-target="json-panel"
+           data-tab-name="json">JSON</a>
     </div>
-    <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
+    <div id="campaign-panel"
+         role="tabpanel"
+         aria-labelledby="campaign-tab"
+         {% if selected_tab != "campaign" %}hidden{% endif %}>
         <section aria-label="Twitch stream">
             <h3>Live stream</h3>
             <iframe src="https://player.twitch.tv/?channel={{ channel.name }}&parent={{ request.get_host }}&muted=false"
@@ -241,21 +245,24 @@
     <div id="history-panel"
          role="tabpanel"
          aria-labelledby="history-tab"
-         hidden>
+         {% if selected_tab != "history" %}hidden{% endif %}>
         <section aria-labelledby="history-heading">
             <header>
                 <h3 id="history-heading">Change log</h3>
                 <p>Tracked changes for {{ channel.names_display }}, newest first. <a href="{% url 'twitch:channel_history' channel.twitch_id %}">View full history →</a></p>
             </header>
-            {% if history_events %}
-                {% include "twitch/includes/history_table.html" with events=history_events %}
-            {% else %}
-                <h4>No history events</h4>
-                <p>No changes have been recorded for this channel yet.</p>
-            {% endif %}
+            <p>Loading history…</p>
+            <noscript>
+                <p>
+                    <a href="{% url 'twitch:channel_history' channel.twitch_id %}">View the full change history</a>
+                </p>
+            </noscript>
         </section>
     </div>
-    <div id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
+    <div id="json-panel"
+         role="tabpanel"
+         aria-labelledby="json-tab"
+         {% if selected_tab != "json" %}hidden{% endif %}>
         <section aria-labelledby="technical-heading">
             <h3 id="technical-heading">Technical details</h3>
             <pre><code>{{ technical_details_json }}</code></pre>

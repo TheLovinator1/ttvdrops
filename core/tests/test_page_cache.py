@@ -166,6 +166,7 @@ class TestRouteTable:
         ("path", "name"),
         [
             ("/", "core-dashboard"),
+            ("/dashboard/twitch-campaigns/", "dashboard-twitch-campaigns"),
             ("/about/", "about"),
             ("/docs/rss/", "docs-rss"),
             ("/docs/mcp/", "docs-mcp"),
@@ -216,7 +217,10 @@ class TestRouteTable:
             "/api/v1/",
             "/.well-known/mcp/server-card.json",
             "/media/file.png",
+            "/offline/",
+            "/site.webmanifest",
             "/static/app.css",
+            "/sw.js",
             "/__debug__/render_panel/",
         ],
     )
@@ -264,11 +268,17 @@ class TestQueryNormalization:
         """Tracking parameters do not affect the cache key."""
         assert normalize_query("?page=2&utm_source=x&fbclid=y") == "page=2"
 
+    def test_tab_parameter_is_part_of_the_cache_key(self) -> None:
+        """Server-rendered tabs have different bodies and separate cache entries."""
+        assert normalize_query("?tab=benefits") == "tab=benefits"
+        assert normalize_query("?tab=history&page=2") == "page=2&tab=history"
+
     def test_unknown_parameter_bypasses(self) -> None:
         """Unknown parameters disable caching for the request."""
         assert normalize_query("?search=hello") is None
         assert normalize_query("?q=hello") is None
         assert normalize_query("?foo=1") is None
+        assert normalize_query("?tab=unknown") is None
 
 
 class TestPageKey:
@@ -598,6 +608,16 @@ class TestMiddleware(TestCase):
         assert second["X-Cache"] == "HIT"
         assert len(cache_urls.calls) == 1
 
+    def test_tab_parameter_has_separate_entries(self) -> None:
+        """Server-rendered tab bodies must not share one cache entry."""
+        first = self.client.get("/about/?tab=benefits")
+        second = self.client.get("/about/?tab=history")
+        third = self.client.get("/about/?tab=benefits")
+        assert first["X-Cache"] == "MISS"
+        assert second["X-Cache"] == "MISS"
+        assert third["X-Cache"] == "HIT"
+        assert len(cache_urls.calls) == 2
+
     def test_excluded_route_has_no_cache_header(self) -> None:
         """Excluded routes bypass the cache silently."""
         first = self.client.get("/search/")
@@ -703,6 +723,44 @@ class TestMiddleware(TestCase):
 @override_settings(PAGE_CACHE_ENABLED=True)
 class TestInvalidation(TestCase):
     """Signal-driven invalidation tests."""
+
+    def test_last_seen_only_update_keeps_list_pages_cached(self) -> None:
+        """Routine last_seen_at updates should not invalidate list pages."""
+        game = Game.objects.create(twitch_id="game-last-seen")
+        campaign = DropCampaign.objects.create(
+            twitch_id="campaign-last-seen",
+            name="Campaign",
+            game=game,
+        )
+        caches["default"].clear()
+
+        with TestCase.captureOnCommitCallbacks(execute=True):
+            campaign.last_seen_at = datetime.now(UTC)
+            campaign.save(update_fields=["last_seen_at"])
+
+        versions = read_versions(
+            ("twitch", f"twitch:campaign:{campaign.twitch_id}"),
+        )
+        assert versions["twitch"] == "0"
+        assert versions[f"twitch:campaign:{campaign.twitch_id}"] != "0"
+
+    def test_reward_campaign_last_seen_only_keeps_list_pages_cached(self) -> None:
+        """Routine reward last_seen_at updates should not invalidate list pages."""
+        campaign = RewardCampaign.objects.create(
+            twitch_id="reward-campaign-last-seen",
+            name="Reward campaign",
+        )
+        caches["default"].clear()
+
+        with TestCase.captureOnCommitCallbacks(execute=True):
+            campaign.last_seen_at = datetime.now(UTC)
+            campaign.save(update_fields=["last_seen_at"])
+
+        versions = read_versions(
+            ("twitch", f"twitch:reward:{campaign.twitch_id}"),
+        )
+        assert versions["twitch"] == "0"
+        assert versions[f"twitch:reward:{campaign.twitch_id}"] != "0"
 
     def test_campaign_save_bumps_campaign_and_list(self) -> None:
         """Creating a campaign bumps Twitch lists and that campaign."""

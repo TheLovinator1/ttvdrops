@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Offline{% endblock title %}
+{% block content %}
+    <header>
+        <h1>You are offline</h1>
+        <p>
+            TTVDrops could not reach the network. Pages you have already visited may still
+            be available, and the site will load fresh data once you are back online.
+        </p>
+    </header>
+    <p>
+        <a href="{% url 'core:dashboard' %}">Try the dashboard again</a>
+    </p>
+{% endblock content %}

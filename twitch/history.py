@@ -314,7 +314,7 @@ def _load_previous_events(events: list[Any]) -> dict[tuple[type[Any], int], Any]
 
         table: str = event_model._meta.db_table  # ruff:ignore[private-member-access]
         sql: str = (
-            f"SELECT DISTINCT ON (e.pgh_obj_id) e.* "  # ruff: ignore[hardcoded-sql-expression]
+            f"SELECT DISTINCT ON (e.pgh_obj_id) e.* "  # ruff: ignore[suspicious-sql-string-construction]
             f"FROM {table} e "
             f"JOIN (VALUES {values_sql}) AS v(obj_id, min_created_at, min_id) "
             "ON e.pgh_obj_id = v.obj_id "

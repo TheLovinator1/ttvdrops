@@ -4,12 +4,16 @@ from django.urls import path
 
 from core.views import about_view
 from core.views import dashboard
+from core.views import dashboard_twitch_campaigns_partial
 from core.views import dataset_backup_download_view
 from core.views import dataset_backups_view
 from core.views import docs_mcp_view
 from core.views import docs_rss_view
 from core.views import mcp_server_card_view
+from core.views import offline_view
 from core.views import search_view
+from core.views import service_worker_view
+from core.views import web_app_manifest_view
 from twitch.feeds import DropCampaignAtomFeed
 from twitch.feeds import DropCampaignDiscordFeed
 from twitch.feeds import DropCampaignFeed
@@ -48,6 +52,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
         route="",
         view=dashboard,
         name="dashboard",
+    ),
+    # /dashboard/twitch-campaigns/ - htmx/fetch fragment for dashboard pagination
+    path(
+        route="dashboard/twitch-campaigns/",
+        view=dashboard_twitch_campaigns_partial,
+        name="dashboard_twitch_campaigns_partial",
     ),
     # /search/
     path(
@@ -90,6 +100,24 @@ urlpatterns: list[URLPattern | URLResolver] = [
         route=".well-known/mcp/server-card.json",
         view=mcp_server_card_view,
         name="mcp_server_card",
+    ),
+    # /site.webmanifest - canonical web app manifest URL
+    path(
+        route="site.webmanifest",
+        view=web_app_manifest_view,
+        name="web_app_manifest",
+    ),
+    # /sw.js - must be served from the origin root so it can control the whole site
+    path(
+        route="sw.js",
+        view=service_worker_view,
+        name="service_worker",
+    ),
+    # /offline/ - cached by the service worker as the offline fallback
+    path(
+        route="offline/",
+        view=offline_view,
+        name="offline",
     ),
     # RSS feeds
     # /rss/campaigns/ - all active campaigns

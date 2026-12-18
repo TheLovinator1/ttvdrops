@@ -6,6 +6,29 @@
         const panels = document.querySelectorAll("[role='tabpanel']");
         const defaultTab = tabs[0];
 
+        async function loadPanel(tab, panel) {
+            const src = tab.dataset.tabSrc;
+            if (!src || panel.dataset.loaded === "true" || panel.dataset.loading === "true") {
+                return;
+            }
+            panel.dataset.loading = "true";
+            try {
+                const response = await fetch(src, {
+                    headers: { "X-Requested-With": "fetch" },
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                panel.innerHTML = await response.text();
+                panel.dataset.loaded = "true";
+            } catch (error) {
+                panel.innerHTML =
+                    '<p>Could not load this section. <a href="">Reload the page</a>.</p>';
+            } finally {
+                panel.dataset.loading = "false";
+            }
+        }
+
         function activate(tab, updateUrl = false) {
             tabs.forEach((item) => {
                 item.setAttribute("aria-selected", String(item === tab));
@@ -13,6 +36,10 @@
             panels.forEach((panel) => {
                 panel.hidden = panel.id !== tab.dataset.tabTarget;
             });
+            const panel = document.getElementById(tab.dataset.tabTarget);
+            if (panel && tab.dataset.tabSrc) {
+                loadPanel(tab, panel);
+            }
             if (updateUrl) {
                 const url = new URL(window.location.href);
                 if (tab === defaultTab) {
@@ -31,7 +58,12 @@
             activate(initialTab);
         }
         tabs.forEach((tab) => {
-            tab.addEventListener("click", () => activate(tab, true));
+            tab.addEventListener("click", (event) => {
+                if (tab.tagName === "A") {
+                    event.preventDefault();
+                }
+                activate(tab, true);
+            });
         });
     })();
 </script>

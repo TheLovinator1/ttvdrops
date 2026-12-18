@@ -147,24 +147,27 @@
             </div>
         </header>
         <div class="page-tabs" role="tablist" aria-label="Campaign sections">
-            <button type="button"
-                    class="page-tab"
-                    id="campaign-tab"
-                    role="tab"
-                    aria-selected="true"
-                    aria-controls="campaign-panel"
-                    data-tab-target="campaign-panel"
-                    data-tab-name="campaign">Campaign</button>
-            <button type="button"
-                    class="page-tab"
-                    id="json-tab"
-                    role="tab"
-                    aria-selected="false"
-                    aria-controls="json-panel"
-                    data-tab-target="json-panel"
-                    data-tab-name="json">JSON</button>
+            <a class="page-tab"
+               id="campaign-tab"
+               role="tab"
+               aria-selected="{% if selected_tab == 'campaign' %}true{% else %}false{% endif %}"
+               aria-controls="campaign-panel"
+               href="{% querystring tab=None %}"
+               data-tab-target="campaign-panel"
+               data-tab-name="campaign">Campaign</a>
+            <a class="page-tab"
+               id="json-tab"
+               role="tab"
+               aria-selected="{% if selected_tab == 'json' %}true{% else %}false{% endif %}"
+               aria-controls="json-panel"
+               href="{% querystring tab='json' %}"
+               data-tab-target="json-panel"
+               data-tab-name="json">JSON</a>
         </div>
-        <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
+        <div id="campaign-panel"
+             role="tabpanel"
+             aria-labelledby="campaign-tab"
+             {% if selected_tab != "campaign" %}hidden{% endif %}>
             <section aria-labelledby="rewards-heading">
                 <h3 id="rewards-heading">Rewards (<data value="{{ rewards|length }}">{{ rewards|length }}</data>)</h3>
                 {% if rewards %}
@@ -216,46 +219,15 @@
                 </section>
             {% endif %}
         </div>
-        <div id="json-panel" role="tabpanel" aria-labelledby="json-tab" hidden>
+        <div id="json-panel"
+             role="tabpanel"
+             aria-labelledby="json-tab"
+             {% if selected_tab != "json" %}hidden{% endif %}>
             <section aria-labelledby="technical-heading">
                 <h3 id="technical-heading">Technical details</h3>
                 <pre><code>{{ technical_details_json }}</code></pre>
             </section>
         </div>
-        <script>
-            (() => {
-                const tabs = Array.from(document.querySelectorAll(".page-tab"));
-                const panels = document.querySelectorAll("[role='tabpanel']");
-                const defaultTab = tabs[0];
-
-                function activate(tab, updateUrl = false) {
-                    tabs.forEach((item) => {
-                        item.setAttribute("aria-selected", String(item === tab));
-                    });
-                    panels.forEach((panel) => {
-                        panel.hidden = panel.id !== tab.dataset.tabTarget;
-                    });
-                    if (updateUrl) {
-                        const url = new URL(window.location.href);
-                        if (tab.dataset.tabName === "campaign") {
-                            url.searchParams.delete("tab");
-                        } else {
-                            url.searchParams.set("tab", tab.dataset.tabName);
-                        }
-                        window.history.replaceState({}, "", url);
-                    }
-                }
-
-                const requestedTab = new URLSearchParams(window.location.search).get("tab");
-                const initialTab =
-                    tabs.find((tab) => tab.dataset.tabName === requestedTab) || defaultTab;
-                if (initialTab) {
-                    activate(initialTab);
-                }
-                tabs.forEach((tab) => {
-                    tab.addEventListener("click", () => activate(tab, true));
-                });
-            })();
-        </script>
+        {% include "includes/tab_script.html" %}
     </article>
 {% endblock content %}

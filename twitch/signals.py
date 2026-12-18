@@ -16,7 +16,7 @@ def _dispatch(task_fn: Any, pk: int) -> None:  # ruff:ignore[any-type]
         return
     try:
         task_fn.delay(pk)
-    except Exception:  # ruff:ignore[blind-except]
+    except Exception:  # ruff:ignore[catch-exception-or-base-exception]
         logger.debug(
             "Could not dispatch %s(%d) - broker may be unavailable.",
             task_fn.name,
@@ -24,7 +24,7 @@ def _dispatch(task_fn: Any, pk: int) -> None:  # ruff:ignore[any-type]
         )
 
 
-def on_game_saved(sender: Any, instance: Any, created: bool, **kwargs: Any) -> None:  # ruff:ignore[any-type, boolean-type-hint-positional-argument]
+def on_game_saved(sender: Any, instance: Any, created: bool, **kwargs: Any) -> None:  # ruff:ignore[any-type, boolean-annotated-positional-parameter]
     """Dispatch a box-art download task when a new Game is created."""
     if created:
         from twitch.tasks import download_game_image  # ruff:ignore[import-outside-top-level]
@@ -35,7 +35,7 @@ def on_game_saved(sender: Any, instance: Any, created: bool, **kwargs: Any) -> N
 def on_drop_campaign_saved(
     sender: Any,  # ruff:ignore[any-type]
     instance: Any,  # ruff:ignore[any-type]
-    created: bool,  # ruff:ignore[boolean-type-hint-positional-argument]
+    created: bool,  # ruff:ignore[boolean-annotated-positional-parameter]
     **kwargs: Any,  # ruff:ignore[any-type]
 ) -> None:
     """Dispatch an image download task when a new DropCampaign is created."""
@@ -48,7 +48,7 @@ def on_drop_campaign_saved(
 def on_drop_benefit_saved(
     sender: Any,  # ruff:ignore[any-type]
     instance: Any,  # ruff:ignore[any-type]
-    created: bool,  # ruff:ignore[boolean-type-hint-positional-argument]
+    created: bool,  # ruff:ignore[boolean-annotated-positional-parameter]
     **kwargs: Any,  # ruff:ignore[any-type]
 ) -> None:
     """Dispatch an image download task when a new DropBenefit is created."""
@@ -61,7 +61,7 @@ def on_drop_benefit_saved(
 def on_reward_campaign_saved(
     sender: Any,  # ruff:ignore[any-type]
     instance: Any,  # ruff:ignore[any-type]
-    created: bool,  # ruff:ignore[boolean-type-hint-positional-argument]
+    created: bool,  # ruff:ignore[boolean-annotated-positional-parameter]
     **kwargs: Any,  # ruff:ignore[any-type]
 ) -> None:
     """Dispatch an image download task when a new RewardCampaign is created."""
@@ -100,11 +100,11 @@ def _refresh_allowed_campaign_counts(channel_ids: set[int]) -> None:
         Channel.objects.bulk_update(channels, ["allowed_campaign_count"])
 
 
-def on_drop_campaign_allow_channels_changed(  # ruff:ignore[too-many-positional-arguments]
+def on_drop_campaign_allow_channels_changed(  # ruff:ignore[too-many-positional-parameters]
     sender: Any,  # ruff:ignore[any-type]
     instance: Any,  # ruff:ignore[any-type]
     action: str,
-    reverse: bool,  # ruff:ignore[boolean-type-hint-positional-argument]
+    reverse: bool,  # ruff:ignore[boolean-annotated-positional-parameter]
     model: Any,  # ruff:ignore[any-type]
     pk_set: set[int] | None,
     **kwargs: Any,  # ruff:ignore[any-type]

@@ -28,24 +28,27 @@
     </header>
     {% if orgs %}
         <div class="page-tabs" role="tablist" aria-label="Organization view">
-            <button type="button"
-                    class="page-tab"
-                    id="cards-tab"
-                    role="tab"
-                    aria-selected="true"
-                    aria-controls="org-cards-panel"
-                    data-tab-target="org-cards-panel"
-                    data-tab-name="cards">Cards</button>
-            <button type="button"
-                    class="page-tab"
-                    id="list-tab"
-                    role="tab"
-                    aria-selected="false"
-                    aria-controls="org-list-panel"
-                    data-tab-target="org-list-panel"
-                    data-tab-name="list">List</button>
+            <a class="page-tab"
+               id="cards-tab"
+               role="tab"
+               aria-selected="{% if selected_tab == 'cards' %}true{% else %}false{% endif %}"
+               aria-controls="org-cards-panel"
+               href="{% querystring tab=None %}"
+               data-tab-target="org-cards-panel"
+               data-tab-name="cards">Cards</a>
+            <a class="page-tab"
+               id="list-tab"
+               role="tab"
+               aria-selected="{% if selected_tab == 'list' %}true{% else %}false{% endif %}"
+               aria-controls="org-list-panel"
+               href="{% querystring tab='list' %}"
+               data-tab-target="org-list-panel"
+               data-tab-name="list">List</a>
         </div>
-        <div id="org-cards-panel" role="tabpanel" aria-labelledby="cards-tab">
+        <div id="org-cards-panel"
+             role="tabpanel"
+             aria-labelledby="cards-tab"
+             {% if selected_tab != "cards" %}hidden{% endif %}>
             <div class="org-grid">
                 {% for org in orgs %}
                     <article class="org-card">
@@ -72,7 +75,10 @@
                 {% endfor %}
             </div>
         </div>
-        <div id="org-list-panel" role="tabpanel" aria-labelledby="list-tab" hidden>
+        <div id="org-list-panel"
+             role="tabpanel"
+             aria-labelledby="list-tab"
+             {% if selected_tab != "list" %}hidden{% endif %}>
             <table>
                 <thead>
                     <tr>

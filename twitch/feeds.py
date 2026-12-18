@@ -1177,7 +1177,7 @@ class GameCampaignFeed(TTVDropsBaseFeed):
         self._hide_paid = _query_bool(request, "hide_paid")
         return super().__call__(request, *args, **kwargs)
 
-    def get_object(self, request: HttpRequest, twitch_id: str) -> Game:  # ruff:ignore[unused-method-argument]
+    def get_object(self, request: HttpRequest, twitch_id: str) -> Game:  # ruff:ignore[unused-method-parameter]
         """Retrieve the Game instance for the given Twitch ID.
 
         Returns:
@@ -1727,7 +1727,7 @@ class GameRewardCampaignFeed(TTVDropsBaseFeed):
                 self._limit = None
         return super().__call__(request, *args, **kwargs)
 
-    def get_object(self, request: HttpRequest, twitch_id: str) -> Game:  # ruff:ignore[unused-method-argument]
+    def get_object(self, request: HttpRequest, twitch_id: str) -> Game:  # ruff:ignore[unused-method-parameter]
         """Retrieve the Game instance for the given Twitch ID.
 
         Returns:

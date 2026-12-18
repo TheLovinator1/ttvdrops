@@ -63,10 +63,22 @@ def _related_value(model: type[Model], pk: int | None, field: str) -> str | None
         return None
     try:
         value = model.objects.filter(pk=pk).values_list(field, flat=True).first()
-    except Exception as exc:  # ruff: ignore[blind-except]
+    except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]
         logger.debug("Page cache related lookup failed: %s", exc)
         return None
     return str(value) if value is not None else None
+
+
+_NON_LIST_UPDATE_FIELDS: frozenset[str] = frozenset({"last_seen_at"})
+
+
+def _only_non_list_fields(
+    update_fields: frozenset[str] | list[str] | tuple[str, ...] | None,
+) -> bool:
+    """Return True when an update only touched fields hidden from list pages."""
+    if not update_fields:
+        return False
+    return set(update_fields) <= _NON_LIST_UPDATE_FIELDS
 
 
 # MARK: Twitch handlers
@@ -77,6 +89,9 @@ def _twitch_campaign_changed(
 ) -> None:
     """Invalidate a Twitch campaign and every Twitch list page."""
     if kwargs.get("raw"):
+        return
+    if _only_non_list_fields(kwargs.get("update_fields")):
+        _bump_after_commit(f"twitch:campaign:{instance.twitch_id}")
         return
     _bump_after_commit("twitch", f"twitch:campaign:{instance.twitch_id}")
 
@@ -107,6 +122,9 @@ def _twitch_reward_campaign_changed(
 ) -> None:
     """Invalidate a Twitch reward campaign and every Twitch list page."""
     if kwargs.get("raw"):
+        return
+    if _only_non_list_fields(kwargs.get("update_fields")):
+        _bump_after_commit(f"twitch:reward:{instance.twitch_id}")
         return
     _bump_after_commit("twitch", f"twitch:reward:{instance.twitch_id}")
 

@@ -1,0 +1,25 @@
+{% if twitch_pagination.total_pages > 1 %}
+    <nav aria-label="Twitch campaigns pagination"
+         data-dashboard-pagination
+         data-current-page="{{ twitch_pagination.number }}"
+         data-next-page="{% if twitch_pagination.has_next %}{{ twitch_pagination.next_page }}{% endif %}"
+         data-partial-url="{% url 'core:dashboard_twitch_campaigns_partial' %}">
+        <ul>
+            {% if twitch_pagination.has_previous and not is_partial %}
+                <li>
+                    <a href="{% url 'core:dashboard' %}?page={{ twitch_pagination.previous_page }}"
+                       rel="prev"
+                       data-dashboard-prev>← Previous page</a>
+                </li>
+            {% endif %}
+            <li>Page {{ twitch_pagination.number }} of {{ twitch_pagination.total_pages }}</li>
+            {% if twitch_pagination.has_next %}
+                <li>
+                    <a href="{% url 'core:dashboard' %}?page={{ twitch_pagination.next_page }}"
+                       rel="next"
+                       data-dashboard-next>Load more campaigns →</a>
+                </li>
+            {% endif %}
+        </ul>
+    </nav>
+{% endif %}

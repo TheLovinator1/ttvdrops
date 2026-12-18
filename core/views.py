@@ -54,7 +54,7 @@ MIN_SEARCH_RANK = 0.05
 DEFAULT_SITE_DESCRIPTION = "Archive of Twitch drops, campaigns, rewards, and more."
 
 
-def _build_seo_context(  # ruff:ignore[too-many-positional-arguments]
+def _build_seo_context(  # ruff:ignore[too-many-positional-parameters]
     page_title: str = "ttvdrops",
     page_description: str | None = None,
     page_url: str | None = None,
@@ -628,6 +628,60 @@ def about_view(request: HttpRequest) -> HttpResponse:
     )
 
 
+# MARK: /site.webmanifest
+def web_app_manifest_view(request: HttpRequest) -> HttpResponse:
+    """Serve the web app manifest with the MIME type browsers require.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The manifest as JSON.
+    """
+    manifest_path = settings.BASE_DIR / "static" / "site.webmanifest"
+    response = HttpResponse(
+        manifest_path.read_bytes(),
+        content_type="application/manifest+json",
+    )
+    response["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+# MARK: /sw.js
+def service_worker_view(request: HttpRequest) -> HttpResponse:
+    """Serve the service worker that powers offline support and app installation.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The service worker JavaScript.
+    """
+    response = render(
+        request,
+        "sw.js",
+        {"release": settings.PAGE_CACHE_RELEASE},
+        content_type="text/javascript",
+    )
+    # Browsers must revalidate the service worker so updates are picked up.
+    response["Cache-Control"] = "no-cache"
+    response["Service-Worker-Allowed"] = "/"
+    return response
+
+
+# MARK: /offline/
+def offline_view(request: HttpRequest) -> HttpResponse:
+    """Serve the offline fallback page cached by the service worker.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The rendered offline page.
+    """
+    return render(request, "core/offline.html")
+
+
 # MARK: /docs/rss/
 def docs_rss_view(request: HttpRequest) -> HttpResponse:
     """View for /docs/rss that lists all available feeds and explains how to use them.
@@ -1039,30 +1093,123 @@ def search_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-s
 
 
 # MARK: /
-def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals, too-many-statements]
-    """Dashboard view showing summary stats and latest campaigns.
+DASHBOARD_TWITCH_MAX_GAMES_PER_PAGE: int = 12
+DASHBOARD_TWITCH_MAX_CAMPAIGNS_PER_PAGE: int = 24
+
+
+def _parse_dashboard_page(raw_page: str | None) -> int:
+    """Parse a dashboard page number, falling back to page 1.
 
     Args:
-        request: The HTTP request.
+        raw_page: Raw ``page`` query parameter.
 
     Returns:
-        HttpResponse: The rendered dashboard page.
+        A positive page number.
     """
-    now: datetime.datetime = timezone.now()
+    try:
+        page: int = int(raw_page or "1")
+    except TypeError, ValueError:
+        return 1
+    return page if page > 0 else 1
+
+
+def _twitch_dashboard_game_pages(now: datetime.datetime) -> list[list[str]]:
+    """Group active Twitch campaigns into ordered pages of game IDs.
+
+    Pages are bounded by both game count and campaign count so a page stays a
+    reasonable size even when one game has many active campaigns.
+
+    Args:
+        now: Current timestamp used to select active campaigns.
+
+    Returns:
+        List of pages, where each page is an ordered list of game Twitch IDs.
+    """
+    game_counts: OrderedDict[str, int] = OrderedDict()
+    active_game_ids = (
+        DropCampaign.objects
+        .filter(start_at__lte=now, end_at__gte=now)
+        .order_by("-start_at")
+        .values_list("game__twitch_id", flat=True)
+    )
+    for game_id in active_game_ids:
+        if game_id:
+            game_counts[game_id] = game_counts.get(game_id, 0) + 1
+
+    pages: list[list[str]] = []
+    current_page: list[str] = []
+    current_campaigns: int = 0
+    for game_id, campaign_count in game_counts.items():
+        should_start_new_page = len(
+            current_page,
+        ) >= DASHBOARD_TWITCH_MAX_GAMES_PER_PAGE or (
+            current_page
+            and current_campaigns + campaign_count
+            > DASHBOARD_TWITCH_MAX_CAMPAIGNS_PER_PAGE
+        )
+        if should_start_new_page:
+            pages.append(current_page)
+            current_page = []
+            current_campaigns = 0
+        current_page.append(game_id)
+        current_campaigns += campaign_count
+    if current_page:
+        pages.append(current_page)
+    return pages
+
+
+def _twitch_campaigns_for_dashboard_games(
+    now: datetime.datetime,
+    game_ids: list[str],
+) -> OrderedDict[str, dict[str, Any]]:
+    """Build dashboard Twitch campaign groups for the requested game IDs.
+
+    Args:
+        now: Current timestamp used to select active campaigns.
+        game_ids: Ordered Twitch game IDs for the current page.
+
+    Returns:
+        Ordered mapping keyed by game Twitch ID.
+    """
+    if not game_ids:
+        return OrderedDict()
 
     active_twitch_campaigns: QuerySet[DropCampaign] = (
         DropCampaign.objects
-        .filter(start_at__lte=now, end_at__gte=now)
+        .filter(
+            start_at__lte=now,
+            end_at__gte=now,
+            game__twitch_id__in=game_ids,
+        )
+        .only(
+            "twitch_id",
+            "name",
+            "start_at",
+            "end_at",
+            "game",
+            "game__twitch_id",
+            "game__display_name",
+            "game__name",
+            "game__slug",
+            "game__box_art",
+        )
         .select_related("game")
-        .prefetch_related("game__owners")
         .prefetch_related(
             Prefetch(
+                "game__owners",
+                queryset=Organization.objects.only("twitch_id", "name"),
+                to_attr="owners_for_dashboard",
+            ),
+            Prefetch(
                 "allow_channels",
-                queryset=Channel.objects.order_by("display_name"),
+                queryset=Channel.objects.only(
+                    "twitch_id",
+                    "name",
+                    "display_name",
+                    "display_names",
+                ),
                 to_attr="channels_ordered",
             ),
-        )
-        .prefetch_related(
             Prefetch(
                 "time_based_drops",
                 queryset=TimeBasedDrop.objects.only(
@@ -1078,9 +1225,13 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
                             "name",
                             "image_asset_url",
                             "image_file",
+                            "image_width",
+                            "image_height",
                         ),
+                        to_attr="benefits_for_dashboard",
                     ),
                 ),
+                to_attr="drops_for_dashboard",
             ),
         )
         .order_by("-start_at")
@@ -1093,8 +1244,9 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         if game_id not in twitch_campaigns_by_game:
             twitch_campaigns_by_game[game_id] = {
                 "name": game.display_name,
-                "box_art": game.box_art_best_url,
-                "owners": list(game.owners.all()),
+                "box_art": game.dashboard_box_art_url,
+                "url": reverse("twitch:game_detail", args=[game_id]),
+                "owners": list(getattr(game, "owners_for_dashboard", [])),
                 "campaigns": [],
             }
 
@@ -1104,7 +1256,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         min_watch: int = 0
         max_watch: int = 0
         drops: list[TimeBasedDrop] = sorted(
-            campaign.time_based_drops.all(),
+            getattr(campaign, "drops_for_dashboard", []),
             key=lambda drop: drop.required_minutes_watched or 0,
         )
         for drop in drops:
@@ -1112,11 +1264,15 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
                 if min_watch == 0 or drop.required_minutes_watched < min_watch:
                     min_watch = drop.required_minutes_watched
                 max_watch = max(max_watch, drop.required_minutes_watched)
-            for benefit in drop.benefits.all():
+            for benefit in getattr(drop, "benefits_for_dashboard", []):
                 if benefit.twitch_id not in seen_benefits:
                     seen_benefits.add(benefit.twitch_id)
                     benefits_list.append({
                         "benefit": benefit,
+                        "url": reverse(
+                            "twitch:benefit_detail",
+                            args=[benefit.twitch_id],
+                        ),
                         "watch_minutes": drop.required_minutes_watched,
                     })
 
@@ -1126,12 +1282,98 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         elif min_watch:
             watch_range = format_minutes_range(min_watch, min_watch)
 
+        campaign_url: str = reverse(
+            "twitch:campaign_detail",
+            args=[campaign.twitch_id],
+        )
         twitch_campaigns_by_game[game_id]["campaigns"].append({
             "campaign": campaign,
+            "url": campaign_url,
+            "channels_url": f"{campaign_url}#allowed-channels",
             "allowed_channels": getattr(campaign, "channels_ordered", []),
             "benefits": benefits_list,
             "watch_range": watch_range,
         })
+
+    ordered: OrderedDict[str, dict[str, Any]] = OrderedDict()
+    for game_id in game_ids:
+        game_data: dict[str, Any] | None = twitch_campaigns_by_game.get(game_id)
+        if game_data is not None:
+            ordered[game_id] = game_data
+    return ordered
+
+
+def _build_twitch_dashboard_page(
+    now: datetime.datetime,
+    requested_page: int,
+) -> tuple[OrderedDict[str, dict[str, Any]], dict[str, Any]]:
+    """Build one page of active Twitch campaigns and its pagination metadata.
+
+    Args:
+        now: Current timestamp used to select active campaigns.
+        requested_page: Requested 1-based page number.
+
+    Returns:
+        Tuple of grouped campaign data and pagination metadata.
+    """
+    pages: list[list[str]] = _twitch_dashboard_game_pages(now)
+    total_pages: int = len(pages)
+    page_number: int = min(max(requested_page, 1), total_pages) if total_pages else 1
+    page_game_ids: list[str] = pages[page_number - 1] if pages else []
+    campaigns_by_game: OrderedDict[str, dict[str, Any]] = (
+        _twitch_campaigns_for_dashboard_games(now, page_game_ids)
+    )
+    pagination: dict[str, Any] = {
+        "number": page_number,
+        "total_pages": total_pages,
+        "has_previous": page_number > 1,
+        "has_next": page_number < total_pages,
+        "previous_page": page_number - 1,
+        "next_page": page_number + 1,
+    }
+    return campaigns_by_game, pagination
+
+
+def dashboard_twitch_campaigns_partial(request: HttpRequest) -> HttpResponse:
+    """Render a paginated fragment of Twitch dashboard campaigns for fetch/htmx.
+
+    Args:
+        request: The HTTP request.
+
+    Returns:
+        HttpResponse: The rendered campaign fragment.
+    """
+    now: datetime.datetime = timezone.now()
+    requested_page: int = _parse_dashboard_page(request.GET.get("page"))
+    campaigns_by_game, twitch_pagination = _build_twitch_dashboard_page(
+        now,
+        requested_page,
+    )
+    return render(
+        request,
+        "twitch/includes/dashboard_campaigns_partial.html",
+        {
+            "campaigns_by_game": campaigns_by_game,
+            "twitch_pagination": twitch_pagination,
+        },
+    )
+
+
+def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals]
+    """Dashboard view showing summary stats and latest campaigns.
+
+    Args:
+        request: The HTTP request.
+
+    Returns:
+        HttpResponse: The rendered dashboard page.
+    """
+    now: datetime.datetime = timezone.now()
+    requested_page: int = _parse_dashboard_page(request.GET.get("page"))
+    twitch_campaigns_by_game, twitch_pagination = _build_twitch_dashboard_page(
+        now,
+        requested_page,
+    )
 
     active_kick_campaigns: QuerySet[KickDropCampaign] = (
         KickDropCampaign.objects
@@ -1225,15 +1467,36 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         },
     }
 
+    dashboard_path: str = reverse("core:dashboard")
+    current_page_number: int = int(twitch_pagination["number"])
+    page_url: str = (
+        build_absolute_uri(f"{dashboard_path}?page={current_page_number}")
+        if current_page_number > 1
+        else build_absolute_uri(dashboard_path)
+    )
+    pagination_info: list[dict[str, str]] = []
+    if twitch_pagination["has_previous"]:
+        previous_page: int = int(twitch_pagination["previous_page"])
+        pagination_info.append({
+            "rel": "prev",
+            "url": build_absolute_uri(f"{dashboard_path}?page={previous_page}"),
+        })
+    if twitch_pagination["has_next"]:
+        next_page: int = int(twitch_pagination["next_page"])
+        pagination_info.append({
+            "rel": "next",
+            "url": build_absolute_uri(f"{dashboard_path}?page={next_page}"),
+        })
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Twitch, Kick and Chzzk Drops, Rewards and Campaigns",
         page_description=(
             "Live and archived drops, rewards and campaigns for Twitch, Kick and "
             "Chzzk. Browse campaigns, follow RSS feeds, or query the free JSON API."
         ),
-        page_url=build_absolute_uri(reverse("core:dashboard")),
+        page_url=page_url,
         og_type="website",
         schema_data=website_schema,
+        pagination_info=pagination_info or None,
     )
     seo_context["discord_embed_buttons"] = []
 
@@ -1242,6 +1505,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         "core/dashboard.html",
         {
             "campaigns_by_game": twitch_campaigns_by_game,
+            "twitch_pagination": twitch_pagination,
             "kick_campaigns_by_game": kick_campaigns_by_game,
             "active_reward_campaigns": active_reward_campaigns,
             "latest_campaign_added_at": latest_campaign_added_at,

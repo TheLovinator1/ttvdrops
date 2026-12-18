@@ -83,6 +83,26 @@ META_DESCRIPTION_PADDING = (
 )
 
 
+def _selected_tab(
+    request: HttpRequest,
+    *,
+    default: str,
+    allowed: frozenset[str],
+) -> str:
+    """Return the server-rendered tab requested by the user.
+
+    Args:
+        request: The HTTP request.
+        default: Tab to show when none or an unknown tab is requested.
+        allowed: Tab names accepted by the page.
+
+    Returns:
+        A valid tab name.
+    """
+    tab: str = request.GET.get("tab", "")
+    return tab if tab in allowed else default
+
+
 def _gallery_items(
     items: Iterable[tuple[str, str]],
     *,
@@ -830,12 +850,6 @@ def organization_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespon
     )
     total_campaigns: int = sum(getattr(g, "campaign_count", 0) or 0 for g in games)
 
-    history_querysets: list[QuerySet] = organization_history_querysets(organization)
-    history_events: list[dict[str, Any]] = build_event_rows(
-        history_page_for_querysets(history_querysets, per_page=20).rows,
-    )
-    history_event_count: int = sum(queryset.count() for queryset in history_querysets)
-
     now: datetime.datetime = timezone.now()
     campaign_stats: dict[str, Any] = DropCampaign.objects.filter(
         game__owners=organization,
@@ -881,8 +895,11 @@ def organization_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespon
         "org_game_summary": org_game_summary,
         "total_campaigns": total_campaigns,
         "campaign_stats": campaign_stats,
-        "history_events": history_events,
-        "history_event_count": history_event_count,
+        "selected_tab": _selected_tab(
+            request,
+            default="campaign",
+            allowed=frozenset({"campaign", "history", "json"}),
+        ),
         "technical_details_json": json.dumps(
             technical_details,
             indent=2,
@@ -1125,12 +1142,6 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
             total: float = (campaign.end_at - campaign.start_at).total_seconds()
             campaign_progress_percent = round(elapsed / total * 100)
 
-    history_querysets: list[QuerySet] = campaign_history_querysets(campaign)
-    history_events: list[dict[str, Any]] = build_event_rows(
-        history_page_for_querysets(history_querysets, per_page=20).rows,
-    )
-    history_event_count: int = sum(queryset.count() for queryset in history_querysets)
-
     def _iso(value: datetime.datetime | None) -> str | None:
         """Return an ISO timestamp for JSON output."""
         return value.isoformat() if value else None
@@ -1224,8 +1235,11 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         "game_campaign_count": game_campaign_count,
         "game_active_campaign_count": game_active_campaign_count,
         "campaign_progress_percent": campaign_progress_percent,
-        "history_events": history_events,
-        "history_event_count": history_event_count,
+        "selected_tab": _selected_tab(
+            request,
+            default="campaign",
+            allowed=frozenset({"campaign", "history", "json"}),
+        ),
         "technical_details_json": json.dumps(
             technical_details,
             indent=2,
@@ -1506,13 +1520,29 @@ class GameDetailView(DetailView):
 
         owners: list[Organization] = list(getattr(game, "owners_for_detail", []))
 
-        history_querysets: list[QuerySet] = game_history_querysets(game)
-        history_events: list[dict[str, Any]] = build_event_rows(
-            history_page_for_querysets(history_querysets, per_page=20).rows,
-        )
-        history_event_count: int = sum(
-            queryset.count() for queryset in history_querysets
-        )
+        gallery_items: list[dict[str, str]] = []
+        seen_benefit_ids: set[int] = set()
+        for campaign in campaigns_list:
+            for drop in campaign.time_based_drops.all():  # pyright: ignore[reportAttributeAccessIssue]
+                for benefit in drop.benefits.all():  # pyright: ignore[reportAttributeAccessIssue]
+                    if benefit.pk in seen_benefit_ids:
+                        continue
+                    seen_benefit_ids.add(benefit.pk)
+                    benefit_image: str = (
+                        benefit.image_best_url or benefit.image_asset_url
+                    )
+                    if not benefit_image:
+                        continue
+                    gallery_items.append({
+                        "image_url": benefit_image,
+                        "title": benefit.name,
+                        "kind": "Benefit",
+                        "url": reverse(
+                            "twitch:benefit_detail",
+                            args=[benefit.twitch_id],
+                        ),
+                    })
+        gallery_items.sort(key=lambda item: item["title"].casefold())
 
         game_name: str = game.get_game_name
         campaign_count: int = len(campaigns_list)
@@ -1746,10 +1776,14 @@ class GameDetailView(DetailView):
             "last_campaign_date": last_campaign_date,
             "owner": owners[0] if owners else None,
             "owners": owners,
+            "gallery_items": gallery_items,
             "game_summary": game_summary,
             "now": now,
-            "history_events": history_events,
-            "history_event_count": history_event_count,
+            "selected_tab": _selected_tab(
+                self.request,
+                default="campaign",
+                allowed=frozenset({"campaign", "benefits", "history", "json"}),
+            ),
             "technical_details_json": json.dumps(
                 technical_details,
                 indent=2,
@@ -2048,14 +2082,6 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         else ""
     )
 
-    history_querysets: list[QuerySet] = reward_campaign_history_querysets(
-        reward_campaign,
-    )
-    history_events: list[dict[str, Any]] = build_event_rows(
-        history_page_for_querysets(history_querysets, per_page=20).rows,
-    )
-    history_event_count: int = sum(queryset.count() for queryset in history_querysets)
-
     campaign_name: str = reward_campaign.name or reward_campaign.twitch_id
     reward_game_name: str = (
         reward_campaign.game.get_game_name if reward_campaign.game else ""
@@ -2210,8 +2236,11 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         "now": now,
         "is_active": reward_campaign.is_active,
         "reward_progress_percent": reward_progress_percent,
-        "history_events": history_events,
-        "history_event_count": history_event_count,
+        "selected_tab": _selected_tab(
+            request,
+            default="rewards",
+            allowed=frozenset({"rewards", "history", "json"}),
+        ),
         "technical_details_json": json.dumps(
             technical_details,
             indent=2,
@@ -2348,14 +2377,6 @@ class ChannelDetailView(DetailView):
             DropCampaign.split_for_channel_detail(campaigns_list, now)
         )
 
-        history_querysets: list[QuerySet] = channel_history_querysets(channel)
-        history_events: list[dict[str, Any]] = build_event_rows(
-            history_page_for_querysets(history_querysets, per_page=20).rows,
-        )
-        history_event_count: int = sum(
-            queryset.count() for queryset in history_querysets
-        )
-
         name: str = channel.preferred_name
         total_campaigns: int = len(campaigns_list)
         description: str = (
@@ -2450,8 +2471,11 @@ class ChannelDetailView(DetailView):
             "upcoming_campaigns": upcoming_campaigns,
             "expired_campaigns": expired_campaigns,
             "now": now,
-            "history_events": history_events,
-            "history_event_count": history_event_count,
+            "selected_tab": _selected_tab(
+                self.request,
+                default="campaign",
+                allowed=frozenset({"campaign", "history", "json"}),
+            ),
             "technical_details_json": json.dumps(
                 technical_details,
                 indent=2,
@@ -3541,6 +3565,137 @@ def drop_campaign_history_view(request: HttpRequest, twitch_id: str) -> HttpResp
             "JSON API."
         ),
         querysets=querysets,
+    )
+
+
+def _render_history_tab(
+    request: HttpRequest,
+    *,
+    entity_name: str,
+    full_history_url: str,
+    querysets: list[QuerySet],
+    empty_message: str,
+) -> HttpResponse:
+    """Render the lazily loaded history panel shared by detail pages.
+
+    Args:
+        request: The HTTP request.
+        entity_name: Name shown in the panel description.
+        full_history_url: Link to the full history page.
+        querysets: Per-event-model querysets.
+        empty_message: Message shown when no events exist.
+
+    Returns:
+        Rendered history panel fragment.
+    """
+    page: HistoryPage = history_page_for_querysets(querysets, per_page=20)
+    return render(
+        request,
+        "twitch/includes/history_tab_panel.html",
+        {
+            "history_entity_name": entity_name,
+            "history_full_url": full_history_url,
+            "history_events": build_event_rows(page.rows),
+            "history_empty_message": empty_message,
+        },
+    )
+
+
+def game_history_tab_view(request: HttpRequest, twitch_id: str) -> HttpResponse:
+    """Return the lazily loaded history panel for a game detail page.
+
+    Args:
+        request: The HTTP request.
+        twitch_id: The game Twitch ID.
+
+    Returns:
+        Rendered history panel fragment.
+    """
+    game: Game = get_object_or_404(Game, twitch_id=twitch_id)
+    return _render_history_tab(
+        request,
+        entity_name=game.get_game_name,
+        full_history_url=reverse("twitch:game_history", args=[game.twitch_id]),
+        querysets=game_history_querysets(game),
+        empty_message="No changes have been recorded for this game yet.",
+    )
+
+
+def organization_history_tab_view(
+    request: HttpRequest,
+    twitch_id: str,
+) -> HttpResponse:
+    """Return the lazily loaded history panel for an organization detail page."""
+    organization: Organization = get_object_or_404(
+        Organization,
+        twitch_id=twitch_id,
+    )
+    return _render_history_tab(
+        request,
+        entity_name=organization.name or organization.twitch_id,
+        full_history_url=reverse(
+            "twitch:organization_history",
+            args=[organization.twitch_id],
+        ),
+        querysets=organization_history_querysets(organization),
+        empty_message="No changes have been recorded for this organization yet.",
+    )
+
+
+def drop_campaign_history_tab_view(
+    request: HttpRequest,
+    twitch_id: str,
+) -> HttpResponse:
+    """Return the lazily loaded history panel for a campaign detail page."""
+    campaign: DropCampaign = get_object_or_404(DropCampaign, twitch_id=twitch_id)
+    return _render_history_tab(
+        request,
+        entity_name=campaign.clean_name or campaign.name,
+        full_history_url=reverse(
+            "twitch:campaign_history",
+            args=[campaign.twitch_id],
+        ),
+        querysets=campaign_history_querysets(campaign),
+        empty_message="No changes have been recorded for this campaign yet.",
+    )
+
+
+def channel_history_tab_view(
+    request: HttpRequest,
+    twitch_id: str,
+) -> HttpResponse:
+    """Return the lazily loaded history panel for a channel detail page."""
+    channel: Channel = get_object_or_404(Channel, twitch_id=twitch_id)
+    return _render_history_tab(
+        request,
+        entity_name=channel.names_display,
+        full_history_url=reverse(
+            "twitch:channel_history",
+            args=[channel.twitch_id],
+        ),
+        querysets=channel_history_querysets(channel),
+        empty_message="No changes have been recorded for this channel yet.",
+    )
+
+
+def reward_campaign_history_tab_view(
+    request: HttpRequest,
+    twitch_id: str,
+) -> HttpResponse:
+    """Return the lazily loaded history panel for a reward campaign detail page."""
+    reward_campaign: RewardCampaign = get_object_or_404(
+        RewardCampaign,
+        twitch_id=twitch_id,
+    )
+    return _render_history_tab(
+        request,
+        entity_name=reward_campaign.name or reward_campaign.twitch_id,
+        full_history_url=reverse(
+            "twitch:reward_campaign_history",
+            args=[reward_campaign.twitch_id],
+        ),
+        querysets=reward_campaign_history_querysets(reward_campaign),
+        empty_message="No changes have been recorded for this reward campaign yet.",
     )
 
 

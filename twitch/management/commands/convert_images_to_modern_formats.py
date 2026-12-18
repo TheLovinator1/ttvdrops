@@ -157,7 +157,7 @@ class Command(BaseCommand):
         if error_count > 0:
             self.stdout.write(self.style.ERROR(f"Errors: {error_count}"))
 
-    def _convert_image(  # ruff:ignore[too-many-positional-arguments]
+    def _convert_image(  # ruff:ignore[too-many-positional-parameters]
         self,
         source_path: Path,
         webp_path: Path | None,

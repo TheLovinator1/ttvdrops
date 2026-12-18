@@ -72,6 +72,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
         views.drop_campaign_history_view,
         name="campaign_history",
     ),
+    # /twitch/campaigns/<twitch_id>/history/tab/
+    path(
+        "campaigns/<str:twitch_id>/history/tab/",
+        views.drop_campaign_history_tab_view,
+        name="campaign_history_tab",
+    ),
     # /twitch/channels/
     path("channels/", views.ChannelListView.as_view(), name="channel_list"),
     # /twitch/channels/<twitch_id>/
@@ -85,6 +91,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
         "channels/<str:twitch_id>/history/",
         views.channel_history_view,
         name="channel_history",
+    ),
+    # /twitch/channels/<twitch_id>/history/tab/
+    path(
+        "channels/<str:twitch_id>/history/tab/",
+        views.channel_history_tab_view,
+        name="channel_history_tab",
     ),
     # /twitch/emotes/
     path("emotes/", views.emote_gallery_view, name="emote_gallery"),
@@ -100,6 +112,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
         views.game_history_view,
         name="game_history",
     ),
+    # /twitch/games/<twitch_id>/history/tab/
+    path(
+        "games/<str:twitch_id>/history/tab/",
+        views.game_history_tab_view,
+        name="game_history_tab",
+    ),
     # /twitch/organizations/
     path("organizations/", views.org_list_view, name="org_list"),
     # /twitch/organizations/<twitch_id>/
@@ -113,6 +131,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
         "organizations/<str:twitch_id>/history/",
         views.organization_history_view,
         name="organization_history",
+    ),
+    # /twitch/organizations/<twitch_id>/history/tab/
+    path(
+        "organizations/<str:twitch_id>/history/tab/",
+        views.organization_history_tab_view,
+        name="organization_history_tab",
     ),
     # /twitch/reward-campaigns/
     path(
@@ -131,6 +155,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
         "reward-campaigns/<str:twitch_id>/history/",
         views.reward_campaign_history_view,
         name="reward_campaign_history",
+    ),
+    # /twitch/reward-campaigns/<twitch_id>/history/tab/
+    path(
+        "reward-campaigns/<str:twitch_id>/history/tab/",
+        views.reward_campaign_history_tab_view,
+        name="reward_campaign_history_tab",
     ),
     # /twitch/sitewide/
     path(

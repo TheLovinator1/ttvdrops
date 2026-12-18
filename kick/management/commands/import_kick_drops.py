@@ -130,7 +130,7 @@ class Command(BaseCommand):
 
         try:
             payload: dict = response.json()
-        except Exception as exc:  # ruff:ignore[blind-except]
+        except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
             self.stderr.write(self.style.ERROR(f"Failed to parse JSON response: {exc}"))
             return
 

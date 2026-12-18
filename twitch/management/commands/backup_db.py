@@ -215,7 +215,7 @@ def _write_json_dump(output_path: Path, tables: list[str]) -> None:
     data: dict[str, list[dict]] = {}
     with django_connection.cursor() as cursor:
         for table in tables:
-            cursor.execute(f'SELECT * FROM "{table}"')  # ruff:ignore[hardcoded-sql-expression]
+            cursor.execute(f'SELECT * FROM "{table}"')  # ruff:ignore[suspicious-sql-string-construction]
             columns: list[str] = [col[0] for col in cursor.description]
             rows = cursor.fetchall()
             data[table] = [dict(zip(columns, row, strict=False)) for row in rows]

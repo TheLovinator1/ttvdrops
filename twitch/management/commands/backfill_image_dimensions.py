@@ -15,7 +15,7 @@ class Command(BaseCommand):
 
     help = "Backfill image dimensions for existing cached images"
 
-    def handle(self, *args, **options) -> None:  # ruff:ignore[unused-method-argument, too-many-statements]
+    def handle(self, *args, **options) -> None:  # ruff:ignore[unused-method-parameter, too-many-statements]
         """Execute the command."""
         total_updated = 0
 

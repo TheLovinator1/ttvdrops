@@ -385,7 +385,7 @@ class Command(BaseCommand):
                                     file_path=file_path,
                                     options=importer_options,
                                 )
-                    except Exception as exc:  # ruff:ignore[blind-except]
+                    except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
                         failure = str(exc) or exc.__class__.__name__
 
                 context: Context | None = Context.objects.filter(

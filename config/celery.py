@@ -23,10 +23,10 @@ classes = [
 ]
 
 for cls in classes:
-    setattr(  # ruff:ignore[set-attr-with-constant]
+    setattr(  # ruff:ignore[setattr-with-constant]
         cls,
         "__class_getitem__",
-        classmethod(lambda cls, *args, **kwargs: cls),  # ruff:ignore[unused-lambda-argument]
+        classmethod(lambda cls, *args, **kwargs: cls),  # ruff:ignore[unused-lambda-parameter]
     )
 
 
