@@ -21,46 +21,14 @@ if TYPE_CHECKING:
     from core.types import JsonObject
 
 MAX_EMBED_BYTES = 3000
-MAX_BUTTONS = 5
 MAX_BUTTON_LABEL_LENGTH = 80
 MAX_BUTTON_URL_LENGTH = 512
 MAX_IMAGE_URL_LENGTH = 2048
-MAX_PAGE_URL_LENGTH = 2048
-MAX_TITLE_LENGTH = 120
-MAX_DESCRIPTION_LENGTH = 2500
-MAX_GALLERY_ITEMS = 10
-MAX_GALLERY_DESCRIPTION_LENGTH = 100
-
-DESCRIPTION_LENGTH_CANDIDATES: tuple[int, ...] = (
-    MAX_DESCRIPTION_LENGTH,
-    2400,
-    2300,
-    2200,
-    2100,
-    2000,
-    1800,
-    1600,
-    1400,
-    1200,
-    1000,
-    850,
-    700,
-    550,
-    450,
-    350,
-    250,
-    160,
-    90,
-    50,
-    0,
-)
 
 DEFAULT_ACCENT_COLOR = 5793266
 TWITCH_ACCENT_COLOR = 0x9146FF
 KICK_ACCENT_COLOR = 0x53FC18
 CHZZK_ACCENT_COLOR = 0x00FFA3
-
-_MARKDOWN_ESCAPE_CHARS = ("\\", "*", "_", "~", "`", "|", ">", "[", "]", "#")
 
 
 def escape_markdown(text: str) -> str:
@@ -72,7 +40,8 @@ def escape_markdown(text: str) -> str:
     Returns:
         str: Text with Discord markdown characters escaped.
     """
-    for char in _MARKDOWN_ESCAPE_CHARS:
+    markdown_escape_chars = ("\\", "*", "_", "~", "`", "|", ">", "[", "]", "#")
+    for char in markdown_escape_chars:
         text = text.replace(char, f"\\{char}")
     return text
 
@@ -205,6 +174,7 @@ def _normalize_buttons(
     Returns:
         list[dict[str, str]]: At most five valid link buttons.
     """
+    max_buttons = 5
     normalized: list[dict[str, str]] = []
     for button in buttons:
         if isinstance(button, Mapping):
@@ -224,7 +194,7 @@ def _normalize_buttons(
             "label": label.strip()[:MAX_BUTTON_LABEL_LENGTH],
             "url": absolute_url,
         })
-        if len(normalized) >= MAX_BUTTONS:
+        if len(normalized) >= max_buttons:
             break
     return normalized
 
@@ -241,6 +211,8 @@ def _normalize_gallery(
     Returns:
         list[dict[str, str]]: At most ten valid media gallery items.
     """
+    max_gallery_items = 10
+    max_gallery_description_length = 100
     gallery: list[dict[str, str]] = []
     seen_urls: set[str] = set()
     for item in items:
@@ -261,13 +233,13 @@ def _normalize_gallery(
         gallery_item: dict[str, str] = {"url": absolute_url}
         description_text: str = _clean_text(
             description,
-            MAX_GALLERY_DESCRIPTION_LENGTH,
+            max_gallery_description_length,
         )
         if description_text:
             gallery_item["description"] = description_text
 
         gallery.append(gallery_item)
-        if len(gallery) >= MAX_GALLERY_ITEMS:
+        if len(gallery) >= max_gallery_items:
             break
     return gallery
 
@@ -416,13 +388,38 @@ def build_component_embed(
     Returns:
         str: Compact JSON payload, or an empty string if nothing fits.
     """
+    max_page_url_length = 2048
+    max_title_length = 120
+    description_length_candidates: tuple[int, ...] = (
+        2500,
+        2400,
+        2300,
+        2200,
+        2100,
+        2000,
+        1800,
+        1600,
+        1400,
+        1200,
+        1000,
+        850,
+        700,
+        550,
+        450,
+        350,
+        250,
+        160,
+        90,
+        50,
+        0,
+    )
     image: str = _absolute_http_url(image_url, max_length=MAX_IMAGE_URL_LENGTH)
-    link_url: str = _absolute_http_url(page_url, max_length=MAX_PAGE_URL_LENGTH)
+    link_url: str = _absolute_http_url(page_url, max_length=max_page_url_length)
     normalized_gallery: list[dict[str, str]] = _normalize_gallery(gallery)
     normalized_buttons: list[dict[str, str]] = _normalize_buttons(buttons)
 
     title_candidates: list[str] = []
-    for limit in (MAX_TITLE_LENGTH, 80, 50, 30):
+    for limit in (max_title_length, 80, 50, 30):
         candidate: str = _clean_text(title, limit)
         if candidate and candidate not in title_candidates:
             title_candidates.append(candidate)
@@ -430,7 +427,7 @@ def build_component_embed(
         title_candidates = ["TTVDrops"]
 
     description_candidates: list[str] = []
-    for limit in DESCRIPTION_LENGTH_CANDIDATES:
+    for limit in description_length_candidates:
         if not limit:
             candidate = ""
         elif description_is_markdown:

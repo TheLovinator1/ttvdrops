@@ -21,24 +21,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-REPO_URL = "https://github.com/SunkwiBOT/twitch-drops-api"
-
-# Fields that should be taken from the *first* occurrence of a campaign
-# (game metadata, names, descriptions, timestamps, etc.)
-CAMPAIGN_FIRST_FIELDS = {
-    "gameId",
-    "gameDisplayName",
-    "gameBoxArtURL",
-    "startAt",
-    "endAt",
-}
-
-# Fields within individual rewards that should be first-occurrence only
-REWARD_FIRST_FIELDS: set[str] = set()
-
-# Fields that should be *merged* across all occurrences (channels, time-based drops)
-REWARD_MERGE_FIELDS = {"channels"}  # mapped from allow.channels
-
 
 def run_git(git_dir: str, *args: str, check: bool = True) -> str:
     """Run a git command and return stdout.
@@ -360,13 +342,14 @@ def main() -> None:
     tmp: Path | None = None
 
     if not git_dir:
+        repo_url = "https://github.com/SunkwiBOT/twitch-drops-api"
         tmp = Path(tempfile.mkdtemp())
         run_git(
             str(tmp),
             "clone",
             "--filter=blob:none",
             "--bare",
-            REPO_URL,
+            repo_url,
             str(tmp / "repo.git"),
             check=True,
         )

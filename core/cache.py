@@ -38,40 +38,6 @@ if TYPE_CHECKING:
 
 logger: logging.Logger = logging.getLogger("ttvdrops.cache")
 
-_VERSION_PREFIX: str = "pcv:"
-_PAGE_KEY_PREFIX: str = "pc1"
-_TRACKING_PARAMS: frozenset[str] = frozenset(
-    {"fbclid", "gclid", "msclkid", "mc_cid", "mc_eid"},
-)
-_TRACKING_PREFIXES: tuple[str, ...] = ("utm_",)
-_ALLOWED_QUERY_PARAMS: frozenset[str] = frozenset(
-    {
-        "page",
-        "page_size",
-        "status",
-        "game",
-        "organization",
-        "category",
-        "limit",
-        "tab",
-    },
-)
-_ALLOWED_TAB_VALUES: frozenset[str] = frozenset(
-    {"campaign", "benefits", "history", "json", "rewards"},
-)
-_SKIP_RESPONSE_HEADERS: frozenset[str] = frozenset(
-    {
-        "age",
-        "cache-control",
-        "content-encoding",
-        "content-length",
-        "expires",
-        "set-cookie",
-        "vary",
-        "x-cache",
-    },
-)
-_ERROR_LOG_INTERVAL: float = 60.0
 _ERROR_STATE: dict[str, float] = {"last": 0.0}
 
 
@@ -166,29 +132,6 @@ _COMPILED_ROUTES: tuple[tuple[Pattern[str], RouteSpec], ...] = tuple(
     (re.compile(pattern), spec) for pattern, spec in _ROUTE_TABLE
 )
 
-_EXCLUDED_PATHS: frozenset[str] = frozenset(
-    {
-        "/.well-known/mcp/server-card.json",
-        "/api/v1/",
-        "/channels/",
-        "/favicon.ico",
-        "/games/",
-        "/mcp",
-        "/offline/",
-        "/site.webmanifest",
-        "/sw.js",
-    },
-)
-_EXCLUDED_PREFIXES: tuple[str, ...] = (
-    "/__debug__/",
-    "/api/v1/docs",
-    "/api/v1/openapi.json",
-    "/datasets/download/",
-    "/media/",
-    "/search/",
-    "/static/",
-)
-
 
 @dataclass(frozen=True, slots=True)
 class CachedPage:
@@ -207,8 +150,9 @@ def log_cache_error(operation: str, exc: BaseException) -> None:
         operation: Name of the cache operation that failed.
         exc: The exception that was raised.
     """
+    error_log_interval = 60.0
     now: float = time.monotonic()
-    if now - _ERROR_STATE["last"] < _ERROR_LOG_INTERVAL:
+    if now - _ERROR_STATE["last"] < error_log_interval:
         return
     _ERROR_STATE["last"] = now
     logger.warning("Page cache %s failed: %s", operation, exc, exc_info=exc)
@@ -221,7 +165,8 @@ def _cache() -> BaseCache:
 
 def version_key(name: str) -> str:
     """Return the cache key that stores the version for ``name``."""
-    return f"{_VERSION_PREFIX}{name}"
+    version_prefix = "pcv:"
+    return f"{version_prefix}{name}"
 
 
 def read_versions(names: tuple[str, ...]) -> dict[str, str]:
@@ -268,9 +213,29 @@ def bump_version(*names: str) -> None:
 
 def is_excluded(path: str) -> bool:
     """Return whether ``path`` must never be cached."""
-    if path in _EXCLUDED_PATHS:
+    excluded_paths: frozenset[str] = frozenset({
+        "/.well-known/mcp/server-card.json",
+        "/api/v1/",
+        "/channels/",
+        "/favicon.ico",
+        "/games/",
+        "/mcp",
+        "/offline/",
+        "/site.webmanifest",
+        "/sw.js",
+    })
+    excluded_prefixes: tuple[str, ...] = (
+        "/__debug__/",
+        "/api/v1/docs",
+        "/api/v1/openapi.json",
+        "/datasets/download/",
+        "/media/",
+        "/search/",
+        "/static/",
+    )
+    if path in excluded_paths:
         return True
-    return path.startswith(_EXCLUDED_PREFIXES)
+    return path.startswith(excluded_prefixes)
 
 
 def resolve_route(path: str) -> tuple[RouteSpec, Match[str]] | None:
@@ -303,6 +268,24 @@ def normalize_query(query_string: str) -> str | None:
     if not query_string:
         return ""
 
+    tracking_params: frozenset[str] = frozenset(
+        {"fbclid", "gclid", "msclkid", "mc_cid", "mc_eid"},
+    )
+    tracking_prefixes: tuple[str, ...] = ("utm_",)
+    allowed_query_params: frozenset[str] = frozenset({
+        "page",
+        "page_size",
+        "status",
+        "game",
+        "organization",
+        "category",
+        "limit",
+        "tab",
+    })
+    allowed_tab_values: frozenset[str] = frozenset(
+        {"campaign", "benefits", "history", "json", "rewards"},
+    )
+
     try:
         pairs: list[tuple[str, str]] = parse_qsl(
             query_string.removeprefix("?"),
@@ -314,11 +297,11 @@ def normalize_query(query_string: str) -> str | None:
 
     kept: list[tuple[str, str]] = []
     for key, value in pairs:
-        if key in _TRACKING_PARAMS or key.startswith(_TRACKING_PREFIXES):
+        if key in tracking_params or key.startswith(tracking_prefixes):
             continue
-        if key not in _ALLOWED_QUERY_PARAMS:
+        if key not in allowed_query_params:
             return None
-        if key == "tab" and value not in _ALLOWED_TAB_VALUES:
+        if key == "tab" and value not in allowed_tab_values:
             return None
         kept.append((key, value))
 
@@ -343,6 +326,7 @@ def build_page_key(
     Returns:
         The cache key, or ``None`` if the request cannot be cached.
     """
+    page_key_prefix = "pc1"
     query: str | None = normalize_query(request.META.get("QUERY_STRING", ""))
     if query is None:
         return None
@@ -360,7 +344,7 @@ def build_page_key(
         "_",
         settings.PAGE_CACHE_RELEASE,
     )
-    return f"{_PAGE_KEY_PREFIX}:{release}:{scope}:{host}{request.path}?{query}"
+    return f"{page_key_prefix}:{release}:{scope}:{host}{request.path}?{query}"
 
 
 def load_page(key: str) -> CachedPage | None:
@@ -434,10 +418,20 @@ def store_page(key: str, response: HttpResponse, ttl: int) -> bool:
     if gzipped:
         body = gzip.compress(body, compresslevel=6)
 
+    skip_response_headers: frozenset[str] = frozenset({
+        "age",
+        "cache-control",
+        "content-encoding",
+        "content-length",
+        "expires",
+        "set-cookie",
+        "vary",
+        "x-cache",
+    })
     headers: dict[str, str] = {
         name: value
         for name, value in response.headers.items()
-        if name.lower() not in _SKIP_RESPONSE_HEADERS
+        if name.lower() not in skip_response_headers
     }
     entry = CachedPage(
         body=body,

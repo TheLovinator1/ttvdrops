@@ -75,18 +75,6 @@ if TYPE_CHECKING:
     from twitch.schemas import SunkwiBotRewardSchema
     from twitch.schemas import SunkwiBotTimeBasedDropSchema
 
-# Default raw GitHub URLs for the SunkwiBOT/twitch-drops-api repo
-DEFAULT_DROPS_URL = (
-    "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/drops.json"
-)
-DEFAULT_REWARDS_URL = (
-    "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/rewards.json"
-)
-
-GIT_CLONE_URL = "https://github.com/SunkwiBOT/twitch-drops-api.git"
-
-HTTP_TIMEOUT = 60  # seconds
-
 
 class Command(BaseCommand):
     """Import drop and reward campaigns from the SunkwiBOT twitch-drops-api repo."""
@@ -99,6 +87,8 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: CommandParser) -> None:
         """Populate the command with arguments."""
+        default_drops_url = "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/drops.json"
+        default_rewards_url = "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/rewards.json"
         parser.add_argument(
             "--source",
             type=str,
@@ -111,14 +101,14 @@ class Command(BaseCommand):
         parser.add_argument(
             "--drops-url",
             type=str,
-            default=DEFAULT_DROPS_URL,
-            help=f"URL to fetch drops.json from. Default: {DEFAULT_DROPS_URL}",
+            default=default_drops_url,
+            help=f"URL to fetch drops.json from. Default: {default_drops_url}",
         )
         parser.add_argument(
             "--rewards-url",
             type=str,
-            default=DEFAULT_REWARDS_URL,
-            help=f"URL to fetch rewards.json from. Default: {DEFAULT_REWARDS_URL}",
+            default=default_rewards_url,
+            help=f"URL to fetch rewards.json from. Default: {default_rewards_url}",
         )
         parser.add_argument(
             "--drops-only",
@@ -414,15 +404,16 @@ class Command(BaseCommand):
         """
         own_clone = not git_dir
         if own_clone:
+            git_clone_url = "https://github.com/SunkwiBOT/twitch-drops-api.git"
             git_dir_obj = tempfile.mkdtemp(prefix="twitch-drops-api-")
             git_dir = git_dir_obj
-            self.stdout.write(f"Cloning {GIT_CLONE_URL} …")
+            self.stdout.write(f"Cloning {git_clone_url} …")
             self._git(
                 git_dir,
                 "clone",
                 "--filter=blob:none",
                 "--bare",
-                GIT_CLONE_URL,
+                git_clone_url,
                 git_dir,
             )
         else:
@@ -762,8 +753,9 @@ class Command(BaseCommand):
         Returns:
             Parsed JSON data as a list of dicts.
         """
+        http_timeout = 60
         self.stdout.write(f"Fetching {label} from {url} …")
-        with httpx.Client(timeout=HTTP_TIMEOUT, follow_redirects=True) as client:
+        with httpx.Client(timeout=http_timeout, follow_redirects=True) as client:
             response = client.get(url)
             response.raise_for_status()
         data: Any = response.json()

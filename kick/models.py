@@ -12,8 +12,6 @@ if TYPE_CHECKING:
 
 logger: logging.Logger = logging.getLogger("ttvdrops")
 
-KICK_IMAGE_BASE_URL = "https://files.kick.com/"
-
 
 # MARK: KickOrganization
 class KickOrganization(auto_prefetch.Model):

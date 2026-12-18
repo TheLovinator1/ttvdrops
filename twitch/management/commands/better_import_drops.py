@@ -225,23 +225,6 @@ def move_completed_file(
     return target_dir
 
 
-# Pre-compute keyword search patterns for faster detection
-_KNOWN_NON_CAMPAIGN_PATTERNS: dict[str, str] = {
-    keyword: f'"operationName": "{keyword}"'
-    for keyword in [
-        "ChannelPointsContext",
-        "ClaimCommunityPoints",
-        "DirectoryPage_Game",
-        "DropCurrentSessionContext",
-        "DropsPage_ClaimDropRewards",
-        "OnsiteNotifications_DeleteNotification",
-        "PlaybackAccessToken",
-        "streamPlaybackAccessToken",
-        "VideoPlayerStreamInfoOverlayChannel",
-    ]
-}
-
-
 def detect_non_campaign_keyword(raw_text: str) -> str | None:
     """Detect if payload is a known non-drop-campaign response.
 
@@ -254,7 +237,21 @@ def detect_non_campaign_keyword(raw_text: str) -> str | None:
     Returns:
         The matched keyword, or None if no match found.
     """
-    for keyword, pattern in _KNOWN_NON_CAMPAIGN_PATTERNS.items():
+    non_campaign_patterns: dict[str, str] = {
+        keyword: f'"operationName": "{keyword}"'
+        for keyword in [
+            "ChannelPointsContext",
+            "ClaimCommunityPoints",
+            "DirectoryPage_Game",
+            "DropCurrentSessionContext",
+            "DropsPage_ClaimDropRewards",
+            "OnsiteNotifications_DeleteNotification",
+            "PlaybackAccessToken",
+            "streamPlaybackAccessToken",
+            "VideoPlayerStreamInfoOverlayChannel",
+        ]
+    }
+    for keyword, pattern in non_campaign_patterns.items():
         if pattern in raw_text:
             return keyword
     return None

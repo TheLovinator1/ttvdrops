@@ -13,16 +13,14 @@ if TYPE_CHECKING:
     from django.http import HttpResponse
 
 
-PAGE_TITLE = "YouTube Channels with Rewards and In-Game Bonuses"
-PAGE_DESCRIPTION = "Browse YouTube channels listed as reward-enabled, including Call of Duty, Blizzard, Fortnite, Riot Games, and more."
-
-
 def index(request: HttpRequest) -> HttpResponse:
     """Render a minimal list of YouTube channels with known drops-enabled organizations.
 
     Returns:
             HttpResponse: Rendered index page for YouTube drops channels.
     """
+    page_title = "YouTube Channels with Rewards and In-Game Bonuses"
+    page_description = "Browse YouTube channels listed as reward-enabled, including Call of Duty, Blizzard, Fortnite, Riot Games, and more."
     channels: list[dict[str, str]] = [
         {
             "organization": "Activision (Call of Duty)",
@@ -138,16 +136,16 @@ def index(request: HttpRequest) -> HttpResponse:
     schema: dict[str, Any] = {
         "@context": "https://schema.org",
         "@type": "ItemList",
-        "name": PAGE_TITLE,
-        "description": PAGE_DESCRIPTION,
+        "name": page_title,
+        "description": page_description,
         "url": page_url,
         "itemListElement": list_items,
     }
 
     context: dict[str, Any] = {
         "page_url": page_url,
-        "page_title": PAGE_TITLE,
-        "page_description": PAGE_DESCRIPTION,
+        "page_title": page_title,
+        "page_description": page_description,
         "organization_groups": organization_groups,
         "schema_data": json.dumps(schema),
         "discord_embed_buttons": embed_buttons(

@@ -4161,6 +4161,49 @@ class TestSEOMetaTags:
         assert "including Test Campaign" in description
         assert len(description) >= MIN_META_DESCRIPTION_LENGTH
 
+    def test_game_detail_embed_description_lists_campaigns_without_truncation(
+        self,
+        client: Client,
+        game_with_campaign: dict[str, Any],
+    ) -> None:
+        """Game embeds should list campaigns with dates instead of cutting off."""
+        game: Game = game_with_campaign["game"]
+        now = timezone.now()
+        DropCampaign.objects.create(
+            twitch_id="active-embed-camp",
+            name="Active Embed Campaign",
+            game=game,
+            start_at=now - timedelta(days=1),
+            end_at=now + timedelta(days=2),
+        )
+        DropCampaign.objects.create(
+            twitch_id="upcoming-embed-camp",
+            name="Upcoming Embed Campaign",
+            game=game,
+            start_at=now + timedelta(days=1),
+            end_at=now + timedelta(days=3),
+        )
+
+        url: str = reverse("twitch:game_detail", args=[game.twitch_id])
+        response: _MonkeyPatchedWSGIResponse = client.get(url)
+        description: str = response.context["discord_embed_description"]
+
+        assert response.context["discord_embed_description_is_markdown"] is True
+        assert description.startswith(
+            "Test Game from Test Org has 3 Twitch drop campaigns in the archive.",
+        )
+        assert "**Active campaigns**" in description
+        assert "- Active Embed Campaign (ends <t:" in description
+        assert "**Upcoming campaigns**" in description
+        assert "- Upcoming Embed Campaign (starts <t:" in description
+        assert "…" not in description
+
+        payload: dict[str, Any]
+        payload_size: int
+        payload, payload_size = _component_embed(response.content.decode())
+        assert description in _component_embed_text(payload)
+        assert payload_size <= MAX_EMBED_BYTES
+
     def test_game_detail_embed_adds_shared_campaign_links(
         self,
         client: Client,

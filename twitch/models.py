@@ -38,15 +38,13 @@ if TYPE_CHECKING:
 
 logger: logging.Logger = logging.getLogger("ttvdrops")
 
-MIN_LINKABLE_CHANNEL_NAME_LENGTH = 2
-DEFAULT_CAMPAIGN_IMAGE_URL = (
-    "https://static-cdn.jtvnw.net/twitch-quests-assets/CAMPAIGN/default.png"
-)
-
 
 def _is_default_campaign_image_url(url: str) -> bool:
     """Return True when the URL is Twitch's placeholder campaign image."""
-    return url.rstrip("/") == DEFAULT_CAMPAIGN_IMAGE_URL
+    default_campaign_image_url = (
+        "https://static-cdn.jtvnw.net/twitch-quests-assets/CAMPAIGN/default.png"
+    )
+    return url.rstrip("/") == default_campaign_image_url
 
 
 def _external_slug(value: str) -> str:
@@ -2168,6 +2166,7 @@ class DropCampaign(auto_prefetch.Model):
         if channels is None:
             channels = list(self.allow_channels.all())  # pyright: ignore[reportAttributeAccessIssue]
 
+        min_linkable_channel_name_length = 2
         name_urls: dict[str, str] = {}
         for channel in channels:
             profile_name: str = channel.name or (
@@ -2181,7 +2180,7 @@ class DropCampaign(auto_prefetch.Model):
                 *channel.names,
             ]
             for variant in variants:
-                if variant and len(variant) >= MIN_LINKABLE_CHANNEL_NAME_LENGTH:
+                if variant and len(variant) >= min_linkable_channel_name_length:
                     name_urls.setdefault(variant.casefold(), profile_url)
 
         if not description or not name_urls:

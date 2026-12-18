@@ -24,7 +24,11 @@ class WebAppManifestTest(TestCase):
         assert manifest["start_url"] == "/"
         assert manifest["scope"] == "/"
         assert manifest["display"] == "standalone"
-        assert manifest["icons"]
+        icons: list[dict[str, object]] = manifest["icons"]
+        assert icons
+        # The manifest is served from /site.webmanifest, so relative icon paths
+        # would resolve to /<name>.png instead of /static/<name>.png.
+        assert all(str(icon["src"]).startswith("/static/") for icon in icons)
 
 
 class ServiceWorkerTest(TestCase):

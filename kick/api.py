@@ -25,14 +25,7 @@ if TYPE_CHECKING:
 
 CampaignStatus = Literal["active", "upcoming", "expired", "unknown"]
 CampaignStatusFilter = Literal["active", "upcoming", "expired", "unknown"]
-VALID_STATUS_FILTERS: frozenset[str] = frozenset({
-    "active",
-    "upcoming",
-    "expired",
-    "unknown",
-})
 DEFAULT_PAGE_SIZE = 100
-MAX_PAGE_SIZE = 500
 
 api = Router()
 
@@ -203,8 +196,9 @@ def _paginate[ModelT: models.Model](
     page: int,
     page_size: int,
 ) -> tuple[list[ModelT], int, int, int]:
+    max_page_size = 500
     page = max(page, 1)
-    page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
+    page_size = min(max(page_size, 1), max_page_size)
     offset = (page - 1) * page_size
     total = queryset.count()
     items = list(queryset[offset : offset + page_size]) if offset < total else []

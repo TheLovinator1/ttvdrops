@@ -73,15 +73,6 @@ logger: logging.Logger = logging.getLogger("ttvdrops.views")
 
 type HistoryEntity = DropCampaign | Game | Organization | Channel | RewardCampaign
 
-MIN_QUERY_LENGTH_FOR_FTS = 3
-MIN_SEARCH_RANK = 0.05
-MAX_EMBED_CHANNELS = 8
-DEFAULT_SITE_DESCRIPTION = "Archive of Twitch drops, campaigns, rewards, and more."
-META_DESCRIPTION_PADDING = (
-    "Explore the Twitch drops archive, follow new campaigns via RSS feeds, "
-    "and query rewards with the free JSON API on ttvdrops."
-)
-
 
 def _selected_tab(
     request: HttpRequest,
@@ -200,10 +191,15 @@ def _truncate_description(
 
 def _meta_description(text: str | None) -> str:
     """Return a meta description long enough to be useful in search results."""
+    default_description = "Archive of Twitch drops, campaigns, rewards, and more."
+    padding = (
+        "Explore the Twitch drops archive, follow new campaigns via RSS feeds, "
+        "and query rewards with the free JSON API on ttvdrops."
+    )
     return build_meta_description(
         text,
-        default=DEFAULT_SITE_DESCRIPTION,
-        padding=META_DESCRIPTION_PADDING,
+        default=default_description,
+        padding=padding,
     )
 
 
@@ -341,15 +337,144 @@ def _campaign_embed_description(
         blocks.append("**Drops**\n" + "\n".join(drop_lines))
 
     if channels:
+        max_embed_channels = 8
         shown_channels: list[str] = [
             escape_markdown(channel.preferred_name)
-            for channel in channels[:MAX_EMBED_CHANNELS]
+            for channel in channels[:max_embed_channels]
         ]
         channel_text: str = ", ".join(shown_channels)
         hidden_count: int = len(channels) - len(shown_channels)
         if hidden_count > 0:
             channel_text += f" +{hidden_count} more"
         blocks.append("**Channels**\n" + channel_text)
+
+    return "\n\n".join(blocks)
+
+
+def _game_embed_description(
+    *,
+    game_name: str,
+    owner_name: str,
+    campaign_count: int,
+    reward_count: int,
+    campaigns: list[DropCampaign],
+    active_campaigns: list[DropCampaign],
+    upcoming_campaigns: list[DropCampaign],
+    expired_campaigns: list[DropCampaign],
+) -> str:
+    """Build a Discord markdown summary for a game page embed.
+
+    Lists active, upcoming, and past campaigns with relative timestamps instead
+    of the truncated meta description used for search results.
+
+    Args:
+        game_name: Game display name.
+        owner_name: Preferred owner name, or an empty string when unknown.
+        campaign_count: Total number of drop campaigns for the game.
+        reward_count: Number of reward campaigns for the game.
+        campaigns: All drop campaigns, used as a fallback when dates are missing.
+        active_campaigns: Campaigns currently running.
+        upcoming_campaigns: Campaigns that have not started yet.
+        expired_campaigns: Campaigns that have ended.
+
+    Returns:
+        str: Markdown description suitable for a Discord Text Display.
+    """
+    max_embed_campaigns = 5
+    blocks: list[str] = []
+    escaped_game_name: str = escape_markdown(game_name)
+    owner_phrase: str = f" from {escape_markdown(owner_name)}" if owner_name else ""
+    if campaign_count:
+        campaign_word: str = "" if campaign_count == 1 else "s"
+        summary: str = (
+            f"{escaped_game_name}{owner_phrase} has {campaign_count} Twitch drop "
+            f"campaign{campaign_word} in the archive"
+        )
+        if reward_count:
+            reward_word: str = "" if reward_count == 1 else "s"
+            summary += f" and {reward_count} reward campaign{reward_word}"
+        summary += "."
+    else:
+        summary = (
+            f"{escaped_game_name}{owner_phrase} has no Twitch drop campaigns in the "
+            "TTVDrops archive yet."
+        )
+    blocks.append(summary)
+
+    def _add_campaign_section(
+        title: str,
+        entries: list[DropCampaign],
+        *,
+        date_attr: str,
+        verb: str,
+    ) -> bool:
+        """Append one campaign section and report whether anything was added.
+
+        Returns:
+            bool: True when the section had at least one campaign.
+        """
+        if not entries:
+            return False
+        lines: list[str] = [f"**{title}**"]
+        shown = entries[:max_embed_campaigns]
+        for campaign in shown:
+            name: str = escape_markdown(campaign.clean_name or campaign.name)
+            date: datetime.datetime | None = getattr(campaign, date_attr, None)
+            if date is not None:
+                lines.append(f"- {name} ({verb} {_discord_timestamp(date, 'R')})")
+            else:
+                lines.append(f"- {name}")
+        hidden: int = len(entries) - len(shown)
+        if hidden > 0:
+            lines.append(f"- +{hidden} more")
+        blocks.append("\n".join(lines))
+        return True
+
+    has_sections: bool = False
+    has_sections = (
+        _add_campaign_section(
+            "Active campaigns",
+            active_campaigns,
+            date_attr="end_at",
+            verb="ends",
+        )
+        or has_sections
+    )
+    has_sections = (
+        _add_campaign_section(
+            "Upcoming campaigns",
+            upcoming_campaigns,
+            date_attr="start_at",
+            verb="starts",
+        )
+        or has_sections
+    )
+    has_sections = (
+        _add_campaign_section(
+            "Past campaigns",
+            expired_campaigns,
+            date_attr="end_at",
+            verb="ended",
+        )
+        or has_sections
+    )
+
+    if not has_sections and campaigns:
+        names: list[str] = []
+        seen_names: set[str] = set()
+        for campaign in campaigns:
+            name = campaign.clean_name or campaign.name
+            key: str = name.casefold()
+            if key in seen_names:
+                continue
+            seen_names.add(key)
+            names.append(escape_markdown(name))
+        shown_names: list[str] = names[:max_embed_campaigns]
+        lines = ["**Campaigns**", *(f"- {name}" for name in shown_names)]
+        hidden_names: int = len(names) - len(shown_names)
+        if hidden_names > 0:
+            lines.append(f"- +{hidden_names} more")
+        blocks.append("\n".join(lines))
 
     return "\n\n".join(blocks)
 
@@ -1751,6 +1876,17 @@ class GameDetailView(DetailView):
         if common_connect_url:
             embed_button_options.append(("Connect", common_connect_url))
         seo_context["discord_embed_buttons"] = embed_buttons(*embed_button_options)
+        seo_context["discord_embed_description"] = _game_embed_description(
+            game_name=game_name,
+            owner_name=owner_name,
+            campaign_count=campaign_count,
+            reward_count=reward_count,
+            campaigns=campaigns_list,
+            active_campaigns=active_campaigns,
+            upcoming_campaigns=upcoming_campaigns,
+            expired_campaigns=expired_campaigns,
+        )
+        seo_context["discord_embed_description_is_markdown"] = True
         # Compute campaign date range from all campaigns
         campaign_dates: list[datetime.datetime] = [
             c.start_at for c in campaigns_list if c.start_at is not None
@@ -3330,16 +3466,6 @@ def game_less_rewards_view(request: HttpRequest) -> HttpResponse:
 
 
 # MARK: History
-HISTORY_PAGE_SIZE = 100
-
-_HISTORY_PERIOD_DAYS: dict[str, int] = {
-    "24h": 1,
-    "7d": 7,
-    "30d": 30,
-    "90d": 90,
-}
-
-
 def _history_cursor(request: HttpRequest) -> tuple[str | None, str]:
     """Return the requested cursor and direction.
 
@@ -3380,6 +3506,7 @@ def _paginate_history(
     Returns:
         Tuple of the history page and rendered event rows.
     """
+    history_page_size = 100
     page: HistoryPage
     cursor: str | None
     direction: str
@@ -3389,7 +3516,7 @@ def _paginate_history(
             querysets,
             cursor=cursor,
             direction=direction,
-            per_page=HISTORY_PAGE_SIZE,
+            per_page=history_page_size,
         )
     else:
         page = history_page(
@@ -3399,13 +3526,19 @@ def _paginate_history(
             since=since,
             cursor=cursor,
             direction=direction,
-            per_page=HISTORY_PAGE_SIZE,
+            per_page=history_page_size,
         )
     return page, build_event_rows(page.rows)
 
 
 def _history_since(period: str) -> datetime.datetime | None:
-    days: int | None = _HISTORY_PERIOD_DAYS.get(period)
+    history_period_days: dict[str, int] = {
+        "24h": 1,
+        "7d": 7,
+        "30d": 30,
+        "90d": 90,
+    }
+    days: int | None = history_period_days.get(period)
     if days is None:
         return None
     return timezone.now() - datetime.timedelta(days=days)

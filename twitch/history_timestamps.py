@@ -26,10 +26,6 @@ if TYPE_CHECKING:
     from django.db.models import Model
     from pghistory.models import Context
 
-_TIMESTAMP_PATTERN: re.Pattern[str] = re.compile(
-    r"(?P<date>\d{8})T(?P<time>\d{6})(?:_(?P<fraction>\d+))?",
-)
-
 TRACKED_MODELS: tuple[type[Model], ...] = (
     Organization,
     Game,
@@ -54,7 +50,10 @@ def parse_filename_timestamp(file_path: Path) -> datetime | None:
     Returns:
         A UTC datetime, or None when the filename has no timestamp.
     """
-    match = _TIMESTAMP_PATTERN.search(file_path.stem)
+    timestamp_pattern: re.Pattern[str] = re.compile(
+        r"(?P<date>\d{8})T(?P<time>\d{6})(?:_(?P<fraction>\d+))?",
+    )
+    match = timestamp_pattern.search(file_path.stem)
     if match is None:
         return None
 

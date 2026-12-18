@@ -51,12 +51,12 @@ if TYPE_CHECKING:
 
 logger: logging.Logger = logging.getLogger("ttvdrops")
 RSS_STYLESHEETS: list[str] = [static("rss_styles.xslt")]
-TRUE_QUERY_VALUES: frozenset[str] = frozenset({"1", "true", "yes", "on"})
 
 
 def _query_bool(request: HttpRequest, name: str) -> bool:
     """Return True when a query parameter is present with a truthy value."""
-    return request.GET.get(name, "").strip().casefold() in TRUE_QUERY_VALUES
+    true_values: frozenset[str] = frozenset({"1", "true", "yes", "on"})
+    return request.GET.get(name, "").strip().casefold() in true_values
 
 
 def _query_limit(request: HttpRequest) -> int | None:

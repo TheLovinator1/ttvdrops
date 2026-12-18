@@ -41,21 +41,8 @@ if TYPE_CHECKING:
 
 logger: logging.Logger = logging.getLogger("ttvdrops.bluesky")
 
-MAX_POST_GRAPHEMES = 300
-BLUESKY_PLATFORMS: tuple[str, ...] = ("twitch", "kick")
 SESSION_CACHE_KEY = "bluesky:session"
 SESSION_CACHE_TIMEOUT = 24 * 60 * 60
-TOKEN_SKEW_SECONDS = 60
-_REGIONAL_INDICATOR_START = 0x1F1E6
-_REGIONAL_INDICATOR_END = 0x1F1FF
-_HTTP_SERVER_ERROR_LIMIT = 600
-
-_PLATFORM_LABELS: dict[str, str] = {
-    "twitch": "Twitch",
-    "kick": "Kick",
-}
-_URL_RE: re.Pattern[str] = re.compile(r"https?://[^\s<>\"']+")
-_TRAILING_PUNCTUATION = ".,;:!?)]}'\""
 
 _BLUESKY_SUPPRESSED: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "bluesky_posts_suppressed",
@@ -109,13 +96,15 @@ def _grapheme_count(text: str) -> int:
     Returns:
         The approximate number of grapheme clusters in ``text``.
     """
+    regional_indicator_start = 0x1F1E6
+    regional_indicator_end = 0x1F1FF
     count: int = 0
     previous_regional: bool = False
     for char in text:
         if unicodedata.combining(char) or char in {"\u200d", "\ufe0f"}:
             continue
         codepoint: int = ord(char)
-        if _REGIONAL_INDICATOR_START <= codepoint <= _REGIONAL_INDICATOR_END:
+        if regional_indicator_start <= codepoint <= regional_indicator_end:
             if previous_regional:
                 previous_regional = False
                 continue
@@ -146,9 +135,11 @@ def url_facets(text: str) -> list[dict[str, Any]]:
     Returns:
         One facet per URL, with UTF-8 byte offsets into ``text``.
     """
+    url_re: re.Pattern[str] = re.compile(r"https?://[^\s<>\"']+")
+    trailing_punctuation = ".,;:!?)]}'\""
     facets: list[dict[str, Any]] = []
-    for match in _URL_RE.finditer(text):
-        url: str = match.group(0).rstrip(_TRAILING_PUNCTUATION)
+    for match in url_re.finditer(text):
+        url: str = match.group(0).rstrip(trailing_punctuation)
         if not url:
             continue
         end: int = match.start() + len(url)
@@ -175,7 +166,12 @@ def compose_drop_post(detail: DropDetail) -> tuple[str, list[dict[str, Any]]]:
     Returns:
         The post text and its link facets.
     """
-    label: str = _PLATFORM_LABELS.get(detail.platform, detail.platform.title())
+    max_post_graphemes = 300
+    platform_labels: dict[str, str] = {
+        "twitch": "Twitch",
+        "kick": "Kick",
+    }
+    label: str = platform_labels.get(detail.platform, detail.platform.title())
     header: str = f"New {label} drop: "
     meta_parts: list[str] = [
         part for part in (detail.game, detail.organization) if part
@@ -186,7 +182,7 @@ def compose_drop_post(detail: DropDetail) -> tuple[str, list[dict[str, Any]]]:
     meta: str = " • ".join(meta_parts)
     tail: str = f"\n{meta}" if meta else ""
     link: str = f"\n{detail.url}" if detail.url else ""
-    room: int = max(20, MAX_POST_GRAPHEMES - _grapheme_count(header + tail + link))
+    room: int = max(20, max_post_graphemes - _grapheme_count(header + tail + link))
     name: str = _truncate(detail.name or "Drop", room)
     text: str = f"{header}{name}{tail}{link}"
     return text, url_facets(text)
@@ -261,10 +257,11 @@ def _token_valid(token: str | None) -> bool:
     """Return whether a session token is still usable."""
     if not token:
         return False
+    token_skew_seconds = 60
     expires_at: float | None = _token_expires_at(token)
     if expires_at is None:
         return True
-    return expires_at > time.time() + TOKEN_SKEW_SECONDS
+    return expires_at > time.time() + token_skew_seconds
 
 
 def _retry_after(response: httpx.Response, attempt: int) -> float:
@@ -329,6 +326,7 @@ class BlueskyClient:
         *,
         token: str | None = None,
     ) -> dict[str, Any]:
+        http_server_error_limit = 600
         headers: dict[str, str] = {}
         if token:
             headers["Authorization"] = f"Bearer {token}"
@@ -351,7 +349,7 @@ class BlueskyClient:
                 response.status_code == HTTPStatus.TOO_MANY_REQUESTS
                 or HTTPStatus.INTERNAL_SERVER_ERROR
                 <= response.status_code
-                < _HTTP_SERVER_ERROR_LIMIT
+                < http_server_error_limit
             ):
                 if attempt >= self.max_retries:
                     if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
@@ -580,7 +578,8 @@ def publish_drop_to_bluesky(
         raise BlueskyNotConfiguredError(msg)
     if bluesky_posts_suppressed():
         return None
-    if platform not in BLUESKY_PLATFORMS:
+    bluesky_platforms: tuple[str, ...] = ("twitch", "kick")
+    if platform not in bluesky_platforms:
         logger.debug("Skipping Bluesky post for unsupported platform %s", platform)
         return None
 

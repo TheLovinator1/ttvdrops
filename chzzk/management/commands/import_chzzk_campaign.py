@@ -16,16 +16,6 @@ if TYPE_CHECKING:
     from chzzk.schemas import ChzzkCampaignV2
     from chzzk.schemas import ChzzkRewardV2
 
-MAX_CAMPAIGN_OUTLIER_THRESHOLD: int = 100_000_000
-MAX_CAMPAIGN_OUTLIER_GAP: int = 1_000
-
-CHZZK_API_URLS: list[tuple[str, str]] = [
-    ("v1", "https://api.chzzk.naver.com/service/v1/drops/campaigns/{campaign_no}"),
-    ("v2", "https://api.chzzk.naver.com/service/v2/drops/campaigns/{campaign_no}"),
-]
-
-CHZZK_LIVE_LIST_URL = "https://api.chzzk.naver.com/service/v1/lives?size=50"
-
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0"
 )
@@ -97,12 +87,14 @@ class Command(BaseCommand):
             )[:2],
         )
 
+        max_campaign_outlier_threshold = 100_000_000
+        max_campaign_outlier_gap = 1_000
         max_campaign_no: int = campaign_ids[0] if campaign_ids else 0
         second_max_campaign_no: int = campaign_ids[1] if len(campaign_ids) > 1 else 0
 
         if (
-            max_campaign_no > MAX_CAMPAIGN_OUTLIER_THRESHOLD
-            and max_campaign_no - second_max_campaign_no > MAX_CAMPAIGN_OUTLIER_GAP
+            max_campaign_no > max_campaign_outlier_threshold
+            and max_campaign_no - second_max_campaign_no > max_campaign_outlier_gap
         ):
             self.stdout.write(
                 self.style.WARNING(
@@ -161,9 +153,10 @@ class Command(BaseCommand):
             int | None: The highest campaign number currently attached to a live
             stream, or None when discovery fails or no drops are live.
         """
+        chzzk_live_list_url = "https://api.chzzk.naver.com/service/v1/lives?size=50"
         try:
             resp: requests.Response = requests.get(
-                CHZZK_LIVE_LIST_URL,
+                chzzk_live_list_url,
                 timeout=5,
                 headers={
                     "Accept": "application/json",

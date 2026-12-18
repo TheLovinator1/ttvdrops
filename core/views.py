@@ -49,11 +49,6 @@ if TYPE_CHECKING:
 logger: logging.Logger = logging.getLogger("ttvdrops.views")
 
 
-MIN_QUERY_LENGTH_FOR_FTS = 3
-MIN_SEARCH_RANK = 0.05
-DEFAULT_SITE_DESCRIPTION = "Archive of Twitch drops, campaigns, rewards, and more."
-
-
 def _build_seo_context(  # ruff:ignore[too-many-positional-parameters]
     page_title: str = "ttvdrops",
     page_description: str | None = None,
@@ -98,9 +93,10 @@ def _build_seo_context(  # ruff:ignore[too-many-positional-parameters]
     # it easier to extend in the future without changing the
     # function signature.
 
+    default_description = "Archive of Twitch drops, campaigns, rewards, and more."
     context: dict[str, Any] = {
         "page_title": page_title,
-        "page_description": page_description or DEFAULT_SITE_DESCRIPTION,
+        "page_description": page_description or default_description,
         "og_type": og_type,
         "robots_directive": robots_directive,
         "discord_embed_accent_color": DEFAULT_ACCENT_COLOR,
@@ -965,7 +961,7 @@ def search_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-s
         badge_set_q: Q
         badge_q: Q
 
-        if len(query) < MIN_QUERY_LENGTH_FOR_FTS:
+        if len(query) < 3:
             org_q = Q(name__icontains=query) | Q(twitch_id__istartswith=query)
             game_q = (
                 Q(name__icontains=query)
@@ -1093,10 +1089,6 @@ def search_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-s
 
 
 # MARK: /
-DASHBOARD_TWITCH_MAX_GAMES_PER_PAGE: int = 12
-DASHBOARD_TWITCH_MAX_CAMPAIGNS_PER_PAGE: int = 24
-
-
 def _parse_dashboard_page(raw_page: str | None) -> int:
     """Parse a dashboard page number, falling back to page 1.
 
@@ -1125,6 +1117,8 @@ def _twitch_dashboard_game_pages(now: datetime.datetime) -> list[list[str]]:
     Returns:
         List of pages, where each page is an ordered list of game Twitch IDs.
     """
+    max_games_per_page = 12
+    max_campaigns_per_page = 24
     game_counts: OrderedDict[str, int] = OrderedDict()
     active_game_ids = (
         DropCampaign.objects
@@ -1142,10 +1136,8 @@ def _twitch_dashboard_game_pages(now: datetime.datetime) -> list[list[str]]:
     for game_id, campaign_count in game_counts.items():
         should_start_new_page = len(
             current_page,
-        ) >= DASHBOARD_TWITCH_MAX_GAMES_PER_PAGE or (
-            current_page
-            and current_campaigns + campaign_count
-            > DASHBOARD_TWITCH_MAX_CAMPAIGNS_PER_PAGE
+        ) >= max_games_per_page or (
+            current_page and current_campaigns + campaign_count > max_campaigns_per_page
         )
         if should_start_new_page:
             pages.append(current_page)

@@ -40,9 +40,6 @@ if TYPE_CHECKING:
 
 logger: logging.Logger = logging.getLogger("ttvdrops.build_history")
 
-_QUARANTINE_DIR: Path = settings.BASE_DIR / "history_missing_timestamp"
-_DRY_RUN_PREVIEW_LIMIT: int = 20
-
 
 def _get_input_path(path: str | None) -> Path:
     """Resolve the command input path.
@@ -153,8 +150,9 @@ def _quarantine_file(
     Returns:
         Destination path.
     """
+    quarantine_dir: Path = settings.BASE_DIR / "history_missing_timestamp"
     destination: Path = (
-        _QUARANTINE_DIR / _relative_source_dir(file_path, input_path) / file_path.name
+        quarantine_dir / _relative_source_dir(file_path, input_path) / file_path.name
     )
     if destination.exists():
         return destination
@@ -323,12 +321,15 @@ class Command(BaseCommand):
         )
 
         if dry_run:
-            for timestamp, file_path in pending[:_DRY_RUN_PREVIEW_LIMIT]:
+            dry_run_preview_limit = 20
+            for timestamp, file_path in pending[:dry_run_preview_limit]:
                 tqdm.write(
                     f"  {timestamp.isoformat()}  {file_path}",
                 )
-            if len(pending) > _DRY_RUN_PREVIEW_LIMIT:
-                tqdm.write(f"  ... and {len(pending) - _DRY_RUN_PREVIEW_LIMIT} more")
+            if len(pending) > dry_run_preview_limit:
+                tqdm.write(
+                    f"  ... and {len(pending) - dry_run_preview_limit} more",
+                )
             return
 
         importer: Importer = Importer()

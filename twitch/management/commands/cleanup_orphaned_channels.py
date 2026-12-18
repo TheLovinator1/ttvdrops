@@ -11,9 +11,6 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
 
-SAMPLE_PREVIEW_COUNT = 10
-
-
 class Command(BaseCommand):
     """Management command to clean up orphaned channels with no campaigns.
 
@@ -58,13 +55,14 @@ class Command(BaseCommand):
         )
 
         # Show sample of channels to be deleted
-        for channel in orphaned_channels[:SAMPLE_PREVIEW_COUNT]:
+        sample_preview_count = 10
+        for channel in orphaned_channels[:sample_preview_count]:
             self.stdout.write(
                 f"  - {channel.display_name} (Twitch ID: {channel.twitch_id})",
             )
 
-        if count > SAMPLE_PREVIEW_COUNT:
-            self.stdout.write(f"  ... and {count - SAMPLE_PREVIEW_COUNT} more")
+        if count > sample_preview_count:
+            self.stdout.write(f"  ... and {count - sample_preview_count} more")
 
         if dry_run:
             self.stdout.write(

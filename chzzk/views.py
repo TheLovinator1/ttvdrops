@@ -40,12 +40,6 @@ if TYPE_CHECKING:
 
 logger: logging.Logger = logging.getLogger("ttvdrops.chzzk.views")
 
-DEFAULT_SITE_DESCRIPTION = "Archive of Chzzk drops, campaigns, rewards, and more."
-META_DESCRIPTION_PADDING = (
-    "Explore the Chzzk drops archive, follow new campaigns via RSS feeds, "
-    "and query rewards with the free JSON API on ttvdrops."
-)
-
 
 def _build_seo_context(
     page_title: str = "Chzzk Drops",
@@ -62,12 +56,17 @@ def _build_seo_context(
     Returns:
         SEO-related template context variables.
     """
+    default_description = "Archive of Chzzk drops, campaigns, rewards, and more."
+    padding = (
+        "Explore the Chzzk drops archive, follow new campaigns via RSS feeds, "
+        "and query rewards with the free JSON API on ttvdrops."
+    )
     context: dict[str, Any] = {
         "page_title": page_title,
         "page_description": build_meta_description(
             page_description,
-            default=DEFAULT_SITE_DESCRIPTION,
-            padding=META_DESCRIPTION_PADDING,
+            default=default_description,
+            padding=padding,
         ),
         "og_type": "website",
         "robots_directive": "index, follow",

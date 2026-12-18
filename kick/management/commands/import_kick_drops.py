@@ -49,17 +49,6 @@ type KickFieldValue = (
     | None
 )
 
-KICK_DROPS_API_URL = "https://web.kick.com/api/v1/drops/campaigns"
-
-# Kick's public API requires a browser-like User-Agent.
-REQUEST_HEADERS: dict[str, str] = {
-    "User-Agent": (
-        "Mozilla/5.0 (X11; Linux x86_64; rv:148.0) Gecko/20100101 Firefox/148.0"
-    ),
-    "Accept": "application/json",
-    "Referer": "https://kick.com/",
-}
-
 
 class Command(BaseCommand):
     """Import drop campaigns from the Kick public API."""
@@ -68,9 +57,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: CommandParser) -> None:
         """Add command-line arguments for the import_kick_drops command."""
+        kick_drops_api_url = "https://web.kick.com/api/v1/drops/campaigns"
         parser.add_argument(
             "--url",
-            default=KICK_DROPS_API_URL,
+            default=kick_drops_api_url,
             help="API endpoint to fetch (default: %(default)s).",
         )
         parser.add_argument(
@@ -114,10 +104,18 @@ class Command(BaseCommand):
         url: str = str(options["url"])
         self.stdout.write(f"Fetching Kick drops from {url} ...")
 
+        # Kick's public API requires a browser-like User-Agent.
+        request_headers: dict[str, str] = {
+            "User-Agent": (
+                "Mozilla/5.0 (X11; Linux x86_64; rv:148.0) Gecko/20100101 Firefox/148.0"
+            ),
+            "Accept": "application/json",
+            "Referer": "https://kick.com/",
+        }
         try:
             response: httpx.Response = httpx.get(
                 url,
-                headers=REQUEST_HEADERS,
+                headers=request_headers,
                 timeout=30,
                 follow_redirects=True,
             )

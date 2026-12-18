@@ -33,9 +33,6 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
 
-_MODEL_CHOICES = ("games", "campaigns", "benefits", "rewards", "all")
-
-
 class ReplaceDownloadedImagesOptions(TypedDict, total=False):
     """Options accepted by the replace_downloaded_images command."""
 
@@ -63,9 +60,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: CommandParser) -> None:
         """Register command arguments."""
+        model_choices = ("games", "campaigns", "benefits", "rewards", "all")
         parser.add_argument(
             "--model",
-            choices=_MODEL_CHOICES,
+            choices=model_choices,
             default="all",
             help="Which images to replace.",
         )

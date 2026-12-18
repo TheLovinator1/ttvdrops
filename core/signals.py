@@ -69,16 +69,14 @@ def _related_value(model: type[Model], pk: int | None, field: str) -> str | None
     return str(value) if value is not None else None
 
 
-_NON_LIST_UPDATE_FIELDS: frozenset[str] = frozenset({"last_seen_at"})
-
-
 def _only_non_list_fields(
     update_fields: frozenset[str] | list[str] | tuple[str, ...] | None,
 ) -> bool:
     """Return True when an update only touched fields hidden from list pages."""
     if not update_fields:
         return False
-    return set(update_fields) <= _NON_LIST_UPDATE_FIELDS
+    non_list_update_fields: frozenset[str] = frozenset({"last_seen_at"})
+    return set(update_fields) <= non_list_update_fields
 
 
 # MARK: Twitch handlers

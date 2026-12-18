@@ -68,18 +68,6 @@ MODEL_INFO: dict[str, dict[str, str]] = {
     "twitch.GameOwnerEvent": {"label": "Game owner", "kind": "game_owner"},
 }
 
-MODEL_FILTERS: dict[str, tuple[type[Model], ...]] = {
-    "campaigns": (DropCampaign,),
-    "drops": (TimeBasedDrop,),
-    "benefits": (DropBenefit, DropBenefitEdge),
-    "games": (Game,),
-    "organizations": (Organization,),
-    "channels": (Channel,),
-    "reward_campaigns": (RewardCampaign,),
-    "rewards": (Reward,),
-    "memberships": (DropCampaignAllowedChannel, GameOwner),
-}
-
 MODEL_FILTER_LABELS: dict[str, str] = {
     "": "All objects",
     "campaigns": "Campaigns",
@@ -117,14 +105,6 @@ KIND_THEMES: dict[str, str] = {
     "game_owner": "secondary",
 }
 
-ACTION_FILTERS: dict[str, tuple[str, ...]] = {
-    "created": ("created",),
-    "updated": ("updated",),
-    "deleted": ("deleted",),
-    "membership_added": ("channel_added", "owner_added"),
-    "membership_removed": ("channel_removed", "owner_removed"),
-}
-
 FIELD_LABELS: dict[str, str] = {
     "account_link_url": "Account link",
     "allow_is_enabled": "Allowed",
@@ -145,19 +125,6 @@ FIELD_LABELS: dict[str, str] = {
     "start_at": "Start",
 }
 
-FK_FIELDS: dict[str, str] = {
-    "benefit_id": "benefit",
-    "campaign_id": "campaign",
-    "channel_id": "channel",
-    "drop_id": "drop",
-    "dropcampaign_id": "campaign",
-    "game_id": "game",
-    "organization_id": "organization",
-    "owner_id": "organization",
-    "owner_organization_id": "organization",
-    "reward_campaign_id": "reward_campaign",
-}
-
 
 @dataclass(frozen=True)
 class _Value:
@@ -175,17 +142,20 @@ def event_models_for_filter(model_filter: str) -> list[type[Model]]:
     Returns:
         Matching tracked models.
     """
+    model_filters: dict[str, tuple[type[Model], ...]] = {
+        "campaigns": (DropCampaign,),
+        "drops": (TimeBasedDrop,),
+        "benefits": (DropBenefit, DropBenefitEdge),
+        "games": (Game,),
+        "organizations": (Organization,),
+        "channels": (Channel,),
+        "reward_campaigns": (RewardCampaign,),
+        "rewards": (Reward,),
+        "memberships": (DropCampaignAllowedChannel, GameOwner),
+    }
     if not model_filter:
         return list(TRACKED_MODELS)
-    return list(MODEL_FILTERS.get(model_filter, TRACKED_MODELS))
-
-
-EVENT_MODEL_BY_LABEL: dict[str, Any] = {
-    model.pgh_event_model._meta.label: model.pgh_event_model  # ruff: ignore[private-member-access]
-    for model in TRACKED_MODELS
-}
-
-_SEARCH_FIELDS: tuple[str, ...] = ("name", "display_name", "twitch_id", "slug")
+    return list(model_filters.get(model_filter, TRACKED_MODELS))
 
 
 @dataclass
@@ -242,8 +212,9 @@ def _search_q(event_model: Any, q: str) -> Q:  # ruff:ignore[any-type]
         field.name
         for field in event_model._meta.fields  # ruff:ignore[private-member-access]
     }
+    search_fields: tuple[str, ...] = ("name", "display_name", "twitch_id", "slug")
     query: Q = Q(pk__in=[])
-    for field_name in _SEARCH_FIELDS:
+    for field_name in search_fields:
         if field_name in field_names:
             query |= Q(**{f"{field_name}__icontains": q})
     return query
@@ -256,8 +227,15 @@ def _event_querysets(
     q: str = "",
     since: datetime | None = None,
 ) -> list[QuerySet]:
+    action_filters: dict[str, tuple[str, ...]] = {
+        "created": ("created",),
+        "updated": ("updated",),
+        "deleted": ("deleted",),
+        "membership_added": ("channel_added", "owner_added"),
+        "membership_removed": ("channel_removed", "owner_removed"),
+    }
     labels: tuple[str, ...] = (
-        ACTION_FILTERS.get(action_filter, (action_filter,)) if action_filter else ()
+        action_filters.get(action_filter, (action_filter,)) if action_filter else ()
     )
     querysets: list[QuerySet] = []
     for model in event_models_for_filter(model_filter):
@@ -548,7 +526,11 @@ def event_detail_by_slug(slug: str) -> dict[str, Any] | None:
     except ValueError, TypeError:
         return None
 
-    event_model: Any | None = EVENT_MODEL_BY_LABEL.get(model_label)
+    event_model_by_label: dict[str, Any] = {
+        model.pgh_event_model._meta.label: model.pgh_event_model  # ruff: ignore[private-member-access]
+        for model in TRACKED_MODELS
+    }
+    event_model: Any | None = event_model_by_label.get(model_label)
     if event_model is None:
         return None
     event = event_model.objects.filter(pk=event_id).first()
@@ -673,30 +655,18 @@ def _model_label(event_model: str) -> str:
     return MODEL_INFO.get(event_model, {}).get("label", event_model.rsplit(".", 1)[-1])
 
 
-_MAX_PREVIEW_LENGTH: int = 280
-
-
 def _json_value(value: Any) -> str:  # ruff:ignore[any-type]
+    max_preview_length = 280
     if isinstance(value, (dict, list)):
         rendered: str = json.dumps(value, ensure_ascii=False, sort_keys=True)
-        if len(rendered) > _MAX_PREVIEW_LENGTH:
-            return rendered[: _MAX_PREVIEW_LENGTH - 3] + "..."
+        if len(rendered) > max_preview_length:
+            return rendered[: max_preview_length - 3] + "..."
         return rendered
     return str(value)
 
 
 def _format_datetime(value: datetime) -> str:
     return value.strftime("%b %d, %Y %H:%M")
-
-
-_IMAGE_FIELDS: set[str] = {
-    "banner_image_url",
-    "box_art",
-    "image_asset_url",
-    "image_file",
-    "image_url",
-    "thumbnail_image_url",
-}
 
 
 def _image_preview_url(value: Any) -> str:  # ruff:ignore[any-type]
@@ -724,14 +694,15 @@ def _format_generic(value: Any) -> str:  # ruff:ignore[any-type]
     if isinstance(value, datetime):
         return _format_datetime(value)
     if isinstance(value, str):
+        max_preview_length = 280
         if "T" in value and (value.endswith("Z") or "+" in value):
             try:
                 parsed: datetime = datetime.fromisoformat(value)
             except ValueError:
                 return value
             return _format_datetime(parsed)
-        if len(value) > _MAX_PREVIEW_LENGTH:
-            return value[: _MAX_PREVIEW_LENGTH - 3] + "..."
+        if len(value) > max_preview_length:
+            return value[: max_preview_length - 3] + "..."
         return value
     return _json_value(value)
 
@@ -906,12 +877,32 @@ class HistoryResolver:
         Returns:
             Formatted value with an optional link.
         """
-        if field in _IMAGE_FIELDS:
+        image_fields: set[str] = {
+            "banner_image_url",
+            "box_art",
+            "image_asset_url",
+            "image_file",
+            "image_url",
+            "thumbnail_image_url",
+        }
+        fk_fields: dict[str, str] = {
+            "benefit_id": "benefit",
+            "campaign_id": "campaign",
+            "channel_id": "channel",
+            "drop_id": "drop",
+            "dropcampaign_id": "campaign",
+            "game_id": "game",
+            "organization_id": "organization",
+            "owner_id": "organization",
+            "owner_organization_id": "organization",
+            "reward_campaign_id": "reward_campaign",
+        }
+        if field in image_fields:
             preview_url: str = _image_preview_url(value)
             if preview_url:
                 return _Value(_format_generic(value), image_url=preview_url)
 
-        kind: str = FK_FIELDS.get(field, "")
+        kind: str = fk_fields.get(field, "")
         if kind == "campaign" and isinstance(value, int):
             return _Value(self.campaign_name(value), self.campaign_url(value))
         if kind == "drop" and isinstance(value, int):
@@ -1069,12 +1060,6 @@ def _snapshot_rows(
     return before, after
 
 
-SOURCE_URLS: dict[str, str] = {
-    "TwitchDropsMiner": "https://github.com/DevilXD/TwitchDropsMiner",
-    "SunkwiBOT/twitch-drops-api": "https://github.com/SunkwiBOT/twitch-drops-api",
-}
-
-
 def _source_info(
     event: dict[str, Any],
     context: dict[str, Any],
@@ -1088,12 +1073,16 @@ def _source_info(
     Returns:
         Tuple of source label, source URL, and mode.
     """
+    source_urls: dict[str, str] = {
+        "TwitchDropsMiner": "https://github.com/DevilXD/TwitchDropsMiner",
+        "SunkwiBOT/twitch-drops-api": "https://github.com/SunkwiBOT/twitch-drops-api",
+    }
     data: dict[str, Any] = event.get("pgh_data") or {}
     source: str = str(context.get("data_source") or data.get("data_source") or "")
     mode: str = "replay" if context.get("mode") == "history" else "live"
     if not source:
         source = mode
-    return source, SOURCE_URLS.get(source, ""), mode
+    return source, source_urls.get(source, ""), mode
 
 
 def build_event_rows(events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:

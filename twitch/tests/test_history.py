@@ -382,10 +382,9 @@ def test_build_history_copies_files_without_timestamp(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Files without a timestamp should be copied out, never moved."""
-    quarantine: Path = tmp_path / "quarantine"
     monkeypatch.setattr(
-        "twitch.management.commands.build_history._QUARANTINE_DIR",
-        quarantine,
+        "twitch.management.commands.build_history.settings.BASE_DIR",
+        tmp_path,
     )
     source_dir: Path = tmp_path / "imported" / "Unknown"
     source_dir.mkdir(parents=True)
@@ -395,7 +394,13 @@ def test_build_history_copies_files_without_timestamp(
     call_command("build_history", str(tmp_path / "imported"), "--recursive")
 
     assert source.exists()
-    copied: Path = quarantine / "imported" / "Unknown" / "no_timestamp.json"
+    copied: Path = (
+        tmp_path
+        / "history_missing_timestamp"
+        / "imported"
+        / "Unknown"
+        / "no_timestamp.json"
+    )
     assert copied.exists()
 
 

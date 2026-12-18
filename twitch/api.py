@@ -35,7 +35,6 @@ V1StatusFilter = Literal["active", "upcoming", "expired", "unknown"]
 V1BenefitSort = Literal["created", "name", "campaigns", "drops"]
 
 DEFAULT_PAGE_SIZE = 100
-MAX_PAGE_SIZE = 500
 
 
 @dataclass(frozen=True)
@@ -321,8 +320,9 @@ def _paginate[ModelT: models.Model](
     page: int,
     page_size: int,
 ) -> V1Page[ModelT]:
+    max_page_size = 500
     page = max(page, 1)
-    page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
+    page_size = min(max(page_size, 1), max_page_size)
     offset = (page - 1) * page_size
     return V1Page(
         items=list(queryset[offset : offset + page_size]),
