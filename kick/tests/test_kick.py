@@ -560,9 +560,12 @@ class ImportKickDropsCommandTest(TestCase):
 
         stdout = StringIO()
         stderr = StringIO()
-        with patch(
-            "kick.management.commands.import_kick_drops.httpx.get",
-            return_value=mock_response,
+        with (
+            patch(
+                "kick.management.commands.import_kick_drops.httpx.get",
+                return_value=mock_response,
+            ),
+            patch("kick.tasks.download_all_kick_images.delay"),
         ):
             call_command("import_kick_drops", stdout=stdout, stderr=stderr, **options)
         return stdout.getvalue(), stderr.getvalue()
@@ -726,6 +729,49 @@ class ImportKickDropsCommandTest(TestCase):
         """Success output should report the number of campaigns imported."""
         stdout, _ = self._run_command(SINGLE_CAMPAIGN_JSON)
         assert "1/1" in stdout
+
+    def test_import_queues_image_download(self) -> None:
+        """Successful imports should queue missing Kick image downloads."""
+        mock_response = MagicMock()
+        mock_response.json.return_value = SINGLE_CAMPAIGN_JSON
+        mock_response.raise_for_status.return_value = None
+
+        with (
+            patch(
+                "kick.management.commands.import_kick_drops.httpx.get",
+                return_value=mock_response,
+            ),
+            patch("kick.tasks.download_all_kick_images.delay") as delay_mock,
+        ):
+            call_command(
+                "import_kick_drops",
+                stdout=StringIO(),
+                stderr=StringIO(),
+            )
+
+        delay_mock.assert_called_once_with(force=False)
+
+    def test_import_can_skip_image_download(self) -> None:
+        """--skip-image-download should not queue Kick image downloads."""
+        mock_response = MagicMock()
+        mock_response.json.return_value = SINGLE_CAMPAIGN_JSON
+        mock_response.raise_for_status.return_value = None
+
+        with (
+            patch(
+                "kick.management.commands.import_kick_drops.httpx.get",
+                return_value=mock_response,
+            ),
+            patch("kick.tasks.download_all_kick_images.delay") as delay_mock,
+        ):
+            call_command(
+                "import_kick_drops",
+                skip_image_download=True,
+                stdout=StringIO(),
+                stderr=StringIO(),
+            )
+
+        delay_mock.assert_not_called()
 
 
 # MARK: View tests

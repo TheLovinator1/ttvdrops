@@ -34,11 +34,27 @@ def test_import_chzzk_campaign_task_retries_on_command_error() -> None:
 
 
 def test_download_all_chzzk_images_calls_command() -> None:
-    """It should download images for all Chzzk campaigns and rewards."""
+    """It should download missing images for all Chzzk campaigns and rewards."""
     with patch("chzzk.tasks.call_command") as call_command_mock:
         download_all_chzzk_images.run()
 
-    call_command_mock.assert_called_once_with("download_chzzk_images", model="all")
+    call_command_mock.assert_called_once_with(
+        "download_chzzk_images",
+        model="all",
+        force=False,
+    )
+
+
+def test_download_all_chzzk_images_force_refreshes() -> None:
+    """The weekly refresh should re-download existing images."""
+    with patch("chzzk.tasks.call_command") as call_command_mock:
+        download_all_chzzk_images.run(force=True)
+
+    call_command_mock.assert_called_once_with(
+        "download_chzzk_images",
+        model="all",
+        force=True,
+    )
 
 
 def test_discover_chzzk_campaigns_calls_command_with_latest_flag() -> None:

@@ -330,12 +330,14 @@ CELERY_BEAT_SCHEDULE: dict[str, Any] = {
     "download-chzzk-images-weekly": {
         "task": "chzzk.tasks.download_all_chzzk_images",
         "schedule": crontab(hour=4, minute=10, day_of_week=0),
+        "kwargs": {"force": True},
         "options": {"queue": "image-downloads"},
     },
     # Weekly Kick reward image refresh (Sunday 04:20 UTC).
     "download-kick-images-weekly": {
         "task": "kick.tasks.download_all_kick_images",
         "schedule": crontab(hour=4, minute=20, day_of_week=0),
+        "kwargs": {"force": True},
         "options": {"queue": "image-downloads"},
     },
     # Weekly chat badge refresh (Sunday 03:00 UTC).

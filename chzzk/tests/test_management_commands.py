@@ -38,9 +38,9 @@ class ImportChzzkCampaignRangeCommandTest(TestCase):
 
         # Verify call_command was called for each campaign in descending order
         expected_calls = [
-            call("import_chzzk_campaign", "5"),
-            call("import_chzzk_campaign", "4"),
-            call("import_chzzk_campaign", "3"),
+            call("import_chzzk_campaign", "5", skip_image_download=True),
+            call("import_chzzk_campaign", "4", skip_image_download=True),
+            call("import_chzzk_campaign", "3", skip_image_download=True),
         ]
         call_command_mock.assert_has_calls(expected_calls)
         assert call_command_mock.call_count == 3
@@ -59,9 +59,9 @@ class ImportChzzkCampaignRangeCommandTest(TestCase):
             )
 
         expected_calls = [
-            call("import_chzzk_campaign", "3"),
-            call("import_chzzk_campaign", "4"),
-            call("import_chzzk_campaign", "5"),
+            call("import_chzzk_campaign", "3", skip_image_download=True),
+            call("import_chzzk_campaign", "4", skip_image_download=True),
+            call("import_chzzk_campaign", "5", skip_image_download=True),
         ]
         call_command_mock.assert_has_calls(expected_calls)
         assert call_command_mock.call_count == 3
@@ -79,7 +79,11 @@ class ImportChzzkCampaignRangeCommandTest(TestCase):
                 stdout=stdout,
             )
 
-        call_command_mock.assert_called_once_with("import_chzzk_campaign", "5")
+        call_command_mock.assert_called_once_with(
+            "import_chzzk_campaign",
+            "5",
+            skip_image_download=True,
+        )
 
     def test_respects_custom_step_parameter(self) -> None:
         """Test that custom step parameter is respected."""
@@ -97,11 +101,11 @@ class ImportChzzkCampaignRangeCommandTest(TestCase):
             )
 
         expected_calls = [
-            call("import_chzzk_campaign", "1"),
-            call("import_chzzk_campaign", "3"),
-            call("import_chzzk_campaign", "5"),
-            call("import_chzzk_campaign", "7"),
-            call("import_chzzk_campaign", "9"),
+            call("import_chzzk_campaign", "1", skip_image_download=True),
+            call("import_chzzk_campaign", "3", skip_image_download=True),
+            call("import_chzzk_campaign", "5", skip_image_download=True),
+            call("import_chzzk_campaign", "7", skip_image_download=True),
+            call("import_chzzk_campaign", "9", skip_image_download=True),
         ]
         call_command_mock.assert_has_calls(expected_calls)
         assert call_command_mock.call_count == 5
@@ -122,11 +126,11 @@ class ImportChzzkCampaignRangeCommandTest(TestCase):
             )
 
         expected_calls = [
-            call("import_chzzk_campaign", "10"),
-            call("import_chzzk_campaign", "8"),
-            call("import_chzzk_campaign", "6"),
-            call("import_chzzk_campaign", "4"),
-            call("import_chzzk_campaign", "2"),
+            call("import_chzzk_campaign", "10", skip_image_download=True),
+            call("import_chzzk_campaign", "8", skip_image_download=True),
+            call("import_chzzk_campaign", "6", skip_image_download=True),
+            call("import_chzzk_campaign", "4", skip_image_download=True),
+            call("import_chzzk_campaign", "2", skip_image_download=True),
         ]
         call_command_mock.assert_has_calls(expected_calls)
         assert call_command_mock.call_count == 5
@@ -165,7 +169,11 @@ class ImportChzzkCampaignRangeCommandTest(TestCase):
         """Test that import continues after encountering a CommandError."""
         call_count = 0
 
-        def side_effect(command: str, campaign_no: str) -> None:
+        def side_effect(
+            command: str,
+            campaign_no: str,
+            **kwargs: bool,
+        ) -> None:
             nonlocal call_count
             call_count += 1
             if campaign_no == "4":
@@ -232,9 +240,17 @@ class ImportChzzkCampaignRangeCommandTest(TestCase):
 
         assert call_command_mock.call_count == 10
         first_call = call_command_mock.call_args_list[0]
-        assert first_call == call("import_chzzk_campaign", "1")
+        assert first_call == call(
+            "import_chzzk_campaign",
+            "1",
+            skip_image_download=True,
+        )
         last_call = call_command_mock.call_args_list[-1]
-        assert last_call == call("import_chzzk_campaign", "91")
+        assert last_call == call(
+            "import_chzzk_campaign",
+            "91",
+            skip_image_download=True,
+        )
 
 
 class ImportChzzkCampaignCommandTest(TestCase):
@@ -267,18 +283,40 @@ class ImportChzzkCampaignCommandTest(TestCase):
             call_command("import_chzzk_campaign", stdout=StringIO())
 
     def test_imports_single_campaign_no(self) -> None:
-        """Command should import the provided campaign number."""
-        with patch(
-            "chzzk.management.commands.import_chzzk_campaign.Command._import_campaign",
-            autospec=True,
-        ) as import_campaign_mock:
+        """Command should import the provided campaign number and queue images."""
+        with (
+            patch(
+                "chzzk.management.commands.import_chzzk_campaign.Command._import_campaign",
+                autospec=True,
+            ) as import_campaign_mock,
+            patch("chzzk.tasks.download_all_chzzk_images.delay") as delay_mock,
+        ):
             call_command("import_chzzk_campaign", "42", stdout=StringIO())
 
         assert import_campaign_mock.call_count == 1
         assert import_campaign_mock.call_args.args[1] == 42
+        delay_mock.assert_called_once_with(force=False)
+
+    def test_imports_single_campaign_can_skip_image_download(self) -> None:
+        """Command should not queue images when --skip-image-download is passed."""
+        with (
+            patch(
+                "chzzk.management.commands.import_chzzk_campaign.Command._import_campaign",
+                autospec=True,
+            ),
+            patch("chzzk.tasks.download_all_chzzk_images.delay") as delay_mock,
+        ):
+            call_command(
+                "import_chzzk_campaign",
+                "42",
+                skip_image_download=True,
+                stdout=StringIO(),
+            )
+
+        delay_mock.assert_not_called()
 
     def test_latest_imports_candidates(self) -> None:
-        """Command should import all candidates returned by get_campaign_import_candidates."""
+        """Command should import all candidates and queue image downloads."""
         with (
             patch(
                 "chzzk.management.commands.import_chzzk_campaign.Command.get_campaign_import_candidates",
@@ -289,6 +327,7 @@ class ImportChzzkCampaignCommandTest(TestCase):
                 "chzzk.management.commands.import_chzzk_campaign.Command._import_campaign",
                 autospec=True,
             ) as import_campaign_mock,
+            patch("chzzk.tasks.download_all_chzzk_images.delay") as delay_mock,
         ):
             call_command("import_chzzk_campaign", "--latest", stdout=StringIO())
 
@@ -296,6 +335,7 @@ class ImportChzzkCampaignCommandTest(TestCase):
             call_.args[1] for call_ in import_campaign_mock.call_args_list
         ]
         assert called_campaigns == [9, 10, 11]
+        delay_mock.assert_called_once_with(force=False)
 
     def test_latest_with_no_candidates_exits_cleanly(self) -> None:
         """Command should not import anything when --latest has no candidates."""

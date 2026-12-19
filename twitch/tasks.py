@@ -242,8 +242,8 @@ def download_reward_campaign_image(self, reward_pk: int) -> None:  # ruff:ignore
 @shared_task
 def download_all_images() -> None:
     """Weekly full-refresh: download images for all Twitch models."""
-    call_command("download_box_art")
-    call_command("download_campaign_images", model="all")
+    call_command("download_box_art", force=True)
+    call_command("download_campaign_images", model="all", force=True)
     call_command("convert_images_to_modern_formats")
 
 

@@ -18,6 +18,6 @@ def import_kick_drops(self) -> None:  # ruff:ignore[unannotated-parameter]
 
 
 @shared_task
-def download_all_kick_images() -> None:
-    """Download and cache all Kick reward images."""
-    call_command("download_kick_images")
+def download_all_kick_images(*, force: bool = False) -> None:
+    """Download missing Kick images, or refresh all of them when force=True."""
+    call_command("download_kick_images", force=force)

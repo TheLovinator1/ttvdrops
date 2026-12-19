@@ -47,6 +47,11 @@ class Command(BaseCommand):
                 "the highest campaign in the database and the latest campaign."
             ),
         )
+        parser.add_argument(
+            "--skip-image-download",
+            action="store_true",
+            help="Do not enqueue image downloads after importing campaigns.",
+        )
 
     def handle(self, **options) -> None:
         """Main handler for the management command.
@@ -56,6 +61,7 @@ class Command(BaseCommand):
         """
         latest: bool = bool(options.get("latest"))
         campaign_no: int | None = options.get("campaign_no")
+        skip_image_download: bool = bool(options.get("skip_image_download"))
 
         if latest:
             to_import: list[int] = self.get_campaign_import_candidates()
@@ -69,6 +75,9 @@ class Command(BaseCommand):
                 self.stdout.write(f"Importing campaign {target_no}...")
                 self._import_campaign(target_no)
 
+            if not skip_image_download:
+                self._enqueue_image_download()
+
             self.stdout.write(self.style.SUCCESS("--latest import completed."))
             return
 
@@ -77,6 +86,19 @@ class Command(BaseCommand):
             raise CommandError(err_msg)
 
         self._import_campaign(int(campaign_no))
+
+        if not skip_image_download:
+            self._enqueue_image_download()
+
+    def _enqueue_image_download(self) -> None:
+        """Queue a missing-image download after importing campaigns."""
+        from chzzk.tasks import download_all_chzzk_images  # ruff:ignore[import-outside-top-level]
+
+        try:
+            download_all_chzzk_images.delay(force=False)
+        except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
+            msg: str = f"Could not enqueue Chzzk image download: {exc}"
+            self.stdout.write(self.style.WARNING(msg))
 
     def get_campaign_import_candidates(self) -> list[int]:
         """Determine which campaign numbers to import when --latest is used.

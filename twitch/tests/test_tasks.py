@@ -231,8 +231,8 @@ def test_download_all_images_calls_expected_commands() -> None:
         download_all_images.run()
 
     call_command_mock.assert_has_calls([
-        call("download_box_art"),
-        call("download_campaign_images", model="all"),
+        call("download_box_art", force=True),
+        call("download_campaign_images", model="all", force=True),
         call("convert_images_to_modern_formats"),
     ])
 

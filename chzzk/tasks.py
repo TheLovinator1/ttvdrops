@@ -27,6 +27,6 @@ def discover_chzzk_campaigns(self) -> None:  # ruff:ignore[unannotated-parameter
 
 
 @shared_task
-def download_all_chzzk_images() -> None:
-    """Download and cache all Chzzk campaign and reward images."""
-    call_command("download_chzzk_images", model="all")
+def download_all_chzzk_images(*, force: bool = False) -> None:
+    """Download missing Chzzk images, or refresh all of them when force=True."""
+    call_command("download_chzzk_images", model="all", force=force)

@@ -51,7 +51,11 @@ class Command(BaseCommand):
         for campaign_no in range(start, range_end, step):
             self.stdout.write(f"Importing campaign {campaign_no}...")
             try:
-                call_command("import_chzzk_campaign", str(campaign_no))
+                call_command(
+                    "import_chzzk_campaign",
+                    str(campaign_no),
+                    skip_image_download=True,
+                )
             except CommandError as exc:
                 msg = f"Failed campaign {campaign_no}: {exc}"
                 self.stdout.write(self.style.ERROR(msg))

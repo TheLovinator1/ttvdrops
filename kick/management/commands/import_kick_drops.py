@@ -68,6 +68,11 @@ class Command(BaseCommand):
             action="store_true",
             help="Clear existing Kick import data before importing the fetched response.",
         )
+        parser.add_argument(
+            "--skip-image-download",
+            action="store_true",
+            help="Do not enqueue Kick image downloads after importing.",
+        )
 
     @staticmethod
     def _save_if_changed(
@@ -163,6 +168,19 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(f"Imported {imported}/{len(campaigns)} campaign(s)."),
         )
+
+        if not options.get("skip_image_download"):
+            self._enqueue_image_download()
+
+    def _enqueue_image_download(self) -> None:
+        """Queue a missing-image download after importing campaigns."""
+        from kick.tasks import download_all_kick_images  # ruff:ignore[import-outside-top-level]
+
+        try:
+            download_all_kick_images.delay(force=False)
+        except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
+            msg: str = f"Could not enqueue Kick image download: {exc}"
+            self.stderr.write(self.style.WARNING(msg))
 
     def _import_campaign(self, data: KickDropCampaignSchema) -> None:  # ruff:ignore[too-many-locals, too-many-statements]
         """Import a single campaign and all its related objects."""
