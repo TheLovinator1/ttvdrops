@@ -65,7 +65,55 @@ jobs:
           sudo -u ttvdrops uv run python /home/ttvdrops/ttvdrops/manage.py migrate
           sudo -u ttvdrops uv run python /home/ttvdrops/ttvdrops/manage.py collectstatic --noinput
           # Celery workers keep the old code in memory until restarted.
+          restart_at="$(date +%s)"
           sudo systemctl restart ttvdrops ttvdrops-celery-worker ttvdrops-celery-images ttvdrops-celery-beat
+
+          units=(
+            ttvdrops
+            ttvdrops-celery-worker
+            ttvdrops-celery-images
+            ttvdrops-celery-beat
+          )
+          declare -A startup_timestamps=()
+
+          for unit in "${units[@]}"; do
+            ready=0
+            for _ in $(seq 1 15); do
+              if systemctl is-active --quiet "$unit"; then
+                activated="$(systemctl show -p ActiveEnterTimestamp --value "$unit")"
+                activated_epoch="$(date -d "$activated" +%s 2>/dev/null || echo 0)"
+                if [ "$activated_epoch" -ge "$restart_at" ]; then
+                  startup_timestamps["$unit"]="$activated"
+                  ready=1
+                  break
+                fi
+              fi
+              sleep 1
+            done
+
+            if [ "$ready" -ne 1 ]; then
+              echo "::error::$unit did not become active after restart"
+              systemctl status "$unit" --no-pager || true
+              exit 1
+            fi
+          done
+
+          # Catch services that crash shortly after starting instead of staying up.
+          sleep 3
+          for unit in "${units[@]}"; do
+            if ! systemctl is-active --quiet "$unit"; then
+              echo "::error::$unit is not active after startup"
+              systemctl status "$unit" --no-pager || true
+              exit 1
+            fi
+
+            activated="$(systemctl show -p ActiveEnterTimestamp --value "$unit")"
+            if [ "$activated" != "${startup_timestamps[$unit]}" ]; then
+              echo "::error::$unit restarted again after startup (crash loop?)"
+              systemctl status "$unit" --no-pager || true
+              exit 1
+            fi
+          done
       - name: Check if server is up
         if : ${{ success() && github.ref == 'refs/heads/master' }}
         run: |
