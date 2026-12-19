@@ -333,7 +333,7 @@ class ImportChzzkCampaignCommandTest(TestCase):
     def test_get_campaign_import_candidates_discovers_latest_on_empty_db(
         self,
     ) -> None:
-        """A fresh database should seed around the latest live campaign."""
+        """A fresh database should seed around the latest discovered campaign."""
         command: ImportChzzkCampaignCommand = ImportChzzkCampaignCommand()
         with patch.object(
             command,
@@ -341,20 +341,40 @@ class ImportChzzkCampaignCommandTest(TestCase):
             return_value=2135,
         ):
             candidates: list[int] = command.get_campaign_import_candidates()
-        assert candidates == list(range(2130, 2141))
+        assert candidates == list(range(2130, 2136))
 
     def test_get_campaign_import_candidates_adds_backfill_and_new_candidates(
         self,
     ) -> None:
-        """Candidates should include missing IDs from latest-5..latest-1 plus latest+1..latest+5."""
+        """Candidates should include missing lower IDs and every ID up to the latest."""
         self._create_campaign(10)
         self._create_campaign(8)
         self._create_campaign(6)
 
         command: ImportChzzkCampaignCommand = ImportChzzkCampaignCommand()
-        candidates: list[int] = command.get_campaign_import_candidates()
+        with patch.object(
+            command,
+            "_discover_latest_campaign_no",
+            return_value=15,
+        ):
+            candidates: list[int] = command.get_campaign_import_candidates()
 
         assert candidates == [5, 7, 9, 11, 12, 13, 14, 15]
+
+    def test_get_campaign_import_candidates_spans_gaps_to_latest(self) -> None:
+        """Candidates should include every ID between max in DB and the latest campaign."""
+        for campaign_no in range(5, 11):
+            self._create_campaign(campaign_no)
+
+        command: ImportChzzkCampaignCommand = ImportChzzkCampaignCommand()
+        with patch.object(
+            command,
+            "_discover_latest_campaign_no",
+            return_value=40,
+        ):
+            candidates: list[int] = command.get_campaign_import_candidates()
+
+        assert candidates == list(range(11, 41))
 
     def test_get_campaign_import_candidates_ignores_outlier_max_campaign_no(
         self,
@@ -364,7 +384,12 @@ class ImportChzzkCampaignCommandTest(TestCase):
         self._create_campaign(100_002_000)
 
         command: ImportChzzkCampaignCommand = ImportChzzkCampaignCommand()
-        candidates: list[int] = command.get_campaign_import_candidates()
+        with patch.object(
+            command,
+            "_discover_latest_campaign_no",
+            return_value=255,
+        ):
+            candidates: list[int] = command.get_campaign_import_candidates()
 
         assert candidates == [245, 246, 247, 248, 249, 251, 252, 253, 254, 255]
 
@@ -420,8 +445,10 @@ class ImportChzzkCampaignCommandTest(TestCase):
         msg = stdout_write.call_args.args[0]
         assert "Campaign 1 does not exist" in msg
 
-    def test_discover_latest_campaign_no_returns_highest_drops_campaign(self) -> None:
-        """Discovery should return the highest campaign number from live streams."""
+    def test_discover_latest_live_campaign_no_returns_highest_drops_campaign(
+        self,
+    ) -> None:
+        """Live discovery should return the highest campaign number from live streams."""
         command = ImportChzzkCampaignCommand()
 
         response = Mock()
@@ -442,9 +469,56 @@ class ImportChzzkCampaignCommandTest(TestCase):
             "chzzk.management.commands.import_chzzk_campaign.requests.get",
             return_value=response,
         ):
-            campaign_no = command._discover_latest_campaign_no()
+            campaign_no = command._discover_latest_live_campaign_no()
 
         assert campaign_no == 205
+
+    def test_discover_latest_campaign_no_probes_past_live_campaign(self) -> None:
+        """Discovery should probe upward across gaps past the live-stream hint."""
+        command = ImportChzzkCampaignCommand()
+
+        live_response = Mock()
+        live_response.raise_for_status.return_value = None
+        live_response.json.return_value = {
+            "code": 200,
+            "message": None,
+            "content": {"data": [{"liveId": 1, "dropsCampaignNo": 205}]},
+        }
+
+        def make_campaign_response(campaign_no: int) -> Mock:
+            response = Mock()
+            response.raise_for_status.return_value = None
+            response.json.return_value = {
+                "code": 200,
+                "message": None,
+                "content": {"campaignNo": campaign_no},
+            }
+            return response
+
+        existing = {205, 220, 221}
+        requested: list[str] = []
+
+        def get(url: str, **kwargs: object) -> Mock:
+            requested.append(url)
+            if url.endswith("/lives?size=50"):
+                return live_response
+            campaign_no = int(url.rsplit("/", 1)[1])
+            if campaign_no in existing:
+                return make_campaign_response(campaign_no)
+            response = Mock()
+            response.raise_for_status.return_value = None
+            response.json.return_value = {"code": 200, "message": None, "content": None}
+            return response
+
+        with patch(
+            "chzzk.management.commands.import_chzzk_campaign.requests.get",
+            side_effect=get,
+        ):
+            campaign_no = command._discover_latest_campaign_no()
+
+        assert campaign_no == 221
+        assert requested[0].endswith("/lives?size=50")
+        assert len(requested) > 3
 
     def test_discover_latest_campaign_no_handles_request_failure(self) -> None:
         """Discovery failures should be reported without raising."""

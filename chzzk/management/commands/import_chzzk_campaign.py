@@ -20,6 +20,11 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0"
 )
 
+# Chzzk campaign numbers are not perfectly contiguous. Keep probing upward past
+# the last existing campaign until this many consecutive IDs are missing so we
+# do not stop at a short gap between campaigns.
+CAMPAIGN_PROBE_MISS_LIMIT = 25
+
 
 class Command(BaseCommand):
     """Django management command to scrape Chzzk drops campaigns from both v1 and v2 APIs and store them in the database."""
@@ -38,8 +43,8 @@ class Command(BaseCommand):
             "--latest",
             action="store_true",
             help=(
-                "Fetches the highest existing campaign_no and imports "
-                "missing IDs from latest-5..latest-1 plus latest+1..latest+5."
+                "Finds the latest campaign_no and imports missing IDs between "
+                "the highest campaign in the database and the latest campaign."
             ),
         )
 
@@ -107,47 +112,79 @@ class Command(BaseCommand):
         msg: str = f"Max campaign_no in database: {max_campaign_no}"
         self.stdout.write(self.style.SUCCESS(msg))
 
+        discovered_campaign_no: int | None = self._discover_latest_campaign_no(
+            known_latest=max_campaign_no,
+        )
+        latest_campaign_no: int = max(max_campaign_no, discovered_campaign_no or 0)
+
+        if discovered_campaign_no is not None:
+            msg = f"Latest campaign_no discovered: {latest_campaign_no}"
+            self.stdout.write(self.style.SUCCESS(msg))
+
         if max_campaign_no <= 0:
-            discovered_campaign_no: int | None = self._discover_latest_campaign_no()
-            if discovered_campaign_no is not None:
+            if latest_campaign_no > 0:
                 msg = (
                     "No campaigns in database; using discovered campaign "
-                    f"{discovered_campaign_no} as the starting point."
+                    f"{latest_campaign_no} as the starting point."
                 )
                 self.stdout.write(self.style.SUCCESS(msg))
                 return list(
                     range(
-                        max(1, discovered_campaign_no - 5),
-                        discovered_campaign_no + 6,
+                        max(1, latest_campaign_no - 5),
+                        latest_campaign_no + 1,
                     ),
                 )
 
-            backfill_candidates: list[int] = []
-        else:
-            backfill_start: int = max(1, max_campaign_no - 5)
-            existing_lower_ids: set[int] = set(
-                ChzzkCampaign.objects.filter(
-                    campaign_no__gte=backfill_start,
-                    campaign_no__lt=max_campaign_no,
-                ).values_list("campaign_no", flat=True),
-            )
-            backfill_candidates: list[int] = [
-                idx
-                for idx in range(backfill_start, max_campaign_no)
-                if idx not in existing_lower_ids
-            ]
+            return [1, 2, 3, 4, 5]
+        backfill_start: int = max(1, max_campaign_no - 5)
+        existing_lower_ids: set[int] = set(
+            ChzzkCampaign.objects.filter(
+                campaign_no__gte=backfill_start,
+                campaign_no__lt=max_campaign_no,
+            ).values_list("campaign_no", flat=True),
+        )
+        backfill_candidates: list[int] = [
+            idx
+            for idx in range(backfill_start, max_campaign_no)
+            if idx not in existing_lower_ids
+        ]
 
         new_candidates: list[int] = list(
             range(
                 max_campaign_no + 1,
-                max_campaign_no + 6,
+                latest_campaign_no + 1,
             ),
         )
         to_import: list[int] = backfill_candidates + new_candidates
         return to_import
 
-    def _discover_latest_campaign_no(self) -> int | None:
-        """Find a recent campaign number from live streams running drops.
+    def _discover_latest_campaign_no(
+        self,
+        *,
+        known_latest: int = 0,
+    ) -> int | None:
+        """Find the latest campaign number from live streams and the API.
+
+        Live streams only expose campaigns that are currently being watched, so
+        the highest live campaign is used as a starting point and newer IDs are
+        probed through the campaign API to cross gaps in campaign numbering.
+
+        Args:
+            known_latest: Highest campaign number already known locally.
+
+        Returns:
+            int | None: The highest existing campaign number found, or None when
+            no starting point could be discovered.
+        """
+        live_latest: int | None = self._discover_latest_live_campaign_no()
+        seed: int = max(known_latest, live_latest or 0)
+        if seed <= 0:
+            return None
+
+        return self._probe_latest_campaign_no(seed)
+
+    def _discover_latest_live_campaign_no(self) -> int | None:
+        """Find the highest campaign number attached to a live stream.
 
         Returns:
             int | None: The highest campaign number currently attached to a live
@@ -179,6 +216,62 @@ class Command(BaseCommand):
                 campaign_nos.append(campaign_no)
 
         return max(campaign_nos, default=None)
+
+    def _probe_latest_campaign_no(self, start: int) -> int:
+        """Probe campaign IDs above *start* to find the newest existing one.
+
+        Returns:
+            int: The highest existing campaign number at or above *start*.
+        """
+        latest: int = start
+        consecutive_misses: int = 0
+        candidate: int = start + 1
+
+        while consecutive_misses < CAMPAIGN_PROBE_MISS_LIMIT:
+            exists: bool | None = self._campaign_exists(candidate)
+            if exists is None:
+                msg: str = (
+                    f"Stopping campaign probe at {candidate} after request failure."
+                )
+                self.stdout.write(self.style.WARNING(msg))
+                break
+            if exists:
+                latest = candidate
+                consecutive_misses = 0
+            else:
+                consecutive_misses += 1
+            candidate += 1
+
+        return latest
+
+    def _campaign_exists(self, campaign_no: int) -> bool | None:
+        """Check whether a campaign exists without importing it.
+
+        Returns:
+            bool | None: True if the campaign exists, False if it does not, or
+            None when the request fails.
+        """
+        api_version: str = "v2"
+        url: str = (
+            f"https://api.chzzk.naver.com/service/{api_version}/drops/campaigns/"
+            f"{campaign_no}"
+        )
+        try:
+            resp: requests.Response = requests.get(
+                url,
+                timeout=2,
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": USER_AGENT,
+                },
+            )
+            resp.raise_for_status()
+            data: dict[str, Any] = resp.json()
+        except requests.RequestException, ValueError:
+            return None
+
+        content: Any = data.get("content")
+        return isinstance(content, dict) and content.get("campaignNo") == campaign_no
 
     def _import_campaign(self, campaign_no: int) -> None:
         """Import a single campaign by its campaign number.
