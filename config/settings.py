@@ -314,10 +314,10 @@ CELERY_BEAT_SCHEDULE: dict[str, Any] = {
         "schedule": crontab(hour=2, minute=15),
         "options": {"queue": "default"},
     },
-    # Discover new Chzzk campaigns every 2 hours at minute 0.
+    # Discover new Chzzk campaigns every hour at minute 0.
     "discover-chzzk-campaigns": {
         "task": "chzzk.tasks.discover_chzzk_campaigns",
-        "schedule": crontab(minute=0, hour="*/2"),
+        "schedule": crontab(minute=0, hour="*"),
         "options": {"queue": "api-fetches"},
     },
     # Weekly full image refresh (Sunday 04:00 UTC).

@@ -271,7 +271,7 @@ Periodic tasks configured via `CELERY_BEAT_SCHEDULE`:
 | ---------------------------------------- | ---------------- | ----------------- |
 | `twitch.tasks.scan_pending_twitch_files` | every 10 s       | `imports`         |
 | `kick.tasks.import_kick_drops`           | :01/:16/:31/:46  | `api-fetches`     |
-| `chzzk.tasks.discover_chzzk_campaigns`   | every 2 h        | `api-fetches`     |
+| `chzzk.tasks.discover_chzzk_campaigns`   | every 1 h        | `api-fetches`     |
 | `twitch.tasks.backup_database`           | daily 02:15 UTC  | `default`         |
 | `twitch.tasks.download_all_images`       | Sunday 04:00 UTC | `image-downloads` |
 | `twitch.tasks.import_chat_badges`        | Sunday 03:00 UTC | `api-fetches`     |
