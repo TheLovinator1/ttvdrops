@@ -1,6 +1,8 @@
 from typing import TYPE_CHECKING
 
 from django.conf import settings
+from django.http.request import HttpRequest
+from django.http.response import HttpResponse
 from django.utils.cache import patch_vary_headers
 
 from core.cache import build_page_key
@@ -21,6 +23,27 @@ if TYPE_CHECKING:
     from django.http import HttpResponse
 
     from core.cache import RouteSpec
+
+
+class LinkHeadersMiddleware:
+    """Advertise machine-readable resources via RFC 8288 Link headers."""
+
+    homepage_link_header: str = '</.well-known/api-catalog>; rel="api-catalog", </api/v1/openapi.json>; rel="service-desc"; type="application/json", </api/v1/docs/>; rel="service-doc"; type="text/html", </.well-known/mcp/server-card.json>; rel="describedby"; type="application/json"'
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        """Store the get_response callable."""
+        self.get_response: Callable[[HttpRequest], HttpResponse] = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        """Attach discovery Link headers to the homepage response.
+
+        Returns:
+            HttpResponse: The response with Link headers where applicable.
+        """
+        response: HttpResponse = self.get_response(request)
+        if request.path == "/" and "Link" not in response.headers:
+            response.headers["Link"] = self.homepage_link_header
+        return response
 
 
 class PageCacheMiddleware:

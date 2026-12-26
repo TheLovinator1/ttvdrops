@@ -164,6 +164,7 @@ MIDDLEWARE: list[str] = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "core.middleware.PageCacheMiddleware",
+    "core.middleware.LinkHeadersMiddleware",
 ]
 
 
