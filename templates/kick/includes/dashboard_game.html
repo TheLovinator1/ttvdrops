@@ -84,7 +84,7 @@
                                        href="{% url 'kick:campaign_detail' campaign.kick_id %}#reward-{{ reward.kick_id }}"
                                        title="{{ reward.name }}">
                                         {% if reward.image_best_url %}
-                                            {% picture reward.image_best_url alt="" width=32 height=32 %}
+                                            {% picture reward.image_best_url alt="Reward artwork for "|add:reward.name width=32 height=32 %}
                                         {% endif %}
                                         <span class="dashboard-reward-name">{{ reward.name }}</span>
                                         {% if reward.required_units %}

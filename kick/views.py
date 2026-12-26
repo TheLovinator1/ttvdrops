@@ -26,6 +26,7 @@ from core.campaign_timing import format_minutes_range
 from core.discord_embed import KICK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.pagination import paginate
+from core.seo import build_image_object
 from core.seo import build_meta_description
 from core.tabs import get_selected_tab
 from kick.models import KickCategory
@@ -564,11 +565,30 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
             for campaign in active_campaigns[:25]
         ],
     )
+    dashboard_image: str = next(
+        (
+            str(game_data["image"])
+            for game_data in kick_campaigns_by_game.values()
+            if game_data.get("image")
+        ),
+        "",
+    )
+    dashboard_image_object: dict[str, Any] | None = (
+        build_image_object(dashboard_image, "Kick", "https://kick.com/")
+        if dashboard_image
+        else None
+    )
+    if dashboard_image_object:
+        dashboard_schema["image"] = dashboard_image_object
+        dashboard_schema["primaryImageOfPage"] = dashboard_image_object
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Kick Drops, Reward Campaigns and Drop Archive",
         page_description=description,
         seo_meta={
             "page_url": dashboard_url,
+            "page_image": build_absolute_uri(dashboard_image)
+            if dashboard_image
+            else None,
             "schema_data": dashboard_schema,
         },
     )
@@ -585,7 +605,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
 
 
 # MARK: /kick/campaigns/
-def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals]
+def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals, too-many-statements]
     """Paginated list of all Kick campaigns with optional filtering.
 
     Supports searching, filtering by game and status (active/upcoming/expired) via
@@ -699,11 +719,34 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too
             for campaign in campaigns
         ],
     )
+    campaign_page_image: str = ""
+    for campaign in campaigns:
+        campaign_page_image = campaign.image_url
+        if campaign_page_image:
+            break
+    if not campaign_page_image and selected_game:
+        campaign_page_image = selected_game.image_url
+    if not campaign_page_image:
+        campaign_page_image = next(
+            (game.image_url for game in games if game.image_url),
+            "",
+        )
+    campaign_image_object: dict[str, Any] | None = (
+        build_image_object(campaign_page_image, "Kick", "https://kick.com/")
+        if campaign_page_image
+        else None
+    )
+    if campaign_image_object:
+        campaign_list_schema["image"] = campaign_image_object
+        campaign_list_schema["primaryImageOfPage"] = campaign_image_object
     seo_context: dict[str, Any] = _build_seo_context(
         page_title=title,
         page_description=campaign_description,
         seo_meta={
             "page_url": list_url,
+            "page_image": build_absolute_uri(campaign_page_image)
+            if campaign_page_image
+            else None,
             "schema_data": campaign_list_schema,
         },
     )
@@ -809,8 +852,26 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         "eventAttendanceMode": "https://schema.org/OnlineEventAttendanceMode",
         "location": {"@type": "VirtualLocation", "url": "https://kick.com"},
     }
+    campaign_owner_name: str = (
+        campaign.organization.name if campaign.organization else "Kick"
+    )
+    campaign_owner_url: str = (
+        build_absolute_uri(
+            reverse(
+                "kick:organization_detail",
+                args=[campaign.organization.kick_id],
+            ),
+        )
+        if campaign.organization
+        else "https://kick.com/"
+    )
     if campaign_image:
-        campaign_event["image"] = campaign_image
+        campaign_event["image"] = build_image_object(
+            campaign_image,
+            campaign_owner_name,
+            campaign_owner_url,
+            copyright_notice=campaign_owner_name,
+        )
     if campaign.starts_at:
         campaign_event["startDate"] = campaign.starts_at.isoformat()
     if campaign.ends_at:
@@ -819,12 +880,7 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         campaign_event["organizer"] = {
             "@type": "Organization",
             "name": campaign.organization.name,
-            "url": build_absolute_uri(
-                reverse(
-                    "kick:organization_detail",
-                    args=[campaign.organization.kick_id],
-                ),
-            ),
+            "url": campaign_owner_url,
         }
 
     webpage_node: dict[str, Any] = {
@@ -833,6 +889,8 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         "datePublished": campaign.added_at.isoformat(),
         "dateModified": campaign.updated_at.isoformat(),
     }
+    if "image" in campaign_event:
+        webpage_node["primaryImageOfPage"] = campaign_event["image"]
     campaign_event["mainEntityOfPage"] = webpage_node
 
     campaign_schema: dict[str, Any] = {
@@ -1053,11 +1111,26 @@ def category_list_view(request: HttpRequest) -> HttpResponse:
             for category in categories[:100]
         ],
     )
+    games_page_image: str = next(
+        (category.image_url for category in categories if category.image_url),
+        "",
+    )
+    games_image_object: dict[str, Any] | None = (
+        build_image_object(games_page_image, "Kick", "https://kick.com/")
+        if games_page_image
+        else None
+    )
+    if games_image_object:
+        games_schema["image"] = games_image_object
+        games_schema["primaryImageOfPage"] = games_image_object
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Kick Games with Drops, Rewards and Campaigns",
         page_description=description,
         seo_meta={
             "page_url": games_url,
+            "page_image": build_absolute_uri(games_page_image)
+            if games_page_image
+            else None,
             "schema_data": games_schema,
         },
     )
@@ -1092,11 +1165,18 @@ def category_list_table_view(request: HttpRequest) -> HttpResponse:
         description += f", including {_join_names(category_names)}"
     description += ". Compare rewards and watch requirements across every game."
 
+    table_page_image: str = next(
+        (category.image_url for category in categories if category.image_url),
+        "",
+    )
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Kick Games List with Drops, Rewards and Campaigns",
         page_description=description,
         seo_meta={
             "page_url": build_absolute_uri(reverse("kick:game_list")),
+            "page_image": build_absolute_uri(table_page_image)
+            if table_page_image
+            else None,
         },
     )
     return render(
@@ -1207,7 +1287,14 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
     category_schema["datePublished"] = category.added_at.isoformat()
     category_schema["dateModified"] = category.updated_at.isoformat()
     if category_image:
-        category_schema["image"] = category_image
+        category_image_object = build_image_object(
+            category_image,
+            category_name,
+            category.kick_url or category_url,
+            copyright_notice=category_name,
+        )
+        category_schema["image"] = category_image_object
+        category_schema["primaryImageOfPage"] = category_image_object
 
     seo_context: dict[str, Any] = _build_seo_context(
         page_title=f"{category_name} - Kick Drops and Campaigns",
@@ -1342,11 +1429,30 @@ def organization_list_view(request: HttpRequest) -> HttpResponse:
             for org in orgs[:100]
         ],
     )
+    organizations_page_image: str = next(
+        (org.logo_url for org in orgs if org.logo_url),
+        "",
+    )
+    organizations_image_object: dict[str, Any] | None = (
+        build_image_object(
+            organizations_page_image,
+            "Kick",
+            "https://kick.com/",
+        )
+        if organizations_page_image
+        else None
+    )
+    if organizations_image_object:
+        organizations_schema["image"] = organizations_image_object
+        organizations_schema["primaryImageOfPage"] = organizations_image_object
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Kick Organizations with Drop Campaigns",
         page_description=description,
         seo_meta={
             "page_url": organizations_url,
+            "page_image": build_absolute_uri(organizations_page_image)
+            if organizations_page_image
+            else None,
             "schema_data": organizations_schema,
         },
     )
@@ -1437,6 +1543,13 @@ def organization_detail_view(
         "datePublished": org.added_at.isoformat(),
         "dateModified": org.updated_at.isoformat(),
     }
+    if org_image:
+        webpage_node["primaryImageOfPage"] = build_image_object(
+            org_image,
+            org_name,
+            org_url,
+            copyright_notice=org_name,
+        )
     organization_node["mainEntityOfPage"] = webpage_node
 
     graph: list[dict[str, Any]] = [organization_node]

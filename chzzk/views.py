@@ -26,6 +26,7 @@ from core.campaign_timing import campaign_timing_stats
 from core.discord_embed import CHZZK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.pagination import paginate
+from core.seo import build_image_object
 from core.seo import build_meta_description
 from core.tabs import get_selected_tab
 from twitch.feeds import TTVDropsBaseFeed
@@ -292,11 +293,34 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
             for campaign in active_campaigns[:25]
         ],
     )
+    dashboard_image: str = next(
+        (
+            campaign.image_best_url
+            for campaign in active_campaigns
+            if campaign.image_best_url
+        ),
+        "",
+    )
+    dashboard_image_object: dict[str, Any] | None = (
+        build_image_object(
+            dashboard_image,
+            "Chzzk",
+            "https://chzzk.naver.com/",
+        )
+        if dashboard_image
+        else None
+    )
+    if dashboard_image_object:
+        dashboard_schema["image"] = dashboard_image_object
+        dashboard_schema["primaryImageOfPage"] = dashboard_image_object
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Chzzk Drops - Campaigns, Rewards and Schedule",
         page_description=description,
         seo_meta={
             "page_url": dashboard_url,
+            "page_image": build_absolute_uri(dashboard_image)
+            if dashboard_image
+            else None,
             "schema_data": dashboard_schema,
         },
     )
@@ -415,11 +439,30 @@ def game_list_view(request: HttpRequest) -> HttpResponse:
             for game in games[:100]
         ],
     )
+    games_page_image: str = next(
+        (str(game["image_best_url"]) for game in games if game.get("image_best_url")),
+        "",
+    )
+    games_image_object: dict[str, Any] | None = (
+        build_image_object(
+            games_page_image,
+            "Chzzk",
+            "https://chzzk.naver.com/",
+        )
+        if games_page_image
+        else None
+    )
+    if games_image_object:
+        games_schema["image"] = games_image_object
+        games_schema["primaryImageOfPage"] = games_image_object
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Chzzk Games with Drops, Rewards and Campaigns",
         page_description=description,
         seo_meta={
             "page_url": games_url,
+            "page_image": build_absolute_uri(games_page_image)
+            if games_page_image
+            else None,
             "schema_data": games_schema,
         },
     )
@@ -452,11 +495,18 @@ def game_list_table_view(request: HttpRequest) -> HttpResponse:
         description += f", including {_join_names(game_names)}"
     description += ". Compare rewards and watch requirements across every game."
 
+    table_page_image: str = next(
+        (str(game["image_best_url"]) for game in games if game.get("image_best_url")),
+        "",
+    )
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Chzzk Games List with Drops, Rewards and Campaigns",
         page_description=description,
         seo_meta={
             "page_url": build_absolute_uri(reverse("chzzk:game_list")),
+            "page_image": build_absolute_uri(table_page_image)
+            if table_page_image
+            else None,
         },
     )
     return render(
@@ -594,7 +644,14 @@ def _render_category_detail(  # ruff:ignore[too-many-locals]
         ],
     )
     if category_image:
-        category_schema["image"] = category_image
+        category_image_object = build_image_object(
+            category_image,
+            category_display,
+            category_url,
+            copyright_notice=category_display,
+        )
+        category_schema["image"] = category_image_object
+        category_schema["primaryImageOfPage"] = category_image_object
 
     seo_context: dict[str, Any] = _build_seo_context(
         page_title=f"{category_display} - Chzzk Drops and Campaigns",
@@ -760,12 +817,35 @@ class CampaignListView(generic.ListView):
                 for campaign in context["campaigns"]
             ],
         )
+        list_page_image: str = next(
+            (
+                campaign.image_best_url
+                for campaign in context["campaigns"]
+                if campaign.image_best_url
+            ),
+            "",
+        )
+        list_image_object: dict[str, Any] | None = (
+            build_image_object(
+                list_page_image,
+                "Chzzk",
+                "https://chzzk.naver.com/",
+            )
+            if list_page_image
+            else None
+        )
+        if list_image_object:
+            list_schema["image"] = list_image_object
+            list_schema["primaryImageOfPage"] = list_image_object
         context.update(
             _build_seo_context(
                 page_title=page_title,
                 page_description=description,
                 seo_meta={
                     "page_url": list_url,
+                    "page_image": build_absolute_uri(list_page_image)
+                    if list_page_image
+                    else None,
                     "schema_data": list_schema,
                 },
             ),
@@ -773,7 +853,7 @@ class CampaignListView(generic.ListView):
         return context
 
 
-def campaign_detail_view(  # ruff:ignore[too-many-locals]
+def campaign_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
     request: HttpRequest,
     campaign_no: int,
 ) -> HttpResponse:
@@ -897,12 +977,25 @@ def campaign_detail_view(  # ruff:ignore[too-many-locals]
         "endDate": campaign.end_date.isoformat(),
     }
     if campaign_image:
-        campaign_event["image"] = campaign_image
+        chzzk_creator_name: str = campaign.category_display or "Chzzk"
+        chzzk_creator_url: str = (
+            build_absolute_uri(campaign.category_url)
+            if campaign.category_display
+            else "https://chzzk.naver.com/"
+        )
+        campaign_event["image"] = build_image_object(
+            campaign_image,
+            chzzk_creator_name,
+            chzzk_creator_url,
+            copyright_notice=chzzk_creator_name,
+        )
     webpage_node: dict[str, Any] = {
         "@type": "WebPage",
         "url": campaign_url,
         "dateModified": campaign.scraped_at.isoformat(),
     }
+    if "image" in campaign_event:
+        webpage_node["primaryImageOfPage"] = campaign_event["image"]
     campaign_event["mainEntityOfPage"] = webpage_node
     campaign_schema: dict[str, Any] = {
         "@context": "https://schema.org",

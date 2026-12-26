@@ -145,3 +145,33 @@ def test_meta_tags_render_pagination_links() -> None:
 
     assert '<link rel="prev" href="https://ttvdrops.org/page/1/" />' in content
     assert '<link rel="next" href="https://ttvdrops.org/page/3/" />' in content
+
+
+def test_meta_tags_allow_large_image_previews() -> None:
+    """Indexable pages opt into large Google Images previews."""
+    content: str = _render_meta_tags()
+
+    assert (
+        _extract_meta_content(content, "robots")
+        == "index, follow, max-image-preview:large"
+    )
+
+
+def test_meta_tags_keep_noindex_without_image_preview_directive() -> None:
+    """Noindex pages keep their explicit robots directive."""
+    content: str = _render_meta_tags({"robots_directive": "noindex, follow"})
+
+    assert _extract_meta_content(content, "robots") == "noindex, follow"
+
+
+def test_meta_tags_include_image_alt_text() -> None:
+    """Open Graph and Twitter image tags describe the image for search engines."""
+    content: str = _render_meta_tags({
+        "page_title": "Example Drop Campaign",
+        "page_image": "https://ttvdrops.org/image.png",
+    })
+
+    assert _extract_meta_content(content, "og:image:alt") == "Example Drop Campaign"
+    assert (
+        _extract_meta_content(content, "twitter:image:alt") == "Example Drop Campaign"
+    )

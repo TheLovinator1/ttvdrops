@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import Any
 from typing import TypedDict
 
+from core.base_url import build_absolute_uri
+
 MIN_META_DESCRIPTION_LENGTH = 120
 MAX_META_DESCRIPTION_LENGTH = 160
 
@@ -78,3 +80,40 @@ def build_meta_description(
         description = f"{description}{separator}{padding}"
 
     return truncate_description(description, max_length)
+
+
+def build_image_object(
+    image_url: str,
+    creator_name: str,
+    creator_url: str,
+    *,
+    copyright_notice: str | None = None,
+) -> dict[str, Any]:
+    """Build a Schema.org ImageObject with attribution metadata.
+
+    This intentionally omits a ``license`` property: most archived images are
+    third-party artwork, logos, or trademarks, so TTVDrops should only credit
+    them rather than claim a license for them.
+
+    Args:
+        image_url: Relative or absolute image URL.
+        creator_name: Human-readable creator/owner name.
+        creator_url: URL for the creator organization or fallback owner page.
+        copyright_notice: Optional copyright text.
+
+    Returns:
+        Dict with ImageObject fields used in structured data.
+    """
+    creator: dict[str, str] = {
+        "@type": "Organization",
+        "name": creator_name,
+        "url": creator_url,
+    }
+
+    return {
+        "@type": "ImageObject",
+        "contentUrl": build_absolute_uri(image_url),
+        "creditText": creator_name,
+        "copyrightNotice": copyright_notice or creator_name,
+        "creator": creator,
+    }

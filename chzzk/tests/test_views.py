@@ -1,7 +1,9 @@
+import json
 import re
 import xml.etree.ElementTree as ET  # ruff:ignore[suspicious-xml-etree-import]
 from datetime import timedelta
 from typing import TYPE_CHECKING
+from typing import Any
 
 from django.conf import settings
 from django.db import connection
@@ -284,6 +286,40 @@ class ChzzkDashboardViewTests(TestCase):
             query["sql"] for query in queries if "chzzk_chzzkreward" in query["sql"]
         ]
         assert len(reward_queries) == 1
+
+    def test_campaign_detail_exposes_image_metadata(self) -> None:
+        """Chzzk detail schema should expose an attributed preferred image."""
+        now: datetime = timezone.now()
+        campaign: ChzzkCampaign = ChzzkCampaign.objects.create(
+            campaign_no=2004,
+            title="Chzzk Image Campaign",
+            image_url="https://example.com/chzzk-campaign.png",
+            description="",
+            category_type="GAME",
+            category_id="image-game",
+            category_value="Image Game",
+            service_id="chzzk",
+            state="ACTIVE",
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=1),
+            has_ios_based_reward=False,
+            drops_campaign_not_started=False,
+            source_api="unit-test",
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("chzzk:campaign_detail", args=[campaign.campaign_no]),
+        )
+
+        assert response.status_code == 200
+        assert (
+            response.context["page_image"] == "https://example.com/chzzk-campaign.png"
+        )
+        schema: dict[str, Any] = json.loads(response.context["schema_data"])
+        assert schema["image"]["@type"] == "ImageObject"
+        assert schema["image"]["contentUrl"] == "https://example.com/chzzk-campaign.png"
+        assert schema["image"]["creditText"] == campaign.category_display
+        assert schema["mainEntityOfPage"]["primaryImageOfPage"] == schema["image"]
 
     def test_campaign_detail_tabs_are_server_rendered_for_no_javascript(
         self,

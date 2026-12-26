@@ -106,6 +106,24 @@ class TestCoreDashboardKickSection(TestCase):
         # Game name should appear
         assert "Test Game" in content
 
+    def test_dashboard_uses_representative_kick_image(self) -> None:
+        """Homepage social metadata should use relevant artwork when available."""
+        org: KickOrganization = self._make_org("org-img-dash", "Image Dashboard Org")
+        cat: KickCategory = self._make_category(997, "Image Dashboard Game")
+        cat.image_url = "https://example.com/dashboard-game.png"
+        cat.save(update_fields=["image_url"])
+        self._make_campaign("camp-img-dash", "Image Dashboard Campaign", cat, org)
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("core:dashboard"),
+        )
+
+        assert response.status_code == 200
+        assert (
+            response.context["page_image"] == "https://example.com/dashboard-game.png"
+        )
+        assert "https://example.com/dashboard-game.png" in response.content.decode()
+
     def test_table_of_contents_links_to_campaign_card(self) -> None:
         """The dashboard table of contents should link to each campaign card."""
         org: KickOrganization = self._make_org("org-toc-1", "TOC Studio")

@@ -8,7 +8,7 @@
     <p>
         {% if campaign.image_best_url %}
             <a href="{% url 'twitch:reward_campaign_detail' campaign.twitch_id %}">
-                {% picture campaign.image_best_url alt="" width=240 %}
+                {% picture campaign.image_best_url alt="Artwork for "|add:campaign.name width=240 %}
             </a>
         {% else %}
             <small>No artwork.</small>
@@ -45,7 +45,7 @@
                 <small>Rewards:</small>
                 {% for reward in rewards %}
                     {% if reward.thumbnail_image_url or reward.banner_image_url %}
-                        {% picture reward.image_best_url alt="" width=24 height=24 %}
+                        {% picture reward.image_best_url alt="Reward artwork for "|add:reward.name width=24 height=24 %}
                     {% endif %}
                     {{ reward.name }}{% if not forloop.last %},{% endif %}
                 {% endfor %}

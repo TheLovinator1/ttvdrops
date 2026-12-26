@@ -1,7 +1,18 @@
 import xml.etree.ElementTree as ET  # ruff:ignore[suspicious-xml-etree-import]
+from datetime import UTC
+from datetime import datetime
 from typing import TYPE_CHECKING
 
+from django.test import TestCase
 from django.urls import reverse
+
+from chzzk.models import ChzzkCampaign
+from kick.models import KickCategory
+from kick.models import KickDropCampaign
+from kick.models import KickOrganization
+from kick.models import KickReward
+from twitch.models import DropCampaign
+from twitch.models import Game
 
 if TYPE_CHECKING:
     from django.test.client import Client
@@ -81,3 +92,107 @@ def test_sitemap_static_contains_expected_links(
 
     for url in expected:
         assert url in locs, f"Expected {url} in sitemap, found {len(locs)} entries"
+
+
+class TestSitemapImageExtensions(TestCase):
+    """Sitemap URLs should advertise images for Google Images discovery."""
+
+    def test_twitch_campaign_image_is_included(self) -> None:
+        game = Game.objects.create(
+            twitch_id="sitemap-game",
+            name="sitemap_game",
+            display_name="Sitemap Game",
+        )
+        DropCampaign.objects.create(
+            twitch_id="sitemap-campaign",
+            name="Sitemap Campaign",
+            description="Campaign description",
+            game=game,
+            image_url="https://example.com/twitch-campaign.png",
+            operation_names=["DropCampaignDetails"],
+            is_fully_imported=True,
+        )
+
+        response = self.client.get("/sitemap-twitch-drops.xml")
+        content: str = response.content.decode()
+
+        assert response.status_code == 200
+        assert (
+            'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' in content
+        )
+        assert (
+            "<image:loc>https://example.com/twitch-campaign.png</image:loc>" in content
+        )
+        assert (
+            "<image:title>Sitemap Campaign Twitch drop campaign</image:title>"
+            in content
+        )
+
+    def test_kick_campaign_and_reward_images_are_included(self) -> None:
+        org = KickOrganization.objects.create(
+            kick_id="sitemap-org",
+            name="Sitemap Org",
+            logo_url="https://example.com/kick-logo.png",
+        )
+        category = KickCategory.objects.create(
+            kick_id=424242,
+            name="Sitemap Kick Game",
+            slug="sitemap-kick-game",
+            image_url="https://example.com/kick-game.png",
+        )
+        campaign = KickDropCampaign.objects.create(
+            kick_id="sitemap-kick-campaign",
+            name="Sitemap Kick Campaign",
+            status="active",
+            starts_at=datetime(2020, 1, 1, tzinfo=UTC),
+            ends_at=datetime(2099, 12, 31, tzinfo=UTC),
+            organization=org,
+            category=category,
+            rule_id=1,
+            rule_name="Watch to redeem",
+            is_fully_imported=True,
+        )
+        KickReward.objects.create(
+            kick_id="sitemap-kick-reward",
+            campaign=campaign,
+            name="Sitemap Kick Reward",
+            image_url="https://example.com/kick-reward.png",
+        )
+
+        response = self.client.get("/sitemap-kick.xml")
+        content: str = response.content.decode()
+
+        assert response.status_code == 200
+        assert "<image:loc>https://example.com/kick-reward.png</image:loc>" in content
+        assert "<image:loc>https://example.com/kick-game.png</image:loc>" in content
+        assert "<image:loc>https://example.com/kick-logo.png</image:loc>" in content
+
+    def test_chzzk_campaign_image_is_included(self) -> None:
+        now = datetime.now(UTC)
+        ChzzkCampaign.objects.create(
+            campaign_no=987654,
+            title="Sitemap Chzzk Campaign",
+            image_url="https://example.com/chzzk-campaign.png",
+            description="",
+            category_type="GAME",
+            category_id="sitemap-chzzk-game",
+            category_value="Sitemap Chzzk Game",
+            service_id="chzzk",
+            state="ACTIVE",
+            start_date=now,
+            end_date=now,
+            has_ios_based_reward=False,
+            drops_campaign_not_started=False,
+            source_api="unit-test",
+        )
+
+        response = self.client.get("/sitemap-chzzk.xml")
+        content: str = response.content.decode()
+
+        assert response.status_code == 200
+        assert (
+            "<image:loc>https://example.com/chzzk-campaign.png</image:loc>" in content
+        )
+        assert (
+            "<image:loc>https://example.com/chzzk-campaign.png</image:loc>" in content
+        )

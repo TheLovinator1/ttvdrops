@@ -1,4 +1,5 @@
 import datetime
+import json
 import re
 from copy import deepcopy
 from datetime import UTC
@@ -983,6 +984,27 @@ class KickCampaignListViewTest(TestCase):
         )
         assert response.status_code == 200
 
+    def test_campaign_list_uses_campaign_image_for_social_preview(self) -> None:
+        """List pages should use relevant artwork instead of the generic site logo."""
+        KickReward.objects.create(
+            kick_id="reward-list-image",
+            name="List Image Reward",
+            campaign=self._make_campaign("camp-list-image", "List Image Campaign"),
+            image_url="https://example.com/kick-list-image.png",
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:campaign_list"),
+        )
+
+        assert response.status_code == 200
+        assert (
+            response.context["page_image"] == "https://example.com/kick-list-image.png"
+        )
+        schema: dict[str, Any] = json.loads(response.context["schema_data"])
+        assert schema["image"]["@type"] == "ImageObject"
+        assert schema["primaryImageOfPage"] == schema["image"]
+
     def test_campaign_list_shows_campaigns(self) -> None:
         """Campaigns should be displayed in the campaign list view."""
         campaign: KickDropCampaign = self._make_campaign("camp-list-1", "List Campaign")
@@ -1137,6 +1159,28 @@ class KickCampaignDetailViewTest(TestCase):
 
         assert response.status_code == 200
         assert campaign.name in response.content.decode()
+
+    def test_campaign_detail_has_image_metadata(self) -> None:
+        """Kick detail schema should expose an attributed preferred image."""
+        campaign: KickDropCampaign = self._make_campaign()
+        KickReward.objects.create(
+            kick_id="reward-image-1",
+            name="Image Reward",
+            campaign=campaign,
+            image_url="https://example.com/kick-reward.png",
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:campaign_detail", kwargs={"kick_id": campaign.kick_id}),
+        )
+
+        assert response.status_code == 200
+        assert response.context["page_image"] == "https://example.com/kick-reward.png"
+        schema: dict[str, Any] = json.loads(response.context["schema_data"])
+        assert schema["image"]["@type"] == "ImageObject"
+        assert schema["image"]["contentUrl"] == "https://example.com/kick-reward.png"
+        assert schema["image"]["creditText"] == "Detail Org"
+        assert schema["mainEntityOfPage"]["primaryImageOfPage"] == schema["image"]
 
     def test_campaign_detail_has_rich_seo(self) -> None:
         """Campaign detail SEO should name the rewards, organizer and dates."""

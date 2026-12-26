@@ -36,6 +36,7 @@ from core.discord_embed import embed_buttons
 from core.discord_embed import escape_markdown
 from core.pagination import paginate
 from core.seo import MAX_META_DESCRIPTION_LENGTH
+from core.seo import build_image_object
 from core.seo import build_meta_description
 from core.seo import truncate_description
 from twitch.history import MODEL_FILTER_LABELS
@@ -163,19 +164,12 @@ def _build_image_object(
     Returns:
         Dict with ImageObject fields used in structured data.
     """
-    creator: dict[str, str] = {
-        "@type": "Organization",
-        "name": creator_name,
-        "url": creator_url,
-    }
-
-    return {
-        "@type": "ImageObject",
-        "contentUrl": build_absolute_uri(image_url),
-        "creditText": creator_name,
-        "copyrightNotice": copyright_notice or creator_name,
-        "creator": creator,
-    }
+    return build_image_object(
+        image_url,
+        creator_name,
+        creator_url,
+        copyright_notice=copyright_notice,
+    )
 
 
 def _truncate_description(
@@ -584,24 +578,35 @@ def _build_seo_context(
     return context
 
 
-def _webpage_schema(name: str, description: str, url: str) -> dict[str, str]:
+def _webpage_schema(
+    name: str,
+    description: str,
+    url: str,
+    *,
+    image: dict[str, Any] | str | None = None,
+) -> dict[str, Any]:
     """Build a minimal WebPage schema for pages without a richer entity type.
 
     Args:
         name: Page name, usually the page title without the site suffix.
         description: Meta description used for the page.
         url: Absolute canonical URL of the page.
+        image: Optional preferred image for the page.
 
     Returns:
         dict: JSON-LD WebPage schema.
     """
-    return {
+    schema: dict[str, Any] = {
         "@context": "https://schema.org",
         "@type": "WebPage",
         "name": name,
         "description": description,
         "url": url,
     }
+    if image:
+        schema["image"] = image
+        schema["primaryImageOfPage"] = image
+    return schema
 
 
 def _build_breadcrumb_schema(items: list[dict[str, str | int]]) -> dict[str, Any]:
@@ -770,15 +775,34 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         "or use the free JSON API."
     )
     page_url: str = build_absolute_uri(reverse("twitch:dashboard"))
+    dashboard_image: str = ""
+    for campaign in featured_campaigns:
+        dashboard_image = campaign.listing_image_url
+        if dashboard_image:
+            break
+    if not dashboard_image:
+        for reward_campaign in featured_reward_campaigns:
+            dashboard_image = reward_campaign.image_best_url
+            if dashboard_image:
+                break
+    dashboard_image_object: dict[str, Any] | None = (
+        build_image_object(dashboard_image, "Twitch", "https://www.twitch.tv/")
+        if dashboard_image
+        else None
+    )
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Twitch Drops, Campaigns & Rewards",
         page_description=description,
         seo_meta={
             "page_url": page_url,
+            "page_image": build_absolute_uri(dashboard_image)
+            if dashboard_image
+            else None,
             "schema_data": _webpage_schema(
                 "Twitch Drops, Campaigns & Rewards",
                 description,
                 page_url,
+                image=dashboard_image_object,
             ),
             "breadcrumb_schema": _twitch_breadcrumb([
                 ("Home", "core:dashboard", None),
@@ -1181,28 +1205,6 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
         base_url,
     )
 
-    collection_schema: dict[str, str] = {
-        "@context": "https://schema.org",
-        "@type": "CollectionPage",
-        "name": title,
-        "description": description,
-        "url": build_absolute_uri(base_url),
-    }
-
-    seo_context: dict[str, Any] = _build_seo_context(
-        page_title=title,
-        page_description=description,
-        seo_meta={
-            "page_url": build_absolute_uri(base_url),
-            "pagination_info": pagination_info,
-            "schema_data": collection_schema,
-            "breadcrumb_schema": _twitch_breadcrumb([
-                ("Home", "core:dashboard", None),
-                ("Twitch", "twitch:dashboard", None),
-                ("Campaigns", "twitch:campaign_list", None),
-            ]),
-        },
-    )
     campaigns_by_game: OrderedDict[str, dict[str, Any]] = OrderedDict()
     for campaign in campaigns:
         game: Game = campaign.game
@@ -1246,6 +1248,59 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
             "benefits": benefits_list,
             "watch_range": watch_range,
         })
+
+    campaign_page_image: str = ""
+    for game_data in campaigns_by_game.values():
+        campaign_page_image = game_data.get("box_art", "")
+        if campaign_page_image:
+            break
+    if not campaign_page_image:
+        for game_data in campaigns_by_game.values():
+            for campaign_data in game_data["campaigns"]:
+                for benefit_data in campaign_data["benefits"]:
+                    campaign_page_image = benefit_data["benefit"].image_best_url or ""
+                    if campaign_page_image:
+                        break
+                if campaign_page_image:
+                    break
+            if campaign_page_image:
+                break
+    campaign_image_object: dict[str, Any] | None = (
+        build_image_object(
+            campaign_page_image,
+            "Twitch",
+            "https://www.twitch.tv/",
+        )
+        if campaign_page_image
+        else None
+    )
+    collection_schema: dict[str, Any] = {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": title,
+        "description": description,
+        "url": build_absolute_uri(base_url),
+    }
+    if campaign_image_object:
+        collection_schema["image"] = campaign_image_object
+        collection_schema["primaryImageOfPage"] = campaign_image_object
+    seo_context: dict[str, Any] = _build_seo_context(
+        page_title=title,
+        page_description=description,
+        seo_meta={
+            "page_url": build_absolute_uri(base_url),
+            "page_image": build_absolute_uri(campaign_page_image)
+            if campaign_page_image
+            else None,
+            "pagination_info": pagination_info,
+            "schema_data": collection_schema,
+            "breadcrumb_schema": _twitch_breadcrumb([
+                ("Home", "core:dashboard", None),
+                ("Twitch", "twitch:dashboard", None),
+                ("Campaigns", "twitch:campaign_list", None),
+            ]),
+        },
+    )
 
     context: dict[str, Any] = {
         "campaigns": campaigns,
@@ -1528,6 +1583,8 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         "datePublished": campaign.added_at.isoformat(),
         "dateModified": campaign.updated_at.isoformat(),
     }
+    if "image" in campaign_event:
+        webpage_node["primaryImageOfPage"] = campaign_event["image"]
     campaign_event["mainEntityOfPage"] = webpage_node
     campaign_schema: dict[str, Any] = campaign_event
 
@@ -2145,7 +2202,7 @@ def stats_view(request: HttpRequest) -> HttpResponse:
 
 
 # MARK: /reward-campaigns/
-def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals]
+def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals, too-many-statements]
     """Function-based view for reward campaigns list.
 
     Args:
@@ -2263,20 +2320,43 @@ def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ign
         base_url,
     )
 
+    reward_page_image: str = ""
+    for campaign in page_campaigns:
+        reward_page_image = campaign.image_best_url
+        if reward_page_image:
+            break
+        for reward in campaign.rewards.all():
+            reward_page_image = reward.image_best_url or ""
+            if reward_page_image:
+                break
+        if reward_page_image:
+            break
+    reward_image_object: dict[str, Any] | None = (
+        build_image_object(reward_page_image, "Twitch", "https://www.twitch.tv/")
+        if reward_page_image
+        else None
+    )
+
     # CollectionPage schema for reward campaigns list
-    collection_schema: dict[str, str | dict[str, str | dict[str, str]]] = {
+    collection_schema: dict[str, Any] = {
         "@context": "https://schema.org",
         "@type": "CollectionPage",
         "name": title,
         "description": description,
         "url": build_absolute_uri(base_url),
     }
+    if reward_image_object:
+        collection_schema["image"] = reward_image_object
+        collection_schema["primaryImageOfPage"] = reward_image_object
 
     seo_context: dict[str, Any] = _build_seo_context(
         page_title=title,
         page_description=description,
         seo_meta={
             "page_url": build_absolute_uri(base_url),
+            "page_image": build_absolute_uri(reward_page_image)
+            if reward_page_image
+            else None,
             "pagination_info": pagination_info,
             "schema_data": collection_schema,
             "breadcrumb_schema": _twitch_breadcrumb([
@@ -2308,7 +2388,7 @@ def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ign
 
 
 # MARK: /reward-campaigns/<twitch_id>/
-def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpResponse:  # ruff:ignore[too-many-locals]
+def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpResponse:  # ruff:ignore[too-many-locals, too-many-statements]
     """Function-based view for a reward campaign detail.
 
     Args:
@@ -2396,12 +2476,39 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         campaign_event["startDate"] = reward_campaign.starts_at.isoformat()
     if reward_campaign.ends_at:
         campaign_event["endDate"] = reward_campaign.ends_at.isoformat()
+    reward_owner = None
     if reward_campaign.game and reward_campaign.game.owners.exists():
-        owner = reward_campaign.game.owners.first()
+        reward_owner = reward_campaign.game.owners.first()
         campaign_event["organizer"] = {
             "@type": "Organization",
-            "name": owner.name or owner.twitch_id,
+            "name": reward_owner.name or reward_owner.twitch_id,
         }
+    reward_campaign_image: str = reward_campaign.image_best_url
+    if not reward_campaign_image:
+        reward_campaign_image = next(
+            (reward.image_best_url for reward in rewards if reward.image_best_url),
+            "",
+        )
+    reward_campaign_image_url: str = (
+        build_absolute_uri(reward_campaign_image) if reward_campaign_image else ""
+    )
+    reward_owner_name: str = (
+        (reward_owner.name or reward_owner.twitch_id) if reward_owner else "Twitch"
+    )
+    reward_owner_url: str = (
+        build_absolute_uri(
+            reverse("twitch:organization_detail", args=[reward_owner.twitch_id]),
+        )
+        if reward_owner
+        else "https://www.twitch.tv/"
+    )
+    if reward_campaign_image:
+        campaign_event["image"] = build_image_object(
+            reward_campaign_image,
+            reward_owner_name,
+            reward_owner_url,
+            copyright_notice=reward_owner_name,
+        )
 
     webpage_node: dict[str, Any] = {
         "@type": "WebPage",
@@ -2409,6 +2516,8 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         "datePublished": reward_campaign.added_at.isoformat(),
         "dateModified": reward_campaign.updated_at.isoformat(),
     }
+    if "image" in campaign_event:
+        webpage_node["primaryImageOfPage"] = campaign_event["image"]
 
     campaign_schema = {
         "@context": "https://schema.org",
@@ -2435,6 +2544,7 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         page_description=campaign_description,
         seo_meta={
             "page_url": reward_url,
+            "page_image": reward_campaign_image_url,
             "schema_data": campaign_schema,
             "breadcrumb_schema": breadcrumb_schema,
             "published_date": reward_campaign.added_at.isoformat(),
@@ -2833,18 +2943,33 @@ def benefit_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-
         "including emotes, badges, skins, and in-game items. See which campaigns "
         "shared each benefit and open its full reward history."
     )
-    collection_schema: dict[str, str | dict[str, str | dict[str, str]]] = {
+    benefit_page_image: str = next(
+        (benefit.image_best_url for benefit in benefits if benefit.image_best_url),
+        "",
+    )
+    benefit_image_object: dict[str, Any] | None = (
+        build_image_object(benefit_page_image, "Twitch", "https://www.twitch.tv/")
+        if benefit_page_image
+        else None
+    )
+    collection_schema: dict[str, Any] = {
         "@context": "https://schema.org",
         "@type": "CollectionPage",
         "name": title,
         "description": description,
         "url": build_absolute_uri(base_url),
     }
+    if benefit_image_object:
+        collection_schema["image"] = benefit_image_object
+        collection_schema["primaryImageOfPage"] = benefit_image_object
     seo_context: dict[str, Any] = _build_seo_context(
         page_title=title,
         page_description=description,
         seo_meta={
             "page_url": build_absolute_uri(base_url),
+            "page_image": build_absolute_uri(benefit_page_image)
+            if benefit_page_image
+            else None,
             "pagination_info": pagination_info,
             "schema_data": collection_schema,
             "breadcrumb_schema": _twitch_breadcrumb([
@@ -2936,6 +3061,11 @@ def benefit_detail_view(  # ruff:ignore[too-many-locals]
         benefit_image_width = benefit.image_width
         benefit_image_height = benefit.image_height
 
+    benefit_image_object: dict[str, Any] | None = (
+        build_image_object(benefit_image_url, "Twitch", "https://www.twitch.tv/")
+        if benefit_image_url
+        else None
+    )
     seo_context: dict[str, Any] = _build_seo_context(
         page_title=f"{benefit.name} - Twitch Drop Benefit",
         page_description=benefit_description,
@@ -2948,6 +3078,7 @@ def benefit_detail_view(  # ruff:ignore[too-many-locals]
                 benefit.name,
                 benefit_description,
                 benefit_url,
+                image=benefit_image_object,
             ),
             "breadcrumb_schema": _twitch_breadcrumb([
                 ("Home", "core:dashboard", None),
@@ -3070,23 +3201,36 @@ def badge_set_detail_view(request: HttpRequest, set_id: str) -> HttpResponse:
         "archive. Follow new badges via RSS or query the JSON API."
     )
 
+    badge_set_url: str = build_absolute_uri(
+        reverse("twitch:badge_set_detail", args=[badge_set.set_id]),
+    )
+    badge_page_image: str = next(
+        (badge.image_url_4x for badge in badges if badge.image_url_4x),
+        "",
+    )
+    badge_image_object: dict[str, Any] | None = (
+        build_image_object(badge_page_image, "Twitch", "https://www.twitch.tv/")
+        if badge_page_image
+        else None
+    )
     badge_schema: dict[str, Any] = {
         "@context": "https://schema.org",
         "@type": "ItemList",
         "name": badge_set_name,
         "description": badge_set_description,
-        "url": build_absolute_uri(
-            reverse("twitch:badge_set_detail", args=[badge_set.set_id]),
-        ),
+        "url": badge_set_url,
     }
+    if badge_image_object:
+        badge_schema["image"] = badge_image_object
 
     seo_context: dict[str, Any] = _build_seo_context(
         page_title=f"{badge_set_name} - Twitch Chat Badge Set",
         page_description=badge_set_description,
         seo_meta={
-            "page_url": build_absolute_uri(
-                reverse("twitch:badge_set_detail", args=[badge_set.set_id]),
-            ),
+            "page_url": badge_set_url,
+            "page_image": build_absolute_uri(badge_page_image)
+            if badge_page_image
+            else None,
             "schema_data": badge_schema,
             "breadcrumb_schema": _twitch_breadcrumb([
                 ("Home", "core:dashboard", None),

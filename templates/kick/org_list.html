@@ -54,7 +54,11 @@
                     <article class="org-card">
                         <div class="org-logo">
                             {% if org.logo_url %}
-                                <img src="{{ org.logo_url }}" alt="" width="64" height="64" loading="lazy" />
+                                <img src="{{ org.logo_url }}"
+                                     alt="{{ org.name }} logo"
+                                     width="64"
+                                     height="64"
+                                     loading="lazy" />
                             {% else %}
                                 <span>{{ org.name|first|upper }}</span>
                             {% endif %}

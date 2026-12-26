@@ -63,7 +63,10 @@
                             <td>
                                 {% if row.value.image_url %}
                                     <a href="{{ row.value.image_url }}" target="_blank" rel="noopener">
-                                        <img src="{{ row.value.image_url }}" alt="" width="180" loading="lazy" />
+                                        <img src="{{ row.value.image_url }}"
+                                             alt="{{ event.object_name }} - {{ row.field }} image"
+                                             width="180"
+                                             loading="lazy" />
                                     </a>
                                 {% endif %}
                                 {% if row.changed %}<del>{{ row.value.text }}</del>{% else %}{{ row.value.text }}{% endif %}
@@ -86,7 +89,10 @@
                             <td>
                                 {% if row.value.image_url %}
                                     <a href="{{ row.value.image_url }}" target="_blank" rel="noopener">
-                                        <img src="{{ row.value.image_url }}" alt="" width="180" loading="lazy" />
+                                        <img src="{{ row.value.image_url }}"
+                                             alt="{{ event.object_name }} - {{ row.field }} image"
+                                             width="180"
+                                             loading="lazy" />
                                     </a>
                                 {% endif %}
                                 {% if row.changed %}<ins>{{ row.value.text }}</ins>{% else %}{{ row.value.text }}{% endif %}

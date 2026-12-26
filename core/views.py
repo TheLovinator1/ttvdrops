@@ -5,11 +5,15 @@ import operator
 from collections import OrderedDict
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import TypedDict
+from xml.sax.saxutils import escape as xml_escape
 
 from django.conf import settings
 from django.db.models import Max
+from django.db.models import OuterRef
 from django.db.models import Prefetch
 from django.db.models import Q
+from django.db.models import Subquery
 from django.http import FileResponse
 from django.http import Http404
 from django.http import HttpResponse
@@ -19,14 +23,18 @@ from django.urls import reverse
 from django.utils import timezone
 
 from chzzk.models import ChzzkCampaign
+from chzzk.models import ChzzkReward
 from core.base_url import build_absolute_uri
 from core.campaign_timing import format_minutes_range
 from core.discord_embed import DEFAULT_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.mcp import documented_tools
 from core.mcp import server_card
+from core.seo import build_image_object
+from kick.models import KickCategory
 from kick.models import KickChannel
 from kick.models import KickDropCampaign
+from kick.models import KickOrganization
 from kick.models import KickReward
 from twitch.models import Channel
 from twitch.models import ChatBadge
@@ -35,6 +43,7 @@ from twitch.models import DropBenefit
 from twitch.models import DropCampaign
 from twitch.models import Game
 from twitch.models import Organization
+from twitch.models import Reward
 from twitch.models import RewardCampaign
 from twitch.models import TimeBasedDrop
 
@@ -126,10 +135,77 @@ def _build_seo_context(  # ruff:ignore[too-many-positional-parameters]
     return context
 
 
+class SitemapImage(TypedDict, total=False):
+    """Image metadata for the Google Image sitemap extension."""
+
+    loc: str
+    url: str
+    title: str
+    caption: str
+
+
+class SitemapUrlEntry(TypedDict, total=False):
+    """URL entry in a sitemap, with optional images."""
+
+    loc: str
+    url: str
+    lastmod: str
+    images: list[SitemapImage]
+
+
+def _clean_sitemap_text(value: str | None) -> str:
+    """Collapse whitespace for XML metadata fields.
+
+    Returns:
+        str: Normalized single-line text.
+    """
+    return " ".join((value or "").split())
+
+
+def _add_sitemap_image(
+    entry: SitemapUrlEntry,
+    image_url: str | None,
+    *,
+    title: str = "",
+    caption: str = "",
+) -> None:
+    """Attach a Google Images extension entry to a sitemap URL entry.
+
+    Args:
+        entry: Mutable sitemap URL dictionary.
+        image_url: Absolute or relative image URL.
+        title: Optional descriptive image title.
+        caption: Optional descriptive image caption.
+    """
+    if not image_url:
+        return
+    absolute_url: str = build_absolute_uri(image_url)
+    images: list[SitemapImage] | None = entry.get("images")
+    if images is None:
+        images = []
+        entry["images"] = images
+    if any(image.get("loc") == absolute_url for image in images):
+        return
+    if len(images) >= 10:
+        return
+
+    image: SitemapImage = {"loc": absolute_url}
+    clean_title: str = _clean_sitemap_text(title)
+    clean_caption: str = _clean_sitemap_text(caption)
+    if clean_title:
+        image["title"] = clean_title
+    if clean_caption:
+        image["caption"] = clean_caption
+    images.append(image)
+
+
 def _render_urlset_xml(
-    url_entries: list[dict[str, str]],
+    url_entries: list[SitemapUrlEntry],
 ) -> str:
     """Render a <urlset> sitemap XML string from URL entries.
+
+    Entries may include an ``images`` list, which is emitted using the Google
+    Image sitemap extension so images can be discovered in Google Images.
 
     Args:
         url_entries: List of dictionaries containing URL entry data.
@@ -138,17 +214,42 @@ def _render_urlset_xml(
         A string containing the rendered XML.
 
     """
+    image_sitemap_namespace = "http://www.google.com/schemas/sitemap-image/1.1"
+    has_images: bool = any(entry.get("images") for entry in url_entries)
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
-    xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    if has_images:
+        xml += (
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            f'xmlns:image="{image_sitemap_namespace}">\n'
+        )
+    else:
+        xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     for url_entry in url_entries:
         xml += "  <url>\n"
         loc: str | None = url_entry.get("loc") or url_entry.get(
             "url",
         )  # Handle both keys
         if loc:
-            xml += f"    <loc>{loc}</loc>\n"
+            xml += f"    <loc>{xml_escape(str(loc))}</loc>\n"
         if "lastmod" in url_entry:
-            xml += f"    <lastmod>{url_entry['lastmod']}</lastmod>\n"
+            xml += f"    <lastmod>{xml_escape(str(url_entry['lastmod']))}</lastmod>\n"
+        for image in url_entry.get("images", []):
+            image_loc: str | None = image.get("loc") or image.get("url")
+            if not image_loc:
+                continue
+            xml += "    <image:image>\n"
+            xml += f"      <image:loc>{xml_escape(str(image_loc))}</image:loc>\n"
+            if image.get("title"):
+                xml += (
+                    f"      <image:title>{xml_escape(str(image['title']))}"
+                    "</image:title>\n"
+                )
+            if image.get("caption"):
+                xml += (
+                    f"      <image:caption>{xml_escape(str(image['caption']))}"
+                    "</image:caption>\n"
+                )
+            xml += "    </image:image>\n"
         xml += "  </url>\n"
     xml += "</urlset>\n"
     return xml
@@ -267,7 +368,7 @@ def sitemap_static_view(request: HttpRequest) -> HttpResponse:
         HttpResponse: The rendered sitemap XML.
     """
     base_url: str = _build_base_url().rstrip("/")
-    sitemap_urls: list[dict[str, str]] = [
+    sitemap_urls: list[SitemapUrlEntry] = [
         {"loc": f"{base_url}{reverse('core:dashboard')}"},
         {"loc": f"{base_url}{reverse('core:search')}"},
         {"loc": f"{base_url}{reverse('core:dataset_backups')}"},
@@ -351,7 +452,7 @@ def sitemap_twitch_channels_view(request: HttpRequest) -> HttpResponse:
     """
     base_url: str = _build_base_url().rstrip("/")
     channel_detail_prefix: str = reverse("twitch:channel_list")
-    sitemap_urls: list[dict[str, str]] = []
+    sitemap_urls: list[SitemapUrlEntry] = []
 
     channels: QuerySet[Channel] = Channel.objects.only(
         "twitch_id",
@@ -381,35 +482,87 @@ def sitemap_twitch_drops_view(request: HttpRequest) -> HttpResponse:
     base_url: str = _build_base_url().rstrip("/")
     campaign_detail_prefix: str = reverse("twitch:campaign_list")
     reward_campaign_detail_prefix: str = reverse("twitch:reward_campaign_list")
-    sitemap_urls: list[dict[str, str]] = []
+    sitemap_urls: list[SitemapUrlEntry] = []
 
     campaigns: QuerySet[DropCampaign] = (
         DropCampaign.objects
         .filter(
             is_fully_imported=True,
         )
-        .only("twitch_id", "updated_at")
+        .only(
+            "twitch_id",
+            "name",
+            "updated_at",
+            "image_url",
+            "image_file",
+        )
         .order_by()
     )
     for campaign in campaigns:
         full_url: str = f"{base_url}{campaign_detail_prefix}{campaign.twitch_id}/"
-        campaign_url_entry: dict[str, str] = {"loc": full_url}
+        campaign_url_entry: SitemapUrlEntry = {"loc": full_url}
         if campaign.updated_at:
             campaign_url_entry["lastmod"] = campaign.updated_at.isoformat()
+        _add_sitemap_image(
+            campaign_url_entry,
+            campaign.listing_image_url,
+            title=f"{campaign.name} Twitch drop campaign",
+            caption=campaign.name,
+        )
         sitemap_urls.append(campaign_url_entry)
 
-    reward_campaigns: QuerySet[RewardCampaign] = RewardCampaign.objects.only(
-        "twitch_id",
-        "updated_at",
-    ).order_by()
+    reward_campaigns: QuerySet[RewardCampaign] = (
+        RewardCampaign.objects
+        .only(
+            "twitch_id",
+            "name",
+            "brand",
+            "summary",
+            "updated_at",
+            "image_url",
+            "image_file",
+        )
+        .prefetch_related(
+            Prefetch(
+                "rewards",
+                queryset=Reward.objects.only(
+                    "id",
+                    "reward_campaign_id",
+                    "name",
+                    "thumbnail_image_url",
+                    "banner_image_url",
+                    "image_file",
+                ).order_by("name"),
+            ),
+        )
+        .order_by()
+    )
     for reward_campaign in reward_campaigns:
         full_url = (
             f"{base_url}{reward_campaign_detail_prefix}{reward_campaign.twitch_id}/"
         )
-        reward_campaign_url_entry: dict[str, str] = {"loc": full_url}
+        reward_campaign_url_entry: SitemapUrlEntry = {"loc": full_url}
         if reward_campaign.updated_at:
             reward_campaign_url_entry["lastmod"] = (
                 reward_campaign.updated_at.isoformat()
+            )
+        reward_campaign_name: str = (
+            f"{reward_campaign.brand}: {reward_campaign.name}"
+            if reward_campaign.brand
+            else reward_campaign.name
+        )
+        _add_sitemap_image(
+            reward_campaign_url_entry,
+            reward_campaign.image_best_url,
+            title=f"{reward_campaign_name} Twitch reward campaign",
+            caption=reward_campaign.summary,
+        )
+        for reward in reward_campaign.rewards.all():
+            _add_sitemap_image(
+                reward_campaign_url_entry,
+                reward.image_best_url,
+                title=f"{reward.name} Twitch reward",
+                caption=reward.name,
             )
 
         sitemap_urls.append(reward_campaign_url_entry)
@@ -433,15 +586,30 @@ def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
     organization_detail_prefix: str = reverse("twitch:org_list")
     badge_set_detail_prefix: str = reverse("twitch:badge_list")
     benefit_detail_prefix: str = f"{base_url}/twitch/benefits/"
-    sitemap_urls: list[dict[str, str]] = []
+    sitemap_urls: list[SitemapUrlEntry] = []
 
-    games: QuerySet[Game] = Game.objects.only("twitch_id", "updated_at").order_by()
+    games: QuerySet[Game] = Game.objects.only(
+        "twitch_id",
+        "name",
+        "display_name",
+        "updated_at",
+        "box_art",
+        "box_art_file",
+    ).order_by()
     for game in games:
         full_url: str = f"{base_url}{game_detail_prefix}{game.twitch_id}/"
-        entry: dict[str, str] = {"loc": full_url}
+        entry: SitemapUrlEntry = {"loc": full_url}
 
         if game.updated_at:
             entry["lastmod"] = game.updated_at.isoformat()
+
+        game_name: str = game.get_game_name
+        _add_sitemap_image(
+            entry,
+            game.box_art_best_url,
+            title=f"Box art for {game_name}",
+            caption=f"{game_name} game artwork",
+        )
 
         sitemap_urls.append(entry)
 
@@ -451,7 +619,7 @@ def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
     ).order_by()
     for org in orgs:
         full_url: str = f"{base_url}{organization_detail_prefix}{org.twitch_id}/"
-        entry: dict[str, str] = {"loc": full_url}
+        entry: SitemapUrlEntry = {"loc": full_url}
 
         if org.updated_at:
             entry["lastmod"] = org.updated_at.isoformat()
@@ -460,19 +628,47 @@ def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
 
     benefits: QuerySet[DropBenefit] = DropBenefit.objects.only(
         "twitch_id",
+        "name",
         "updated_at",
+        "image_asset_url",
+        "image_file",
     ).order_by()
     for benefit in benefits:
         full_url = f"{benefit_detail_prefix}{benefit.twitch_id}/"
-        entry = {"loc": full_url}
+        entry: SitemapUrlEntry = {"loc": full_url}
         if benefit.updated_at:
             entry["lastmod"] = benefit.updated_at.isoformat()
+        _add_sitemap_image(
+            entry,
+            benefit.image_best_url,
+            title=f"Artwork for {benefit.name}",
+            caption=f"{benefit.name} Twitch drop reward",
+        )
         sitemap_urls.append(entry)
 
-    badge_sets: QuerySet[ChatBadgeSet] = ChatBadgeSet.objects.only("set_id").order_by()
+    badge_sets: QuerySet[ChatBadgeSet] = ChatBadgeSet.objects.prefetch_related(
+        Prefetch(
+            "badges",
+            queryset=ChatBadge.objects.only(
+                "badge_set_id",
+                "badge_id",
+                "title",
+                "description",
+                "image_url_4x",
+            ).order_by("badge_id"),
+        ),
+    ).order_by()
     for badge_set in badge_sets:
         full_url = f"{base_url}{badge_set_detail_prefix}{badge_set.set_id}/"
-        sitemap_urls.append({"loc": full_url})
+        entry: SitemapUrlEntry = {"loc": full_url}
+        for badge in badge_set.badges.all():
+            _add_sitemap_image(
+                entry,
+                badge.image_url_4x,
+                title=f"{badge.title} Twitch chat badge",
+                caption=badge.description,
+            )
+        sitemap_urls.append(entry)
 
     # Emotes currently don't have individual detail pages, but keep a listing here.
     sitemap_urls.append({"loc": f"{base_url}/emotes/"})
@@ -493,21 +689,78 @@ def sitemap_kick_view(request: HttpRequest) -> HttpResponse:
     """
     base_url: str = _build_base_url().rstrip("/")
     kick_campaign_detail_prefix: str = reverse("kick:campaign_list")
-    sitemap_urls: list[dict[str, str]] = []
+    sitemap_urls: list[SitemapUrlEntry] = []
 
     kick_campaigns: QuerySet[KickDropCampaign] = (
         KickDropCampaign.objects
         .filter(
             is_fully_imported=True,
         )
-        .only("kick_id", "updated_at")
+        .select_related("category", "organization")
+        .prefetch_related(
+            Prefetch(
+                "rewards",
+                queryset=KickReward.objects.only(
+                    "id",
+                    "campaign_id",
+                    "name",
+                    "required_units",
+                    "image_url",
+                    "image_file",
+                ).order_by("required_units", "name"),
+                to_attr="rewards_ordered",
+            ),
+        )
         .order_by()
     )
     for campaign in kick_campaigns:
         full_url: str = f"{base_url}{kick_campaign_detail_prefix}{campaign.kick_id}/"
-        entry: dict[str, str] = {"loc": full_url}
+        entry: SitemapUrlEntry = {"loc": full_url}
         if campaign.updated_at:
             entry["lastmod"] = campaign.updated_at.isoformat()
+        _add_sitemap_image(
+            entry,
+            campaign.image_url,
+            title=f"{campaign.name} Kick drop campaign",
+            caption=campaign.rule_name or campaign.name,
+        )
+        for reward in getattr(campaign, "rewards_ordered", []):
+            _add_sitemap_image(
+                entry,
+                reward.image_best_url,
+                title=f"{reward.name} Kick drop reward",
+                caption=reward.name,
+            )
+        sitemap_urls.append(entry)
+
+    kick_categories: QuerySet[KickCategory] = KickCategory.objects.order_by()
+    for category in kick_categories:
+        full_url = f"{base_url}{reverse('kick:game_detail', args=[category.kick_id])}"
+        entry = {"loc": full_url}
+        if category.updated_at:
+            entry["lastmod"] = category.updated_at.isoformat()
+        _add_sitemap_image(
+            entry,
+            category.image_url,
+            title=f"{category.name} Kick game artwork",
+            caption=f"{category.name} Kick category",
+        )
+        sitemap_urls.append(entry)
+
+    kick_organizations: QuerySet[KickOrganization] = KickOrganization.objects.order_by()
+    for org in kick_organizations:
+        full_url = (
+            f"{base_url}{reverse('kick:organization_detail', args=[org.kick_id])}"
+        )
+        entry = {"loc": full_url}
+        if org.updated_at:
+            entry["lastmod"] = org.updated_at.isoformat()
+        _add_sitemap_image(
+            entry,
+            org.logo_url,
+            title=f"{org.name} logo",
+            caption=f"{org.name} Kick organization",
+        )
         sitemap_urls.append(entry)
 
     xml_content: str = _render_urlset_xml(sitemap_urls)
@@ -525,12 +778,31 @@ def sitemap_chzzk_view(request: HttpRequest) -> HttpResponse:
         HttpResponse: The rendered sitemap XML.
     """
     base_url: str = _build_base_url().rstrip("/")
-    sitemap_urls: list[dict[str, str]] = []
+    sitemap_urls: list[SitemapUrlEntry] = []
 
     campaigns: QuerySet[ChzzkCampaign] = (
         ChzzkCampaign.objects
         .exclude(state="TESTING")
-        .only("campaign_no", "scraped_at")
+        .only(
+            "campaign_no",
+            "title",
+            "scraped_at",
+            "image_url",
+            "image_file",
+        )
+        .prefetch_related(
+            Prefetch(
+                "rewards",
+                queryset=ChzzkReward.objects.only(
+                    "id",
+                    "campaign_id",
+                    "reward_no",
+                    "title",
+                    "image_url",
+                    "image_file",
+                ).order_by("reward_no"),
+            ),
+        )
         .order_by()
     )
     for campaign in campaigns:
@@ -538,16 +810,43 @@ def sitemap_chzzk_view(request: HttpRequest) -> HttpResponse:
             "chzzk:campaign_detail",
             args=[campaign.campaign_no],
         )
-        entry: dict[str, str] = {"loc": f"{base_url}{campaign_path}"}
+        entry: SitemapUrlEntry = {"loc": f"{base_url}{campaign_path}"}
         if campaign.scraped_at:
             entry["lastmod"] = campaign.scraped_at.isoformat()
+        _add_sitemap_image(
+            entry,
+            campaign.image_best_url,
+            title=f"{campaign.title} Chzzk drop campaign",
+            caption=campaign.title,
+        )
+        for reward in campaign.rewards.all():
+            _add_sitemap_image(
+                entry,
+                reward.image_best_url,
+                title=f"{reward.title} Chzzk drop reward",
+                caption=reward.title,
+            )
         sitemap_urls.append(entry)
 
+    latest_campaign = (
+        ChzzkCampaign.objects
+        .filter(
+            category_type=OuterRef("category_type"),
+            category_id=OuterRef("category_id"),
+        )
+        .exclude(state="TESTING")
+        .order_by("-start_date")
+    )
     categories = (
         ChzzkCampaign.objects
         .exclude(state="TESTING")
         .values("category_type", "category_id")
-        .annotate(lastmod=Max("scraped_at"))
+        .annotate(
+            lastmod=Max("scraped_at"),
+            latest_image_url=Subquery(latest_campaign.values("image_url")[:1]),
+            latest_image_file=Subquery(latest_campaign.values("image_file")[:1]),
+            latest_title=Subquery(latest_campaign.values("title")[:1]),
+        )
         .order_by()
     )
     for category in categories:
@@ -563,9 +862,23 @@ def sitemap_chzzk_view(request: HttpRequest) -> HttpResponse:
                 "chzzk:category_detail",
                 args=[category_type, category_id],
             )
-        entry = {"loc": f"{base_url}{path}"}
+        entry: SitemapUrlEntry = {"loc": f"{base_url}{path}"}
         if category["lastmod"]:
             entry["lastmod"] = category["lastmod"].isoformat()
+        latest_image_file: str = category["latest_image_file"] or ""
+        latest_image_url: str = category["latest_image_url"] or ""
+        category_image: str = (
+            f"{settings.MEDIA_URL.rstrip('/')}/{latest_image_file.lstrip('/')}"
+            if latest_image_file
+            else latest_image_url
+        )
+        latest_title: str = category["latest_title"] or category_id
+        _add_sitemap_image(
+            entry,
+            category_image,
+            title=f"{latest_title} Chzzk drop campaign",
+            caption=f"{category_id} Chzzk category artwork",
+        )
         sitemap_urls.append(entry)
 
     xml_content: str = _render_urlset_xml(sitemap_urls)
@@ -583,7 +896,7 @@ def sitemap_youtube_view(request: HttpRequest) -> HttpResponse:
         HttpResponse: The rendered sitemap XML.
     """
     base_url: str = _build_base_url()
-    sitemap_urls: list[dict[str, str]] = [
+    sitemap_urls: list[SitemapUrlEntry] = [
         {"loc": f"{base_url}{reverse('youtube:index')}"},
     ]
 
@@ -2235,7 +2548,7 @@ def dashboard_twitch_campaigns_partial(request: HttpRequest) -> HttpResponse:
     )
 
 
-def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals]
+def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals, too-many-statements]
     """Dashboard view showing summary stats and latest campaigns.
 
     Args:
@@ -2326,7 +2639,40 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         default=None,
     )
 
-    website_schema: dict[str, str | dict[str, str | dict[str, str]]] = {
+    dashboard_image: str = ""
+    for game_data in twitch_campaigns_by_game.values():
+        dashboard_image = str(game_data.get("box_art") or "")
+        if dashboard_image:
+            break
+    if not dashboard_image:
+        for game_data in kick_campaigns_by_game.values():
+            dashboard_image = str(game_data.get("image") or "")
+            if dashboard_image:
+                break
+    if not dashboard_image:
+        for campaign_data in (
+            campaign_data
+            for game_data in twitch_campaigns_by_game.values()
+            for campaign_data in game_data.get("campaigns", [])
+        ):
+            for benefit_data in campaign_data.get("benefits", []):
+                benefit_image: str = benefit_data["benefit"].image_best_url
+                if benefit_image:
+                    dashboard_image = benefit_image
+                    break
+            if dashboard_image:
+                break
+
+    dashboard_image_object: dict[str, Any] | None = (
+        build_image_object(
+            dashboard_image,
+            "Twitch",
+            "https://www.twitch.tv/",
+        )
+        if dashboard_image
+        else None
+    )
+    website_schema: dict[str, Any] = {
         "@context": "https://schema.org",
         "@type": "WebSite",
         "name": "ttvdrops",
@@ -2342,6 +2688,8 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
             "query-input": "required name=search_term_string",
         },
     }
+    if dashboard_image_object:
+        website_schema["image"] = dashboard_image_object
 
     dashboard_path: str = reverse("core:dashboard")
     current_page_number: int = int(twitch_pagination["number"])
@@ -2370,6 +2718,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
             "Chzzk. Browse campaigns, follow RSS feeds, or query the free JSON API."
         ),
         page_url=page_url,
+        page_image=build_absolute_uri(dashboard_image) if dashboard_image else None,
         og_type="website",
         schema_data=website_schema,
         pagination_info=pagination_info or None,

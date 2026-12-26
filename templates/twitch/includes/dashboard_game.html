@@ -69,7 +69,7 @@
                                                title="{{ benefit.name }}"
                                                aria-hidden="true"
                                                tabindex="-1">
-                                                {% picture benefit.image_best_url alt="" width=164 height=164 %}
+                                                {% picture benefit.image_best_url alt="Reward artwork for "|add:benefit.name width=164 height=164 %}
                                             </a>
                                         {% endif %}
                                         {% if reward_data.watch_minutes %}

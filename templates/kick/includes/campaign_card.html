@@ -43,7 +43,7 @@
             {% for reward in campaign.merged_rewards %}
                 {% if reward.image_best_url %}
                     <img src="{{ reward.image_best_url }}"
-                         alt=""
+                         alt="Reward artwork for {{ reward.name }}"
                          width="20"
                          height="20"
                          loading="lazy" />

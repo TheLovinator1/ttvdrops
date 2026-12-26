@@ -3140,6 +3140,40 @@ class TestRewardCampaignViews:
         assert reward.about_url in content
         assert response.context["is_active"] is True
 
+    def test_reward_campaign_detail_exposes_image_metadata(
+        self,
+        client: Client,
+    ) -> None:
+        """Reward campaign pages should expose a preferred image and attribution."""
+        game: Game = self._create_game("reward-image-game", "Reward Image Game")
+        campaign = self._create_reward_campaign(
+            "reward-image",
+            brand="Image Brand",
+            name="Image Reward",
+            game=game,
+            starts_delta=-timedelta(days=1),
+            ends_delta=timedelta(days=1),
+        )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:reward_campaign_detail", args=[campaign.twitch_id]),
+        )
+
+        assert response.status_code == 200
+        assert response.context["page_image"] == "https://example.com/reward-image.png"
+        schema: dict[str, Any] = json.loads(response.context["schema_data"])
+        graph: list[dict[str, Any]] = schema["@graph"]
+        event: dict[str, Any] = next(
+            node for node in graph if node.get("@type") == "Event"
+        )
+        webpage: dict[str, Any] = next(
+            node for node in graph if node.get("@type") == "WebPage"
+        )
+        assert event["image"]["@type"] == "ImageObject"
+        assert event["image"]["contentUrl"] == "https://example.com/reward-image.png"
+        assert event["image"]["creditText"] == "Reward Image Game Org"
+        assert webpage["primaryImageOfPage"] == event["image"]
+
     def test_reward_campaign_detail_has_tabs_and_json_panel(
         self,
         client: Client,
@@ -5249,6 +5283,20 @@ class TestImageObjectStructuredData:
             "name": org.name,
             "url": f"https://ttvdrops.org{reverse('twitch:organization_detail', args=[org.twitch_id])}",
         }
+
+    def test_campaign_webpage_has_primary_image(
+        self,
+        client: Client,
+        campaign: DropCampaign,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Campaign WebPage should point to the same preferred image."""
+        url: str = reverse("twitch:campaign_detail", args=[campaign.twitch_id])
+        response: _MonkeyPatchedWSGIResponse = client.get(url)
+
+        schema: dict[str, Any] = json.loads(response.context["schema_data"])
+        webpage: dict[str, Any] = schema["mainEntityOfPage"]
+        assert webpage["primaryImageOfPage"] == schema["image"]
 
     def test_campaign_schema_no_image_when_no_image_url(
         self,
