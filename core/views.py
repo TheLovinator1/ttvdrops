@@ -747,6 +747,66 @@ def docs_mcp_view(request: HttpRequest) -> HttpResponse:
     )
 
 
+# MARK: /.well-known/api-catalog
+def api_catalog_view(request: HttpRequest) -> HttpResponse:
+    """Serve an RFC 9727 API catalog for automated API discovery.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The API catalog as an application/linkset+json document.
+    """
+    catalog: dict[str, list[dict[str, Any]]] = {
+        "linkset": [
+            {
+                "anchor": build_absolute_uri("/api/v1/"),
+                "service-desc": [
+                    {
+                        "href": build_absolute_uri("/api/v1/openapi.json"),
+                        "type": "application/json",
+                    },
+                ],
+                "service-doc": [
+                    {
+                        "href": build_absolute_uri("/api/v1/docs/"),
+                        "type": "text/html",
+                    },
+                ],
+            },
+            {
+                "anchor": build_absolute_uri("/mcp"),
+                "service-desc": [
+                    {
+                        "href": build_absolute_uri(
+                            reverse("core:mcp_server_card"),
+                        ),
+                        "type": "application/json",
+                    },
+                ],
+                "service-doc": [
+                    {
+                        "href": build_absolute_uri(reverse("core:docs_mcp")),
+                        "type": "text/html",
+                    },
+                ],
+            },
+        ],
+    }
+    response = HttpResponse(
+        json.dumps(catalog, indent=2),
+        content_type="application/linkset+json",
+    )
+    response["Access-Control-Allow-Origin"] = "*"
+    response["Access-Control-Allow-Methods"] = "GET, HEAD"
+    response["Access-Control-Allow-Headers"] = "Content-Type"
+    response["Cache-Control"] = "public, max-age=3600"
+    response["Link"] = (
+        f'<{build_absolute_uri("/.well-known/api-catalog")}>; rel="api-catalog"'
+    )
+    return response
+
+
 # MARK: /.well-known/mcp/server-card.json
 def mcp_server_card_view(request: HttpRequest) -> HttpResponse:
     """Serve a machine-readable MCP server card for discovery clients.

@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from django.urls import path
 
 from core.views import about_view
+from core.views import api_catalog_view
 from core.views import dashboard
 from core.views import dashboard_twitch_campaigns_partial
 from core.views import dataset_backup_download_view
@@ -94,6 +95,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
         route="docs/mcp/",
         view=docs_mcp_view,
         name="docs_mcp",
+    ),
+    # /.well-known/api-catalog - RFC 9727 API catalog for automated discovery
+    path(
+        route=".well-known/api-catalog",
+        view=api_catalog_view,
+        name="api_catalog",
     ),
     # /.well-known/mcp/server-card.json
     path(

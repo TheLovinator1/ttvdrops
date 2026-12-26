@@ -214,6 +214,7 @@ def bump_version(*names: str) -> None:
 def is_excluded(path: str) -> bool:
     """Return whether ``path`` must never be cached."""
     excluded_paths: frozenset[str] = frozenset({
+        "/.well-known/api-catalog",
         "/.well-known/mcp/server-card.json",
         "/api/v1/",
         "/channels/",
