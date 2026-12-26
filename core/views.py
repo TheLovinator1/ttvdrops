@@ -774,7 +774,7 @@ def web_app_manifest_view(request: HttpRequest) -> HttpResponse:
     Returns:
         HttpResponse: The manifest as JSON.
     """
-    manifest_path = settings.BASE_DIR / "static" / "site.webmanifest"
+    manifest_path: Path = settings.BASE_DIR / "static" / "site.webmanifest"
     response = HttpResponse(
         manifest_path.read_bytes(),
         content_type="application/manifest+json",
@@ -782,6 +782,25 @@ def web_app_manifest_view(request: HttpRequest) -> HttpResponse:
     # Browsers cache manifests aggressively and an installed app can keep the
     # old icon URLs for a long time. Always revalidate so fixes reach users.
     response["Cache-Control"] = "no-cache"
+    return response
+
+
+# MARK: /robots.txt
+def robots_txt_view(request: HttpRequest) -> HttpResponse:
+    """Serve the robots.txt crawl rules from the site root.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The robots.txt plain-text document.
+    """
+    robots_path: Path = settings.BASE_DIR / "static" / "robots.txt"
+    response = HttpResponse(
+        robots_path.read_bytes(),
+        content_type="text/plain",
+    )
+    response["Cache-Control"] = "public, max-age=3600"
     return response
 
 

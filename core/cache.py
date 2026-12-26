@@ -222,8 +222,12 @@ def is_excluded(path: str) -> bool:
         "/channels/",
         "/favicon.ico",
         "/games/",
+        "/llm.txt",
+        "/llms-full.txt",
+        "/llms.txt",
         "/mcp",
         "/offline/",
+        "/robots.txt",
         "/site.webmanifest",
         "/sw.js",
     })

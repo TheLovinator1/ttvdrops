@@ -16,6 +16,7 @@ from core.views import llms_txt_view
 from core.views import mcp_server_card_view
 from core.views import offline_view
 from core.views import privacy_view
+from core.views import robots_txt_view
 from core.views import search_view
 from core.views import service_worker_view
 from core.views import terms_view
@@ -142,6 +143,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
         route="offline/",
         view=offline_view,
         name="offline",
+    ),
+    # /robots.txt - crawl rules and sitemap location at the site root
+    path(
+        route="robots.txt",
+        view=robots_txt_view,
+        name="robots_txt",
     ),
     # /llms.txt - concise site index for LLMs and agents
     path(
