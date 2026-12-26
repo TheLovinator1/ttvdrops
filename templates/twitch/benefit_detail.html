@@ -63,8 +63,8 @@
                         <th scope="col">Campaign dates</th>
                     </tr>
                 </thead>
-                <tbody>
-                    {% for entry in campaign_entries %}
+                <tbody id="benefit-campaigns-list">
+                    {% for entry in campaign_entries_pagination.page %}
                         {% with campaign=entry.campaign %}
                             <tr>
                                 <td>
@@ -98,7 +98,7 @@
                                     {% if campaign.start_at and campaign.end_at %}
                                         <time datetime="{{ campaign.start_at|date:'c' }}"
                                               title="{{ campaign.start_at|date:'DATETIME_FORMAT' }}">{{ campaign.start_at|date:"M j, Y" }}</time>
-                                        –
+                                        -
                                         <time datetime="{{ campaign.end_at|date:'c' }}"
                                               title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|date:"M j, Y" }}</time>
                                     {% else %}
@@ -110,6 +110,7 @@
                     {% endfor %}
                 </tbody>
             </table>
+            {% include "includes/pagination_nav.html" with pagination=campaign_entries_pagination infinite_target="benefit-campaigns-list" aria_label="Benefit campaigns pagination" %}
         {% else %}
             <p>This benefit has not been linked to any campaigns yet.</p>
         {% endif %}

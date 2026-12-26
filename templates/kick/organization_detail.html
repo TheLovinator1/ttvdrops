@@ -69,7 +69,8 @@
         <section aria-labelledby="campaigns-heading">
             <h3 id="campaigns-heading">Campaigns</h3>
             {% if campaigns %}
-                {% for campaign in campaigns %}
+                <div id="organization-campaigns-list">
+                    {% for campaign in campaigns_pagination.page %}
                     <article>
                         <header>
                             <h4><a href="{% url 'kick:campaign_detail' campaign.kick_id %}">{{ campaign.name }}</a></h4>
@@ -170,7 +171,9 @@
                             </div>
                         </div>
                     </article>
-                {% endfor %}
+                    {% endfor %}
+                </div>
+                {% include "includes/pagination_nav.html" with pagination=campaigns_pagination infinite_target="organization-campaigns-list" aria_label="Organization campaigns pagination" %}
             {% else %}
                 <p>No campaigns from this organization.</p>
             {% endif %}

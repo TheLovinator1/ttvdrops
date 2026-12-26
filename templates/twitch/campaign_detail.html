@@ -205,14 +205,15 @@
             <section id="allowed-channels" aria-labelledby="allowed-channels-heading">
                 <h3 id="allowed-channels-heading">Allowed Channels{% if allowed_channels %} (<data value="{{ allowed_channels|length }}">{{ allowed_channels|length }}</data>){% endif %}</h3>
                 {% if allowed_channels %}
-                    <ul class="channel-list">
-                        {% for channel in allowed_channels %}
+                    <ul class="channel-list" id="allowed-channels-list">
+                        {% for channel in allowed_channels_pagination.page %}
                             <li>
                                 <a href="{% url 'twitch:channel_detail' channel.twitch_id %}"
                                    title="ID: {{ channel.twitch_id }} | name: {{ channel.name }} | display names: {{ channel.names_display }}">{{ channel.names_display }}</a>
                             </li>
                         {% endfor %}
                     </ul>
+                    {% include "includes/pagination_nav.html" with pagination=allowed_channels_pagination infinite_target="allowed-channels-list" aria_label="Allowed channels pagination" %}
                 {% else %}
                     <p>
                         <a href="{{ campaign.game.twitch_directory_url }}"

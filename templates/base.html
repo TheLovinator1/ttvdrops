@@ -1473,6 +1473,10 @@
                 text-decoration: none;
             }
 
+            nav[data-infinite-scroll].infinite-scroll-active > ul {
+                display: none;
+            }
+
             .dashboard-toc p.dashboard-toc-game.is-active {
                 margin-inline: -0.35rem;
                 padding: 0.1rem 0.35rem;
@@ -1825,6 +1829,139 @@
                         }
                     }
                 });
+            });
+
+            // Infinite scroll for paginated detail lists. One extra page is
+            // fetched each time the user scrolls near the end of a list.
+            // Server-rendered pagination links remain as a no-JS fallback.
+            document.querySelectorAll("[data-infinite-scroll]").forEach(nav => {
+                const targetId = nav.dataset.infiniteScrollTarget;
+                const target = targetId ? document.getElementById(targetId) : null;
+                if (!target) {
+                    return;
+                }
+
+                const total = Number.parseInt(nav.dataset.infiniteScrollTotal || "0", 10);
+                const status = nav.querySelector("[data-infinite-scroll-status]");
+                let loading = false;
+                let failed = false;
+
+                const setStatus = text => {
+                    if (status) {
+                        status.textContent = text;
+                    }
+                };
+
+                const updateStatus = () => {
+                    if (total <= 0) {
+                        return;
+                    }
+                    const loaded = target.children.length;
+                    if (loaded >= total) {
+                        setStatus(`Showing all ${total}.`);
+                    } else {
+                        setStatus(`Showing 1 to ${loaded} of ${total}. Scroll for more.`);
+                    }
+                };
+
+                const loadNext = () => {
+                    if (loading || failed) {
+                        return;
+                    }
+                    const nextLink = nav.querySelector('a[rel="next"]');
+                    if (!nextLink) {
+                        return;
+                    }
+                    loading = true;
+                    nav.dataset.loading = "true";
+                    setStatus("Loading more…");
+                    const requestUrl = nextLink.href;
+                    fetch(requestUrl, { headers: { "X-Requested-With": "fetch" } })
+                        .then(response => {
+                            if (!response.ok) {
+                                throw new Error(`HTTP ${response.status}`);
+                            }
+                            return response.text().then(html => ({
+                                html,
+                                responseUrl: response.url || requestUrl,
+                            }));
+                        })
+                        .then(({ html, responseUrl }) => {
+                            const parsed = new DOMParser().parseFromString(html, "text/html");
+                            const nextTarget = parsed.getElementById(targetId);
+                            if (!nextTarget) {
+                                throw new Error("Next page is missing the list to append");
+                            }
+                            Array.from(nextTarget.children).forEach(child => {
+                                target.appendChild(document.importNode(child, true));
+                            });
+                            if (window.applyLocalTimezones) {
+                                window.applyLocalTimezones(target);
+                            }
+                            const nextNav = Array.from(
+                                parsed.querySelectorAll("[data-infinite-scroll]"),
+                            ).find(candidate => candidate.dataset.infiniteScrollTarget === targetId);
+                            const fetchedNextLink = nextNav?.querySelector('a[rel="next"]');
+                            if (fetchedNextLink) {
+                                nextLink.href = new URL(
+                                    fetchedNextLink.getAttribute("href"),
+                                    responseUrl,
+                                ).href;
+                            } else {
+                                const disabledNext = document.createElement("span");
+                                disabledNext.setAttribute("aria-disabled", "true");
+                                disabledNext.textContent = "Next →";
+                                nextLink.replaceWith(disabledNext);
+                            }
+                            updateStatus();
+                            if (document.documentElement.scrollHeight <= window.innerHeight + 2) {
+                                window.requestAnimationFrame(check);
+                            }
+                        })
+                        .catch(error => {
+                            console.warn("Infinite scroll failed:", error);
+                            failed = true;
+                            nav.classList.remove("infinite-scroll-active");
+                            setStatus("Could not load more. Use the pagination links below.");
+                        })
+                        .finally(() => {
+                            loading = false;
+                            nav.dataset.loading = "false";
+                        });
+                };
+
+                const check = () => {
+                    if (loading || failed || !nav.getClientRects().length) {
+                        return;
+                    }
+                    if (!nav.querySelector('a[rel="next"]')) {
+                        return;
+                    }
+                    if (nav.getBoundingClientRect().top <= window.innerHeight + 200) {
+                        loadNext();
+                    }
+                };
+
+                let ticking = false;
+                const onScroll = () => {
+                    if (ticking) {
+                        return;
+                    }
+                    ticking = true;
+                    window.requestAnimationFrame(() => {
+                        ticking = false;
+                        check();
+                    });
+                };
+
+                nav.classList.add("infinite-scroll-active");
+                updateStatus();
+                window.addEventListener("scroll", onScroll, { passive: true });
+                window.addEventListener("resize", onScroll);
+                window.addEventListener("ttvdrops:panelchange", onScroll);
+                if (document.documentElement.scrollHeight <= window.innerHeight + 2) {
+                    check();
+                }
             });
             </script>
             {% block extra_scripts %}

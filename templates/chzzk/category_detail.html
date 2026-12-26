@@ -131,9 +131,12 @@
         {% if active_campaigns %}
             <section aria-labelledby="active-campaigns-heading">
                 <h3 id="active-campaigns-heading">Active Campaigns (<data value="{{ active_campaigns|length }}">{{ active_campaigns|length }}</data>)</h3>
-                {% for campaign in active_campaigns %}
-                    {% include "chzzk/includes/campaign_card.html" with campaign=campaign show_category=False %}
-                {% endfor %}
+                <div id="active-campaigns-list">
+                    {% for campaign in active_campaigns_pagination.page %}
+                        {% include "chzzk/includes/campaign_card.html" with campaign=campaign show_category=False %}
+                    {% endfor %}
+                </div>
+                {% include "includes/pagination_nav.html" with pagination=active_campaigns_pagination infinite_target="active-campaigns-list" aria_label="Active campaigns pagination" %}
             </section>
         {% endif %}
     {% endif %}
@@ -141,9 +144,12 @@
         {% if upcoming_campaigns %}
             <section aria-labelledby="upcoming-campaigns-heading">
                 <h3 id="upcoming-campaigns-heading">Upcoming Campaigns (<data value="{{ upcoming_campaigns|length }}">{{ upcoming_campaigns|length }}</data>)</h3>
-                {% for campaign in upcoming_campaigns %}
-                    {% include "chzzk/includes/campaign_card.html" with campaign=campaign show_category=False %}
-                {% endfor %}
+                <div id="upcoming-campaigns-list">
+                    {% for campaign in upcoming_campaigns_pagination.page %}
+                        {% include "chzzk/includes/campaign_card.html" with campaign=campaign show_category=False %}
+                    {% endfor %}
+                </div>
+                {% include "includes/pagination_nav.html" with pagination=upcoming_campaigns_pagination infinite_target="upcoming-campaigns-list" aria_label="Upcoming campaigns pagination" %}
             </section>
         {% endif %}
     {% endif %}
@@ -151,9 +157,12 @@
         {% if expired_campaigns %}
             <section aria-labelledby="expired-campaigns-heading">
                 <h3 id="expired-campaigns-heading">Expired Campaigns (<data value="{{ expired_campaigns|length }}">{{ expired_campaigns|length }}</data>)</h3>
-                {% for campaign in expired_campaigns %}
-                    {% include "chzzk/includes/campaign_card.html" with campaign=campaign show_category=False %}
-                {% endfor %}
+                <div id="expired-campaigns-list">
+                    {% for campaign in expired_campaigns_pagination.page %}
+                        {% include "chzzk/includes/campaign_card.html" with campaign=campaign show_category=False %}
+                    {% endfor %}
+                </div>
+                {% include "includes/pagination_nav.html" with pagination=expired_campaigns_pagination infinite_target="expired-campaigns-list" aria_label="Expired campaigns pagination" %}
             </section>
         {% endif %}
     {% endif %}

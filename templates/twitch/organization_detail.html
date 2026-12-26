@@ -3,7 +3,7 @@
 {% load image_tags %}
 {% block extra_head %}
     {% if games %}
-        {% for game in games %}
+        {% for game in games_pagination.page %}
             <link rel="alternate"
                   type="application/rss+xml"
                   title="{{ game.display_name|default:game.name|default:game.twitch_id }} campaigns (RSS)"
@@ -114,8 +114,8 @@
          {% if selected_tab != "campaign" %}hidden{% endif %}>
         <section aria-labelledby="games-heading">
             <h3 id="games-heading">Games by {{ organization.name }}</h3>
-            <div class="game-grid">
-                {% for game in games %}
+            <div class="game-grid" id="organization-games-list">
+                {% for game in games_pagination.page %}
                     <article class="game-card">
                         <div>
                             {% if game.box_art_best_url %}
@@ -137,6 +137,7 @@
                     </article>
                 {% endfor %}
             </div>
+            {% include "includes/pagination_nav.html" with pagination=games_pagination infinite_target="organization-games-list" aria_label="Organization games pagination" %}
         </section>
     </div>
     <div id="benefits-panel"
@@ -149,8 +150,8 @@
                 <p>Benefits from {{ organization.name }} games. Select one to see details.</p>
             </header>
             {% if gallery_items %}
-                <div class="image-gallery">
-                    {% for item in gallery_items %}
+                <div class="image-gallery" id="organization-benefits-list">
+                    {% for item in gallery_items_pagination.page %}
                         <a class="image-gallery-item"
                            href="{{ item.url }}"
                            title="{{ item.kind }}: {{ item.title }}">
@@ -164,6 +165,7 @@
                         </a>
                     {% endfor %}
                 </div>
+                {% include "includes/pagination_nav.html" with pagination=gallery_items_pagination infinite_target="organization-benefits-list" aria_label="Organization benefits pagination" %}
             {% else %}
                 <p>No benefit images are available for this organization yet.</p>
             {% endif %}

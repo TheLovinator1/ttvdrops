@@ -74,7 +74,7 @@ class LlmsTxtTest(SimpleTestCase):
         assert response.status_code == 200
         assert response["Content-Type"].startswith("text/plain")
         body: str = response.content.decode()
-        assert body.startswith("# TTVDrops — Full Reference\n")
+        assert body.startswith("# TTVDrops - Full Reference\n")
         assert "`search_drops`" in body
         assert "`list_drops_between_dates`" in body
         assert "`get_drop`" in body

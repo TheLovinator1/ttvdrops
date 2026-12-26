@@ -1,0 +1,32 @@
+{% if pagination.page.has_other_pages %}
+    <nav aria-label="{{ aria_label|default:'Pagination' }}"
+         {% if infinite_target %}data-infinite-scroll
+         data-infinite-scroll-target="{{ infinite_target }}"
+         data-infinite-scroll-total="{{ pagination.page.paginator.count }}"{% endif %}>
+        <p>
+            <small>
+                <span data-infinite-scroll-status>Showing {{ pagination.page.start_index }} to {{ pagination.page.end_index }} of
+                {{ pagination.page.paginator.count }}.</span>
+            </small>
+        </p>
+        <ul>
+            <li>
+                {% if pagination.previous_url %}
+                    <a href="{{ pagination.previous_url }}" rel="prev">← Previous</a>
+                {% else %}
+                    <span aria-disabled="true">← Previous</span>
+                {% endif %}
+            </li>
+            <li>
+                <span data-infinite-scroll-page>Page {{ pagination.page.number }} of {{ pagination.page.paginator.num_pages }}</span>
+            </li>
+            <li>
+                {% if pagination.next_url %}
+                    <a href="{{ pagination.next_url }}" rel="next">Next →</a>
+                {% else %}
+                    <span aria-disabled="true">Next →</span>
+                {% endif %}
+            </li>
+        </ul>
+    </nav>
+{% endif %}

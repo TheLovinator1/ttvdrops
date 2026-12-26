@@ -1144,7 +1144,7 @@ def _llms_full_text() -> str:
     """
     base: str = build_absolute_uri("/")
     lines: list[str] = [
-        "# TTVDrops — Full Reference",
+        "# TTVDrops - Full Reference",
         "",
         (
             "> TTVDrops tracks limited-time free drops, rewards, and campaigns "
@@ -1298,49 +1298,49 @@ def _llms_full_text() -> str:
             twitch_base=build_absolute_uri("/api/v1/twitch/"),
         ),
         (
-            "- `GET /api/v1/twitch/campaigns/` — paginated drop campaigns; "
+            "- `GET /api/v1/twitch/campaigns/` - paginated drop campaigns; "
             "filters: `page`, `page_size`, `game` (Twitch game ID), `status`."
         ),
-        "- `GET /api/v1/twitch/campaigns/{twitch_id}/` — one campaign with drops, benefits, channels, and requirements.",
+        "- `GET /api/v1/twitch/campaigns/{twitch_id}/` - one campaign with drops, benefits, channels, and requirements.",
         (
-            "- `GET /api/v1/twitch/benefits/` — paginated benefits; filters: "
+            "- `GET /api/v1/twitch/benefits/` - paginated benefits; filters: "
             "`page`, `page_size`, `search`, `distribution_type`, `game`, "
             "`sort` (`created`, `name`, `campaigns`, `drops`)."
         ),
-        "- `GET /api/v1/twitch/benefits/{twitch_id}/` — one benefit with campaigns and drops.",
-        "- `GET /api/v1/twitch/games/` and `GET /api/v1/twitch/games/{twitch_id}/` — games with campaign counts and details.",
-        "- `GET /api/v1/twitch/organizations/` and `GET /api/v1/twitch/organizations/{twitch_id}/` — organizations and their games/campaigns.",
-        "- `GET /api/v1/twitch/channels/` (supports `search`) and `GET /api/v1/twitch/channels/{twitch_id}/` — channels and campaigns.",
-        "- `GET /api/v1/twitch/reward-campaigns/` (filters: `page`, `page_size`, `game`, `status`) and `GET /api/v1/twitch/reward-campaigns/{twitch_id}/` — reward campaigns.",
-        "- `GET /api/v1/twitch/badges/` and `GET /api/v1/twitch/badges/{set_id}/` — chat badge sets and details.",
+        "- `GET /api/v1/twitch/benefits/{twitch_id}/` - one benefit with campaigns and drops.",
+        "- `GET /api/v1/twitch/games/` and `GET /api/v1/twitch/games/{twitch_id}/` - games with campaign counts and details.",
+        "- `GET /api/v1/twitch/organizations/` and `GET /api/v1/twitch/organizations/{twitch_id}/` - organizations and their games/campaigns.",
+        "- `GET /api/v1/twitch/channels/` (supports `search`) and `GET /api/v1/twitch/channels/{twitch_id}/` - channels and campaigns.",
+        "- `GET /api/v1/twitch/reward-campaigns/` (filters: `page`, `page_size`, `game`, `status`) and `GET /api/v1/twitch/reward-campaigns/{twitch_id}/` - reward campaigns.",
+        "- `GET /api/v1/twitch/badges/` and `GET /api/v1/twitch/badges/{set_id}/` - chat badge sets and details.",
         "",
         "### Kick API endpoints",
         "",
         "- [Kick API base]({kick_base})".format(
             kick_base=build_absolute_uri("/api/v1/kick/"),
         ),
-        "- `GET /api/v1/kick/` — aggregate campaign, organization, category, and channel counts.",
+        "- `GET /api/v1/kick/` - aggregate campaign, organization, category, and channel counts.",
         (
-            "- `GET /api/v1/kick/campaigns/` — paginated campaigns; filters: "
+            "- `GET /api/v1/kick/campaigns/` - paginated campaigns; filters: "
             "`page`, `page_size`, `status`, `game` (Kick category ID), "
             "`organization` (Kick organization ID), `search`."
         ),
-        "- `GET /api/v1/kick/campaigns/{kick_id}/` — one campaign with channels and rewards.",
-        "- `GET /api/v1/kick/games/` (supports `search`) and `GET /api/v1/kick/games/{kick_id}/` — categories/games and campaigns.",
-        "- `GET /api/v1/kick/organizations/` (supports `search`) and `GET /api/v1/kick/organizations/{kick_id}/` — organizations and campaigns.",
+        "- `GET /api/v1/kick/campaigns/{kick_id}/` - one campaign with channels and rewards.",
+        "- `GET /api/v1/kick/games/` (supports `search`) and `GET /api/v1/kick/games/{kick_id}/` - categories/games and campaigns.",
+        "- `GET /api/v1/kick/organizations/` (supports `search`) and `GET /api/v1/kick/organizations/{kick_id}/` - organizations and campaigns.",
         "",
         "### Chzzk API endpoints",
         "",
         "- [Chzzk API base]({chzzk_base})".format(
             chzzk_base=build_absolute_uri("/api/v1/chzzk/"),
         ),
-        "- `GET /api/v1/chzzk/` — aggregate campaign and reward counts.",
+        "- `GET /api/v1/chzzk/` - aggregate campaign and reward counts.",
         (
-            "- `GET /api/v1/chzzk/campaigns/` — paginated campaigns; filters: "
+            "- `GET /api/v1/chzzk/campaigns/` - paginated campaigns; filters: "
             "`page`, `page_size`, `status`, `category_type`, `category_id`, "
             "`search`."
         ),
-        "- `GET /api/v1/chzzk/campaigns/{campaign_no}/` — one campaign with its rewards.",
+        "- `GET /api/v1/chzzk/campaigns/{campaign_no}/` - one campaign with its rewards.",
         "",
         "## MCP server",
         "",
@@ -1544,17 +1544,17 @@ def _llms_full_text() -> str:
         "",
         "## Similar projects",
         "",
-        "- [twitchdrops.app](https://twitchdrops.app/) — alternative Twitch drops tracker.",
-        "- [Twitch Drops by Fenris Apps](https://twitch-drops.fenrisapps.com/) — alternative Twitch drops tracker.",
+        "- [twitchdrops.app](https://twitchdrops.app/) - alternative Twitch drops tracker.",
+        "- [Twitch Drops by Fenris Apps](https://twitch-drops.fenrisapps.com/) - alternative Twitch drops tracker.",
         (
             "- [twitch-drops-api]"
-            "(https://github.com/SunkwiBOT/twitch-drops-api) — community drop "
+            "(https://github.com/SunkwiBOT/twitch-drops-api) - community drop "
             "data API and upstream Twitch data source."
         ),
-        "- [Drop Hunter](https://drophunter.app/?src=ttvdrops.org) — drops tracker and alerts.",
-        "- [BadgeEmoteHQ](https://badgeemotehq.hipdiscovery.com/twitch) — Twitch badge and emote browser.",
-        "- [Drop Lookout](https://www.botscabin.com/drop-lookout) — Twitch drops tracker.",
-        "- [DropScope](https://www.dropscope.games/) — drops tracker and discovery site.",
+        "- [Drop Hunter](https://drophunter.app/?src=ttvdrops.org) - drops tracker and alerts.",
+        "- [BadgeEmoteHQ](https://badgeemotehq.hipdiscovery.com/twitch) - Twitch badge and emote browser.",
+        "- [Drop Lookout](https://www.botscabin.com/drop-lookout) - Twitch drops tracker.",
+        "- [DropScope](https://www.dropscope.games/) - drops tracker and discovery site.",
         "",
         "## Sitemaps",
         "",

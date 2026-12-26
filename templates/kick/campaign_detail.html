@@ -216,8 +216,8 @@
             {% if channels %}
                 <section aria-labelledby="allowed-channels-heading">
                     <h3 id="allowed-channels-heading">Participating Channels (<data value="{{ channels|length }}">{{ channels|length }}</data>)</h3>
-                    <ul>
-                        {% for channel in channels %}
+                    <ul id="participating-channels-list">
+                        {% for channel in channels_pagination.page %}
                             <li>
                                 <a href="{{ channel.channel_url }}">
                                     {% if channel.user %}{{ channel.user.username }}{% else %}{{ channel.name }}{% endif %}
@@ -225,6 +225,7 @@
                             </li>
                         {% endfor %}
                     </ul>
+                    {% include "includes/pagination_nav.html" with pagination=channels_pagination infinite_target="participating-channels-list" aria_label="Participating channels pagination" %}
                 </section>
             {% endif %}
         </div>

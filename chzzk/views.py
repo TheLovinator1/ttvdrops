@@ -25,6 +25,7 @@ from core.base_url import build_absolute_uri
 from core.campaign_timing import campaign_timing_stats
 from core.discord_embed import CHZZK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
+from core.pagination import paginate
 from core.seo import build_meta_description
 from core.tabs import get_selected_tab
 from twitch.feeds import TTVDropsBaseFeed
@@ -618,6 +619,24 @@ def _render_category_detail(  # ruff:ignore[too-many-locals]
             "active_campaigns": active_campaigns,
             "upcoming_campaigns": upcoming_campaigns,
             "expired_campaigns": expired_campaigns,
+            "active_campaigns_pagination": paginate(
+                request,
+                active_campaigns,
+                param="active_page",
+                per_page=25,
+            ),
+            "upcoming_campaigns_pagination": paginate(
+                request,
+                upcoming_campaigns,
+                param="upcoming_page",
+                per_page=25,
+            ),
+            "expired_campaigns_pagination": paginate(
+                request,
+                expired_campaigns,
+                param="expired_page",
+                per_page=25,
+            ),
             "latest_campaign": latest_campaign,
             "now": now,
             "active_count": len(active_campaigns),

@@ -108,7 +108,7 @@
                             <small>
                                 {% if campaign.starts_at and campaign.ends_at %}
                                     <time datetime="{{ campaign.starts_at|date:'c' }}">{{ campaign.starts_at|date:"M d, Y" }}</time>
-                                    –
+                                    -
                                     <time datetime="{{ campaign.ends_at|date:'c' }}">{{ campaign.ends_at|date:"M d, Y" }}</time>
                                 {% else %}
                                     Dates unavailable

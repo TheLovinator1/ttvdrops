@@ -52,6 +52,7 @@
                 }
                 window.history.replaceState({}, "", url);
             }
+            window.dispatchEvent(new Event("ttvdrops:panelchange"));
         }
 
         const requestedTab = new URLSearchParams(window.location.search).get("tab");

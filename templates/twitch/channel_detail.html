@@ -108,8 +108,8 @@
                             <th scope="col">Ends</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        {% for campaign in active_campaigns %}
+                    <tbody id="active-campaigns-list">
+                        {% for campaign in active_campaigns_pagination.page %}
                             <tr>
                                 <td>
                                     <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
@@ -141,6 +141,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                {% include "includes/pagination_nav.html" with pagination=active_campaigns_pagination infinite_target="active-campaigns-list" aria_label="Active campaigns pagination" %}
             </section>
         {% endif %}
         {% if upcoming_campaigns %}
@@ -155,8 +156,8 @@
                             <th scope="col">Starts</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        {% for campaign in upcoming_campaigns %}
+                    <tbody id="upcoming-campaigns-list">
+                        {% for campaign in upcoming_campaigns_pagination.page %}
                             <tr>
                                 <td>
                                     <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
@@ -188,6 +189,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                {% include "includes/pagination_nav.html" with pagination=upcoming_campaigns_pagination infinite_target="upcoming-campaigns-list" aria_label="Upcoming campaigns pagination" %}
             </section>
         {% endif %}
         {% if expired_campaigns %}
@@ -202,8 +204,8 @@
                             <th scope="col">Ended</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        {% for campaign in expired_campaigns %}
+                    <tbody id="expired-campaigns-list">
+                        {% for campaign in expired_campaigns_pagination.page %}
                             <tr>
                                 <td>
                                     <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
@@ -235,6 +237,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                {% include "includes/pagination_nav.html" with pagination=expired_campaigns_pagination infinite_target="expired-campaigns-list" aria_label="Past campaigns pagination" %}
             </section>
         {% endif %}
         {% if not active_campaigns and not upcoming_campaigns and not expired_campaigns %}

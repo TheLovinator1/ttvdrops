@@ -220,8 +220,8 @@
                                 <th scope="col">Ends</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            {% for campaign in active_campaigns %}
+                        <tbody id="active-campaigns-list">
+                            {% for campaign in active_campaigns_pagination.page %}
                                 <tr>
                                     <td>
                                         <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
@@ -247,6 +247,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    {% include "includes/pagination_nav.html" with pagination=active_campaigns_pagination infinite_target="active-campaigns-list" aria_label="Active campaigns pagination" %}
                 </section>
             {% endif %}
         {% endif %}
@@ -261,8 +262,8 @@
                                 <th scope="col">Starts</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            {% for campaign in upcoming_campaigns %}
+                        <tbody id="upcoming-campaigns-list">
+                            {% for campaign in upcoming_campaigns_pagination.page %}
                                 <tr>
                                     <td>
                                         <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
@@ -288,6 +289,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    {% include "includes/pagination_nav.html" with pagination=upcoming_campaigns_pagination infinite_target="upcoming-campaigns-list" aria_label="Upcoming campaigns pagination" %}
                 </section>
             {% endif %}
         {% endif %}
@@ -302,8 +304,8 @@
                                 <th scope="col">Ended</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            {% for campaign in expired_campaigns %}
+                        <tbody id="expired-campaigns-list">
+                            {% for campaign in expired_campaigns_pagination.page %}
                                 <tr>
                                     <td>
                                         <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
@@ -329,6 +331,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    {% include "includes/pagination_nav.html" with pagination=expired_campaigns_pagination infinite_target="expired-campaigns-list" aria_label="Past campaigns pagination" %}
                 </section>
             {% endif %}
         {% endif %}
@@ -348,8 +351,8 @@
                                 <th scope="col">Links</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            {% for reward in active_rewards %}
+                        <tbody id="active-rewards-list">
+                            {% for reward in active_rewards_pagination.page %}
                                 <tr>
                                     <td>
                                         <a href="{% url 'twitch:reward_campaign_detail' reward.twitch_id %}">
@@ -380,6 +383,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    {% include "includes/pagination_nav.html" with pagination=active_rewards_pagination infinite_target="active-rewards-list" aria_label="Active rewards pagination" %}
                 </section>
             {% endif %}
         {% endif %}
@@ -396,8 +400,8 @@
                                 <th scope="col">Links</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            {% for reward in upcoming_rewards %}
+                        <tbody id="upcoming-rewards-list">
+                            {% for reward in upcoming_rewards_pagination.page %}
                                 <tr>
                                     <td>
                                         <a href="{% url 'twitch:reward_campaign_detail' reward.twitch_id %}">
@@ -428,6 +432,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    {% include "includes/pagination_nav.html" with pagination=upcoming_rewards_pagination infinite_target="upcoming-rewards-list" aria_label="Upcoming rewards pagination" %}
                 </section>
             {% endif %}
         {% endif %}
@@ -444,8 +449,8 @@
                                 <th scope="col">Links</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            {% for reward in expired_rewards %}
+                        <tbody id="expired-rewards-list">
+                            {% for reward in expired_rewards_pagination.page %}
                                 <tr>
                                     <td>
                                         <a href="{% url 'twitch:reward_campaign_detail' reward.twitch_id %}">
@@ -476,6 +481,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    {% include "includes/pagination_nav.html" with pagination=expired_rewards_pagination infinite_target="expired-rewards-list" aria_label="Past rewards pagination" %}
                 </section>
             {% endif %}
         {% endif %}
@@ -497,8 +503,8 @@
                 <p>Benefits from {{ game.display_name }} campaigns. Select one to see details.</p>
             </header>
             {% if gallery_items %}
-                <div class="image-gallery">
-                    {% for item in gallery_items %}
+                <div class="image-gallery" id="game-benefits-list">
+                    {% for item in gallery_items_pagination.page %}
                         <a class="image-gallery-item"
                            href="{{ item.url }}"
                            title="{{ item.kind }}: {{ item.title }}">
@@ -512,6 +518,7 @@
                         </a>
                     {% endfor %}
                 </div>
+                {% include "includes/pagination_nav.html" with pagination=gallery_items_pagination infinite_target="game-benefits-list" aria_label="Game benefits pagination" %}
             {% else %}
                 <p>No benefit images are available for this game yet.</p>
             {% endif %}

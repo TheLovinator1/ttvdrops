@@ -25,6 +25,7 @@ from core.campaign_timing import campaign_timing_stats
 from core.campaign_timing import format_minutes_range
 from core.discord_embed import KICK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
+from core.pagination import paginate
 from core.seo import build_meta_description
 from core.tabs import get_selected_tab
 from kick.models import KickCategory
@@ -966,6 +967,12 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
             "campaign": campaign,
             "rewards": rewards,
             "channels": channels,
+            "channels_pagination": paginate(
+                request,
+                channels,
+                param="channels_page",
+                per_page=50,
+            ),
             "now": now,
             "campaign_progress_percent": campaign_progress_percent,
             "selected_tab": get_selected_tab(
@@ -1255,6 +1262,24 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
             "active_campaigns": active_campaigns,
             "upcoming_campaigns": upcoming_campaigns,
             "expired_campaigns": expired_campaigns,
+            "active_campaigns_pagination": paginate(
+                request,
+                active_campaigns,
+                param="active_page",
+                per_page=25,
+            ),
+            "upcoming_campaigns_pagination": paginate(
+                request,
+                upcoming_campaigns,
+                param="upcoming_page",
+                per_page=25,
+            ),
+            "expired_campaigns_pagination": paginate(
+                request,
+                expired_campaigns,
+                param="expired_page",
+                per_page=25,
+            ),
             "total_campaigns": len(all_campaigns),
             "last_campaign_end_at": last_campaign_end_at,
             "average_gap_days": average_gap_days,
@@ -1431,7 +1456,7 @@ def organization_detail_view(
                         ),
                     ),
                 }
-                for index, campaign in enumerate(campaigns, start=1)
+                for index, campaign in enumerate(campaigns[:50], start=1)
             ],
         })
 
@@ -1497,6 +1522,12 @@ def organization_detail_view(
         {
             "org": org,
             "campaigns": campaigns,
+            "campaigns_pagination": paginate(
+                request,
+                campaigns,
+                param="page",
+                per_page=25,
+            ),
             "now": now,
             "selected_tab": get_selected_tab(
                 request,
