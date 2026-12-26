@@ -215,6 +215,8 @@ class SiteEndpointSmokeTest(TestCase):
             ("core:dataset_backup_download", {"relative_path": self.dataset_name}, 200),
             ("core:docs_rss", {}, 200),
             ("core:docs_mcp", {}, 200),
+            ("core:privacy", {}, 200),
+            ("core:terms", {}, 200),
             ("core:mcp_server_card", {}, 200),
             ("core:campaign_feed", {}, 200),
             ("core:game_feed", {}, 200),

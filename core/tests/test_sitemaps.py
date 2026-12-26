@@ -40,6 +40,8 @@ def test_sitemap_static_contains_expected_links(
         reverse("core:dataset_backups"),
         reverse("core:docs_rss"),
         reverse("core:docs_mcp"),
+        reverse("core:privacy"),
+        reverse("core:terms"),
         reverse("core:campaign_feed"),
         reverse("core:game_feed"),
         reverse("core:organization_feed"),

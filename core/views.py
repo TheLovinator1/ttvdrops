@@ -329,6 +329,8 @@ def sitemap_static_view(request: HttpRequest) -> HttpResponse:
         {"loc": f"{base_url}{reverse('youtube:index')}"},
         # Misc/static
         {"loc": f"{base_url}/about/"},
+        {"loc": f"{base_url}/privacy/"},
+        {"loc": f"{base_url}/terms/"},
         {"loc": f"{base_url}/robots.txt"},
     ]
     xml_content: str = _render_urlset_xml(sitemap_urls)
@@ -620,6 +622,142 @@ def about_view(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "core/about.html",
+        seo_context,
+    )
+
+
+# MARK: /privacy/
+def privacy_view(request: HttpRequest) -> HttpResponse:
+    """Static privacy policy page.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The rendered privacy policy page.
+    """
+    privacy_url: str = build_absolute_uri(reverse("core:privacy"))
+    site_url: str = build_absolute_uri("/")
+    seo_context: dict[str, Any] = _build_seo_context(
+        page_title="Privacy Policy - TTVDrops",
+        page_description=(
+            "TTVDrops has no accounts, analytics, ads, or tracking cookies. See "
+            "what technical logs, Cloudflare, Sentry, and third-party embeds may "
+            "process."
+        ),
+        page_url=privacy_url,
+        robots_directive="index, follow",
+        schema_data={
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "@id": privacy_url,
+            "name": "Privacy Policy",
+            "url": privacy_url,
+            "description": (
+                "TTVDrops has no accounts, analytics, ads, or tracking cookies. "
+                "The policy covers technical logs, error reporting, and "
+                "third-party embeds."
+            ),
+            "inLanguage": "en",
+            "dateModified": "2026-12-26",
+            "isPartOf": {
+                "@type": "WebSite",
+                "@id": f"{site_url}#website",
+                "name": "TTVDrops",
+                "url": site_url,
+            },
+        },
+        breadcrumb_schema={
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": 1,
+                    "name": "Home",
+                    "item": site_url,
+                },
+                {
+                    "@type": "ListItem",
+                    "position": 2,
+                    "name": "Privacy Policy",
+                    "item": privacy_url,
+                },
+            ],
+        },
+    )
+
+    return render(
+        request,
+        "core/privacy.html",
+        seo_context,
+    )
+
+
+# MARK: /terms/
+def terms_view(request: HttpRequest) -> HttpResponse:
+    """Static terms of service page.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The rendered terms of service page.
+    """
+    terms_url: str = build_absolute_uri(reverse("core:terms"))
+    site_url: str = build_absolute_uri("/")
+    seo_context: dict[str, Any] = _build_seo_context(
+        page_title="Terms of Service - TTVDrops",
+        page_description=(
+            "Plain-language terms for TTVDrops: an independent archive with CC0 "
+            "data, MIT code, datasets for bulk use, and campaign information "
+            "provided as-is."
+        ),
+        page_url=terms_url,
+        robots_directive="index, follow",
+        schema_data={
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "@id": terms_url,
+            "name": "Terms of Service",
+            "url": terms_url,
+            "description": (
+                "Plain-language terms for TTVDrops: independent archive, CC0 "
+                "data, MIT code, datasets for bulk use, and information "
+                "provided as-is."
+            ),
+            "inLanguage": "en",
+            "dateModified": "2026-12-26",
+            "isPartOf": {
+                "@type": "WebSite",
+                "@id": f"{site_url}#website",
+                "name": "TTVDrops",
+                "url": site_url,
+            },
+        },
+        breadcrumb_schema={
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": 1,
+                    "name": "Home",
+                    "item": site_url,
+                },
+                {
+                    "@type": "ListItem",
+                    "position": 2,
+                    "name": "Terms of Service",
+                    "item": terms_url,
+                },
+            ],
+        },
+    )
+
+    return render(
+        request,
+        "core/terms.html",
         seo_context,
     )
 

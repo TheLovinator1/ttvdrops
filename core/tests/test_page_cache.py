@@ -168,6 +168,8 @@ class TestRouteTable:
             ("/", "core-dashboard"),
             ("/dashboard/twitch-campaigns/", "dashboard-twitch-campaigns"),
             ("/about/", "about"),
+            ("/privacy/", "privacy"),
+            ("/terms/", "terms"),
             ("/docs/rss/", "docs-rss"),
             ("/docs/mcp/", "docs-mcp"),
             ("/datasets/", "datasets"),

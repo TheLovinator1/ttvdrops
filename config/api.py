@@ -88,7 +88,7 @@ api_v1 = NinjaAPI(
                 "name": "CC0 1.0 Universal (data), MIT (code)",
                 "url": "https://github.com/TheLovinator1/ttvdrops/blob/main/LICENSE",
             },
-            "termsOfService": "https://ttvdrops.org/about/",
+            "termsOfService": "https://ttvdrops.org/terms/",
         },
     },
 )

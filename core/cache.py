@@ -60,6 +60,8 @@ _ROUTE_TABLE: tuple[tuple[str, RouteSpec], ...] = (
         RouteSpec("dashboard-twitch-campaigns", 60, ("twitch",)),
     ),
     (r"^/about/$", RouteSpec("about", 86400)),
+    (r"^/privacy/$", RouteSpec("privacy", 86400)),
+    (r"^/terms/$", RouteSpec("terms", 86400)),
     (r"^/docs/rss/$", RouteSpec("docs-rss", 86400)),
     (r"^/docs/mcp/$", RouteSpec("docs-mcp", 86400)),
     (r"^/datasets/$", RouteSpec("datasets", 300)),

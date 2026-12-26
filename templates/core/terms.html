@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+    <nav aria-label="Breadcrumb">
+        <ol>
+            <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+            <li aria-current="page">Terms of Service</li>
+        </ol>
+    </nav>
+    <header>
+        <h1>Terms of Service</h1>
+        <p>Last updated: December 26, 2026.</p>
+    </header>
+    <article>
+        <p>
+            TTVDrops is an independent archive of public drop campaigns and rewards.
+            It is not affiliated with Twitch, Kick, Chzzk, YouTube, or game publishers;
+            their names, images, and content belong to them.
+        </p>
+        <p>
+            Collected data is released under
+            <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>, and the
+            <a href="https://github.com/TheLovinator1/ttvdrops">source code</a> is MIT
+            licensed. For bulk data, use the
+            <a href="{% url 'core:dataset_backups' %}">datasets</a>. Keep automated
+            requests to about one per second.
+        </p>
+        <p>The site comes as-is. Campaign data may be incomplete, delayed, or wrong.</p>
+        <p>
+            Questions: <a href="mailto:webmaster@lovinator.space">webmaster@lovinator.space</a>.
+            See also the <a href="{% url 'core:privacy' %}">Privacy Policy</a>.
+        </p>
+    </article>
+{% endblock content %}

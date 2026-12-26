@@ -12,8 +12,10 @@ from core.views import docs_mcp_view
 from core.views import docs_rss_view
 from core.views import mcp_server_card_view
 from core.views import offline_view
+from core.views import privacy_view
 from core.views import search_view
 from core.views import service_worker_view
+from core.views import terms_view
 from core.views import web_app_manifest_view
 from twitch.feeds import DropCampaignAtomFeed
 from twitch.feeds import DropCampaignDiscordFeed
@@ -83,6 +85,18 @@ urlpatterns: list[URLPattern | URLResolver] = [
         route="about/",
         view=about_view,
         name="about",
+    ),
+    # /privacy/
+    path(
+        route="privacy/",
+        view=privacy_view,
+        name="privacy",
+    ),
+    # /terms/
+    path(
+        route="terms/",
+        view=terms_view,
+        name="terms",
     ),
     # /docs/rss/
     path(
