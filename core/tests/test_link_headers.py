@@ -30,6 +30,7 @@ def test_homepage_has_discovery_link_headers() -> None:
     assert '</api/v1/openapi.json>; rel="service-desc"' in link
     assert '</api/v1/docs/>; rel="service-doc"' in link
     assert '</.well-known/mcp/server-card.json>; rel="describedby"' in link
+    assert '</llms.txt>; rel="describedby"; type="text/plain"' in link
     assert link == LinkHeadersMiddleware.homepage_link_header
 
 

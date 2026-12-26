@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 class LinkHeadersMiddleware:
     """Advertise machine-readable resources via RFC 8288 Link headers."""
 
-    homepage_link_header: str = '</.well-known/api-catalog>; rel="api-catalog", </api/v1/openapi.json>; rel="service-desc"; type="application/json", </api/v1/docs/>; rel="service-doc"; type="text/html", </.well-known/mcp/server-card.json>; rel="describedby"; type="application/json"'
+    homepage_link_header: str = '</.well-known/api-catalog>; rel="api-catalog", </api/v1/openapi.json>; rel="service-desc"; type="application/json", </api/v1/docs/>; rel="service-doc"; type="text/html", </.well-known/mcp/server-card.json>; rel="describedby"; type="application/json", </llms.txt>; rel="describedby"; type="text/plain"'
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         """Store the get_response callable."""

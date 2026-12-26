@@ -273,6 +273,8 @@ def sitemap_static_view(request: HttpRequest) -> HttpResponse:
         {"loc": f"{base_url}{reverse('core:dataset_backups')}"},
         {"loc": f"{base_url}{reverse('core:docs_rss')}"},
         {"loc": f"{base_url}{reverse('core:docs_mcp')}"},
+        {"loc": f"{base_url}{reverse('core:llms_txt')}"},
+        {"loc": f"{base_url}{reverse('core:llms_full_txt')}"},
         # Core RSS/Atom/Discord feeds
         {"loc": f"{base_url}{reverse('core:campaign_feed')}"},
         {"loc": f"{base_url}{reverse('core:game_feed')}"},
@@ -964,6 +966,669 @@ def mcp_server_card_view(request: HttpRequest) -> HttpResponse:
     response["Access-Control-Allow-Headers"] = "Content-Type"
     response["Cache-Control"] = "public, max-age=3600"
     return response
+
+
+# MARK: /llms.txt
+def _llms_index_text() -> str:
+    """Build the concise llms.txt index for LLM and agent discovery.
+
+    Returns:
+        Markdown text following the llms.txt convention.
+    """
+    tools: str = ", ".join(tool["name"] for tool in documented_tools())
+    lines: list[str] = [
+        "# TTVDrops",
+        "",
+        (
+            "> TTVDrops tracks limited-time free drops, rewards, and campaigns "
+            "across Twitch, Kick, and Chzzk. It keeps a searchable historical "
+            "archive and publishes RSS/Atom feeds, a JSON API, an MCP server, "
+            "and CC0 datasets."
+        ),
+        "",
+        (
+            "TTVDrops is a public, read-only resource. No API key or "
+            "authentication is required. Prefer the JSON API, MCP server, "
+            "feeds, or datasets for structured access instead of scraping HTML."
+        ),
+        "",
+        "## Documentation",
+        "",
+        (
+            f"- [About]({build_absolute_uri(reverse('core:about'))}): "
+            "What the site tracks, licensing, and contact information."
+        ),
+        (
+            f"- [RSS and Atom feeds]({build_absolute_uri(reverse('core:docs_rss'))}): "
+            "Feed formats, Discord-flavoured feeds, options, and every feed URL."
+        ),
+        (
+            f"- [MCP server documentation]({build_absolute_uri(reverse('core:docs_mcp'))}): "
+            "How to connect an MCP client and the available tools."
+        ),
+        (
+            f"- [API v1 documentation]({build_absolute_uri(reverse('api-v1:openapi-view'))}): "
+            "Interactive Swagger documentation for the JSON API."
+        ),
+        (
+            f"- [OpenAPI schema]({build_absolute_uri(reverse('api-v1:openapi-json'))}): "
+            "Machine-readable OpenAPI description of API v1."
+        ),
+        (
+            f"- [API catalog]({build_absolute_uri(reverse('core:api_catalog'))}): "
+            "RFC 9727 linkset describing the API and MCP server."
+        ),
+        (
+            f"- [Datasets]({build_absolute_uri(reverse('core:dataset_backups'))}): "
+            "Downloadable historical dataset backups released under CC0."
+        ),
+        (
+            f"- [Full documentation]({build_absolute_uri(reverse('core:llms_full_txt'))}): "
+            "Complete LLM-oriented reference with all tools, endpoints, feeds, "
+            "data sources, and related projects."
+        ),
+        "",
+        "## Key facts",
+        "",
+        "- Read-only; no authentication or API key is required.",
+        "- API requests: keep automated traffic to about one request per second.",
+        "- Prefer MCP, JSON API, feeds, or datasets over scraping HTML.",
+        "- Dates are ISO 8601; timestamps are UTC unless an offset is supplied.",
+        "- Campaign status values: `active`, `upcoming`, `expired`, `unknown`.",
+        "- Campaign metadata is CC0; source code is MIT.",
+        "",
+        "## MCP server",
+        "",
+        (
+            f"- [MCP endpoint]({build_absolute_uri('/mcp')}): "
+            "Read-only Streamable HTTP MCP server. Tools: "
+            f"{tools}."
+        ),
+        (
+            f"- [MCP server card]({build_absolute_uri(reverse('core:mcp_server_card'))}): "
+            "Machine-readable server metadata for discovery clients."
+        ),
+        "",
+        "## Data access",
+        "",
+        (
+            f"- [JSON API v1]({build_absolute_uri('/api/v1/')}): "
+            "Campaigns, games, benefits, organizations, channels, and rewards "
+            "for Twitch, Kick, and Chzzk."
+        ),
+        (
+            f"- [Campaign feed (RSS)]({build_absolute_uri(reverse('core:campaign_feed'))}): "
+            "All active Twitch campaigns. Atom and Discord-flavoured variants exist."
+        ),
+        (
+            f"- [Kick campaign feed (RSS)]({build_absolute_uri(reverse('kick:campaign_feed'))}) "
+            "and "
+            f"[Chzzk campaign feed (RSS)]({build_absolute_uri(reverse('chzzk:campaign_feed'))})."
+        ),
+        (
+            f"- [Datasets]({build_absolute_uri(reverse('core:dataset_backups'))}): "
+            "Compressed SQL/JSON backups for bulk historical analysis."
+        ),
+        "",
+        "## Data sources",
+        "",
+        (
+            "- Twitch drops and reward campaigns: "
+            "[SunkwiBOT/twitch-drops-api](https://github.com/SunkwiBOT/twitch-drops-api) "
+            "(`drops.json`, `rewards.json`, and historical commits), plus Twitch "
+            "Helix API data for chat badges and community TwitchDropsMiner history."
+        ),
+        (
+            "- Kick drops: public "
+            "[Kick campaigns API](https://web.kick.com/api/v1/drops/campaigns)."
+        ),
+        (
+            "- Chzzk drops: public Chzzk drops API endpoints at "
+            "`api.chzzk.naver.com` (v1 and v2)."
+        ),
+        "",
+        "## Similar projects",
+        "",
+        "- [twitchdrops.app](https://twitchdrops.app/)",
+        "- [Twitch Drops by Fenris Apps](https://twitch-drops.fenrisapps.com/)",
+        (
+            "- [twitch-drops-api]"
+            "(https://github.com/SunkwiBOT/twitch-drops-api) "
+            "(also an upstream data source)"
+        ),
+        "- [Drop Hunter](https://drophunter.app/?src=ttvdrops.org)",
+        "- [BadgeEmoteHQ](https://badgeemotehq.hipdiscovery.com/twitch)",
+        "- [Drop Lookout](https://www.botscabin.com/drop-lookout)",
+        "- [DropScope](https://www.dropscope.games/)",
+        "",
+        "## Optional",
+        "",
+        f"- [Privacy Policy]({build_absolute_uri(reverse('core:privacy'))})",
+        f"- [Terms of Service]({build_absolute_uri(reverse('core:terms'))})",
+        ("- [Source code](https://github.com/TheLovinator1/ttvdrops): MIT licensed."),
+        (
+            "- Contact: [tlovinator@gmail.com](mailto:tlovinator@gmail.com) "
+            "or [TheLovinator on Discord]"
+            "(https://discord.com/users/126462229892694018)"
+        ),
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _llms_full_text() -> str:
+    """Build the extended llms-full.txt reference for LLMs and agents.
+
+    Returns:
+        Markdown text with the complete site, API, feed, MCP, dataset, source,
+        and related-project reference.
+    """
+    base: str = build_absolute_uri("/")
+    lines: list[str] = [
+        "# TTVDrops — Full Reference",
+        "",
+        (
+            "> TTVDrops tracks limited-time free drops, rewards, and campaigns "
+            "across Twitch, Kick, and Chzzk, including past campaigns in a "
+            "searchable historical archive."
+        ),
+        "",
+        (
+            f"Website: [ttvdrops.org]({base})\n"
+            "Source code (MIT): "
+            "[GitHub repository](https://github.com/TheLovinator1/ttvdrops)\n"
+            "Data license: CC0 1.0 Universal\n"
+            "Contact: [tlovinator@gmail.com](mailto:tlovinator@gmail.com), "
+            "[TheLovinator on Discord]"
+            "(https://discord.com/users/126462229892694018)"
+        ),
+        "",
+        "## Overview",
+        "",
+        (
+            "Streaming platforms publish limited-time drop campaigns containing "
+            "free in-game items, channel perks, and other rewards. Each campaign "
+            "has start and end dates and requirements such as watching a "
+            "streamer for a set number of minutes or subscribing to a channel. "
+            "TTVDrops collects campaigns from Twitch, Kick, and Chzzk, keeps "
+            "expired campaigns searchable, and exposes the data through HTML "
+            "pages, RSS/Atom/Discord feeds, a JSON API, an MCP server, and "
+            "downloadable datasets."
+        ),
+        "",
+        "## Using the data",
+        "",
+        "- Read-only and unauthenticated: no API key, token, or account is needed.",
+        (
+            "- Prefer the MCP server, JSON API, feeds, or datasets for structured "
+            "access; avoid scraping HTML pages."
+        ),
+        "- Keep automated API traffic to about one request per second.",
+        "- Feeds have no strict rate limit, but avoid excessive polling.",
+        (
+            "- Dates are ISO 8601. Timestamps are UTC unless an explicit offset "
+            "is supplied, and date fields can be `null` when the upstream source "
+            "does not provide them."
+        ),
+        (
+            "- Personal data is minimal; collections, caching, and privacy "
+            "practices are described in the privacy policy and terms of service."
+        ),
+        (
+            "- Data comes from public upstream sources and may contain mistakes "
+            "or gaps. Linked images, logos, and trademarks may be subject to "
+            "separate rights."
+        ),
+        "",
+        "## Key concepts",
+        "",
+        (
+            "- **Drop campaign**: A Twitch drop campaign (or the equivalent Kick "
+            "or Chzzk campaign) with start/end dates, a game/category, an "
+            "optional organization, allowed channels, drops/rewards, and "
+            "watch or subscription requirements."
+        ),
+        (
+            "- **Reward campaign**: A Twitch campaign type with rewards, "
+            "represented separately from drop campaigns in the API and feeds."
+        ),
+        (
+            "- **Site-wide reward / brand reward**: Reward campaigns not tied to "
+            "a specific game; site-wide rewards are their own feed, and reward "
+            "campaigns without a game (brand rewards) have another feed."
+        ),
+        (
+            "- **Drop / reward / benefit**: A campaign contains time-based drops "
+            "or rewards; drops are linked to benefits (the actual items) with "
+            "requirements such as watch time, subscriptions, or badges."
+        ),
+        (
+            "- **Game / category**: Twitch calls them games; Kick and Chzzk "
+            "expose them as categories or games depending on the API."
+        ),
+        (
+            "- **Organization**: Publisher, developer, or brand associated with "
+            "a game or campaign."
+        ),
+        (
+            "- **Channel**: A streaming channel that can be eligible for a "
+            "campaign or associated with a reward."
+        ),
+        (
+            "- **Chat badges**: Twitch chat badge sets tracked separately and "
+            "available through the Twitch API endpoints and badge pages."
+        ),
+        (
+            "- **Status values**: `active` (running now), `upcoming` (starts in "
+            "the future), `expired` (ended), and `unknown` (missing or "
+            "incomplete dates). Unknown-status campaigns are excluded from "
+            "status-based API filters."
+        ),
+        "",
+        "### Main pages",
+        "",
+        f"- [Dashboard]({build_absolute_uri(reverse('core:dashboard'))})",
+        f"- [Search]({build_absolute_uri(reverse('core:search'))})",
+        f"- [Twitch]({build_absolute_uri(reverse('twitch:dashboard'))})",
+        f"- [Kick]({build_absolute_uri(reverse('kick:dashboard'))})",
+        f"- [Chzzk]({build_absolute_uri(reverse('chzzk:dashboard'))})",
+        f"- [YouTube]({build_absolute_uri(reverse('youtube:index'))})",
+        (
+            f"- [Datasets]({build_absolute_uri(reverse('core:dataset_backups'))}): "
+            "Downloadable historical dataset backups under CC0."
+        ),
+        f"- [About]({build_absolute_uri(reverse('core:about'))})",
+        f"- [Privacy]({build_absolute_uri(reverse('core:privacy'))})",
+        f"- [Terms]({build_absolute_uri(reverse('core:terms'))})",
+        "",
+        "### Canonical page URL patterns",
+        "",
+        "- Twitch campaign: `/twitch/campaigns/{twitch_id}/`",
+        "- Twitch reward campaign: `/twitch/reward-campaigns/{twitch_id}/`",
+        "- Twitch game: `/twitch/games/{twitch_id}/`",
+        "- Twitch organization: `/twitch/organizations/{twitch_id}/`",
+        "- Twitch channel: `/twitch/channels/{twitch_id}/`",
+        "- Twitch benefit: `/twitch/benefits/{twitch_id}/`",
+        "- Twitch chat badge set: `/twitch/badges/{set_id}/`",
+        "- Kick campaign: `/kick/campaigns/{kick_id}/`",
+        "- Kick game/category: `/kick/games/{kick_id}/`",
+        "- Kick organization: `/kick/organizations/{kick_id}/`",
+        "- Chzzk campaign: `/chzzk/campaigns/{campaign_no}/`",
+        "- Chzzk game: `/chzzk/games/{category_id}/`",
+        "- Chzzk category: `/chzzk/categories/{category_type}/{category_id}/`",
+        "",
+        "## JSON API v1",
+        "",
+        f"- [Base URL]({build_absolute_uri('/api/v1/')})",
+        (f"- [Documentation]({build_absolute_uri(reverse('api-v1:openapi-view'))})"),
+        (f"- [OpenAPI schema]({build_absolute_uri(reverse('api-v1:openapi-json'))})"),
+        (f"- [API catalog]({build_absolute_uri(reverse('core:api_catalog'))})"),
+        "",
+        (
+            "The API is read-only and unauthenticated. Keep automated requests "
+            "to about one request per second, and use the CC0 datasets for bulk "
+            "analysis. List responses generally use the shape "
+            "`{total, page, page_size, items}` and accept `page` and "
+            "`page_size` (minimum 1, maximum 500). Use the OpenAPI schema for "
+            "complete parameter and response field definitions."
+        ),
+        "",
+        "### Twitch API endpoints",
+        "",
+        "- [Twitch API base]({twitch_base})".format(
+            twitch_base=build_absolute_uri("/api/v1/twitch/"),
+        ),
+        (
+            "- `GET /api/v1/twitch/campaigns/` — paginated drop campaigns; "
+            "filters: `page`, `page_size`, `game` (Twitch game ID), `status`."
+        ),
+        "- `GET /api/v1/twitch/campaigns/{twitch_id}/` — one campaign with drops, benefits, channels, and requirements.",
+        (
+            "- `GET /api/v1/twitch/benefits/` — paginated benefits; filters: "
+            "`page`, `page_size`, `search`, `distribution_type`, `game`, "
+            "`sort` (`created`, `name`, `campaigns`, `drops`)."
+        ),
+        "- `GET /api/v1/twitch/benefits/{twitch_id}/` — one benefit with campaigns and drops.",
+        "- `GET /api/v1/twitch/games/` and `GET /api/v1/twitch/games/{twitch_id}/` — games with campaign counts and details.",
+        "- `GET /api/v1/twitch/organizations/` and `GET /api/v1/twitch/organizations/{twitch_id}/` — organizations and their games/campaigns.",
+        "- `GET /api/v1/twitch/channels/` (supports `search`) and `GET /api/v1/twitch/channels/{twitch_id}/` — channels and campaigns.",
+        "- `GET /api/v1/twitch/reward-campaigns/` (filters: `page`, `page_size`, `game`, `status`) and `GET /api/v1/twitch/reward-campaigns/{twitch_id}/` — reward campaigns.",
+        "- `GET /api/v1/twitch/badges/` and `GET /api/v1/twitch/badges/{set_id}/` — chat badge sets and details.",
+        "",
+        "### Kick API endpoints",
+        "",
+        "- [Kick API base]({kick_base})".format(
+            kick_base=build_absolute_uri("/api/v1/kick/"),
+        ),
+        "- `GET /api/v1/kick/` — aggregate campaign, organization, category, and channel counts.",
+        (
+            "- `GET /api/v1/kick/campaigns/` — paginated campaigns; filters: "
+            "`page`, `page_size`, `status`, `game` (Kick category ID), "
+            "`organization` (Kick organization ID), `search`."
+        ),
+        "- `GET /api/v1/kick/campaigns/{kick_id}/` — one campaign with channels and rewards.",
+        "- `GET /api/v1/kick/games/` (supports `search`) and `GET /api/v1/kick/games/{kick_id}/` — categories/games and campaigns.",
+        "- `GET /api/v1/kick/organizations/` (supports `search`) and `GET /api/v1/kick/organizations/{kick_id}/` — organizations and campaigns.",
+        "",
+        "### Chzzk API endpoints",
+        "",
+        "- [Chzzk API base]({chzzk_base})".format(
+            chzzk_base=build_absolute_uri("/api/v1/chzzk/"),
+        ),
+        "- `GET /api/v1/chzzk/` — aggregate campaign and reward counts.",
+        (
+            "- `GET /api/v1/chzzk/campaigns/` — paginated campaigns; filters: "
+            "`page`, `page_size`, `status`, `category_type`, `category_id`, "
+            "`search`."
+        ),
+        "- `GET /api/v1/chzzk/campaigns/{campaign_no}/` — one campaign with its rewards.",
+        "",
+        "## MCP server",
+        "",
+        f"- [MCP endpoint]({build_absolute_uri('/mcp')})",
+        "- Transport: Streamable HTTP",
+        "- Authentication: none (read-only)",
+        (f"- [MCP documentation]({build_absolute_uri(reverse('core:docs_mcp'))})"),
+        (f"- [Server card]({build_absolute_uri(reverse('core:mcp_server_card'))})"),
+        "",
+        (
+            "The MCP server exposes search and lookup tools over the campaign "
+            "archive. Dates are ISO 8601 and timestamps are UTC unless an "
+            "offset is supplied. Search tools return at most 100 campaigns per "
+            "call; use the limit parameter to narrow large result sets. Full "
+            "input/output JSON schemas are available over the protocol with "
+            "`tools/list`."
+        ),
+        "",
+        "### Available MCP tools",
+        "",
+    ]
+    lines.extend(
+        f"- `{tool['name']}`: {tool['description']}" for tool in documented_tools()
+    )
+    lines.extend([
+        "",
+        "Example client configuration:",
+        "",
+        "```json",
+        "{",
+        '  "mcpServers": {',
+        '    "ttvdrops": {',
+        '      "type": "http",',
+        f'      "url": "{build_absolute_uri("/mcp")}"',
+        "    }",
+        "  }",
+        "}",
+        "```",
+        "",
+        "Example JSON-RPC tool call over Streamable HTTP:",
+        "",
+        "```json",
+        "{",
+        '  "jsonrpc": "2.0",',
+        '  "id": 1,',
+        '  "method": "tools/call",',
+        '  "params": {',
+        '    "name": "search_drops",',
+        '    "arguments": {"platform": "twitch", "status": "active", "limit": 5}',
+        "  }",
+        "}",
+        "```",
+        "",
+        "## RSS, Atom, and Discord feeds",
+        "",
+        (
+            f"See the [RSS and Atom feed documentation]"
+            f"({build_absolute_uri(reverse('core:docs_rss'))}). "
+            "Every feed is available as RSS 2.0, Atom 1.0, and a "
+            "Discord-flavoured Atom variant whose timestamps use Discord "
+            "relative-time syntax. Feeds have no authentication and no strict "
+            "rate limit, though excessive polling is discouraged. Feed options "
+            "include `?limit=` (most feeds), `?hide_paid=1` (Twitch campaign "
+            "feeds), and `?hide_badges=1` (Twitch and Kick campaign feeds)."
+        ),
+        "",
+        "### Twitch feeds",
+        "",
+        (
+            "- Campaigns: "
+            f"[RSS]({build_absolute_uri(reverse('core:campaign_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('core:campaign_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('core:campaign_feed_discord'))})"
+        ),
+        (
+            "- Games: "
+            f"[RSS]({build_absolute_uri(reverse('core:game_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('core:game_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('core:game_feed_discord'))})"
+        ),
+        (
+            "- Organizations: "
+            f"[RSS]({build_absolute_uri(reverse('core:organization_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('core:organization_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('core:organization_feed_discord'))})"
+        ),
+        (
+            "- Reward campaigns: "
+            f"[RSS]({build_absolute_uri(reverse('core:reward_campaign_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('core:reward_campaign_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('core:reward_campaign_feed_discord'))})"
+        ),
+        (
+            "- Site-wide rewards: "
+            f"[RSS]({build_absolute_uri(reverse('core:sitewide_reward_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('core:sitewide_reward_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('core:sitewide_reward_feed_discord'))})"
+        ),
+        (
+            "- Rewards without a game / brand rewards: "
+            f"[RSS]({build_absolute_uri(reverse('core:game_less_reward_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('core:game_less_reward_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('core:game_less_reward_feed_discord'))})"
+        ),
+        (
+            "- Per-game campaign feeds: `/rss/games/<twitch_id>/campaigns/`, "
+            "`/atom/games/<twitch_id>/campaigns/`, and "
+            "`/discord/games/<twitch_id>/campaigns/`."
+        ),
+        (
+            "- Per-game reward feeds: `/rss/games/<twitch_id>/rewards/`, "
+            "`/atom/games/<twitch_id>/rewards/`, and "
+            "`/discord/games/<twitch_id>/rewards/`."
+        ),
+        "",
+        "### Kick feeds",
+        "",
+        (
+            "- Campaigns: "
+            f"[RSS]({build_absolute_uri(reverse('kick:campaign_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('kick:campaign_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('kick:campaign_feed_discord'))})"
+        ),
+        (
+            "- Games: "
+            f"[RSS]({build_absolute_uri(reverse('kick:game_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('kick:game_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('kick:game_feed_discord'))})"
+        ),
+        (
+            "- Organizations: "
+            f"[RSS]({build_absolute_uri(reverse('kick:organization_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('kick:organization_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('kick:organization_feed_discord'))})"
+        ),
+        (
+            "- Per-game campaign feeds: "
+            "`/kick/rss/games/<kick_id>/campaigns/`, "
+            "`/kick/atom/games/<kick_id>/campaigns/`, and "
+            "`/kick/discord/games/<kick_id>/campaigns/`."
+        ),
+        "",
+        "### Chzzk feeds",
+        "",
+        (
+            "- Campaigns: "
+            f"[RSS]({build_absolute_uri(reverse('chzzk:campaign_feed'))}), "
+            f"[Atom]({build_absolute_uri(reverse('chzzk:campaign_feed_atom'))}), "
+            f"[Discord]({build_absolute_uri(reverse('chzzk:campaign_feed_discord'))})"
+        ),
+        "",
+        "## Datasets",
+        "",
+        (
+            "Historical database backups are available at the "
+            f"[datasets page]({build_absolute_uri(reverse('core:dataset_backups'))}) "
+            "under CC0. Files are compressed SQL/JSON backups (`.zst`) covering "
+            "historical drop data from 2024 onward; download links are listed "
+            "dynamically on the datasets page and served under "
+            "`/datasets/download/<relative_path>/`. They are the recommended "
+            "way to analyze bulk or historical campaign data. Campaign metadata "
+            "is CC0, but linked images, logos, and trademarks may remain subject "
+            "to separate rights. Some drops have missing or incomplete fields "
+            "due to upstream API limitations."
+        ),
+        "",
+        "## Data sources and attribution",
+        "",
+        (
+            "- **Twitch drop and reward campaigns**: imported from "
+            "[SunkwiBOT/twitch-drops-api]"
+            "(https://github.com/SunkwiBOT/twitch-drops-api), including "
+            "`drops.json`, `rewards.json`, and historical git commits used to "
+            "capture expired campaigns. Raw upstream exports are available as "
+            "[drops.json](https://github.com/SunkwiBOT/twitch-drops-api/blob/main/drops.json) "
+            "and [rewards.json](https://github.com/SunkwiBOT/twitch-drops-api/blob/main/rewards.json)."
+        ),
+        (
+            "- **Twitch chat badges and metadata**: fetched from the public "
+            "Twitch Helix API and related public Twitch endpoints."
+        ),
+        (
+            "- **Twitch historical snapshots**: additional historical data is "
+            "recorded with community tooling including "
+            "[TwitchDropsMiner](https://github.com/DevilXD/TwitchDropsMiner)."
+        ),
+        (
+            "- **Kick drops**: fetched directly on a recurring schedule from the "
+            "public [Kick campaigns API](https://web.kick.com/api/v1/drops/campaigns)."
+        ),
+        (
+            "- **Chzzk drops**: fetched from the public Chzzk drops API "
+            "endpoints on `api.chzzk.naver.com` (v1 and v2)."
+        ),
+        (
+            "- **Images and auxiliary metadata**: sourced from upstream APIs, "
+            "pages, and CDNs, then cached locally where applicable. TTVDrops "
+            "does not control upstream content and cannot guarantee its accuracy "
+            "or permanence; upstream terms may apply."
+        ),
+        "",
+        "## Similar projects",
+        "",
+        "- [twitchdrops.app](https://twitchdrops.app/) — alternative Twitch drops tracker.",
+        "- [Twitch Drops by Fenris Apps](https://twitch-drops.fenrisapps.com/) — alternative Twitch drops tracker.",
+        (
+            "- [twitch-drops-api]"
+            "(https://github.com/SunkwiBOT/twitch-drops-api) — community drop "
+            "data API and upstream Twitch data source."
+        ),
+        "- [Drop Hunter](https://drophunter.app/?src=ttvdrops.org) — drops tracker and alerts.",
+        "- [BadgeEmoteHQ](https://badgeemotehq.hipdiscovery.com/twitch) — Twitch badge and emote browser.",
+        "- [Drop Lookout](https://www.botscabin.com/drop-lookout) — Twitch drops tracker.",
+        "- [DropScope](https://www.dropscope.games/) — drops tracker and discovery site.",
+        "",
+        "## Sitemaps",
+        "",
+        (
+            f"- [Sitemap index]({build_absolute_uri(reverse('sitemap'))})\n"
+            f"- [Static pages sitemap]({build_absolute_uri(reverse('sitemap-static'))})"
+        ),
+        "- Additional sitemaps cover Twitch channels/drops, Kick, Chzzk, and YouTube pages.",
+        "",
+        "## Discovery",
+        "",
+        (
+            f"- [API catalog]({build_absolute_uri(reverse('core:api_catalog'))})\n"
+            f"- [MCP server card]({build_absolute_uri(reverse('core:mcp_server_card'))})\n"
+            f"- [Concise LLM index]({build_absolute_uri(reverse('core:llms_txt'))})"
+        ),
+        (
+            "- The homepage `/` advertises these resources through HTTP `Link` "
+            'headers, and every HTML page includes a `<link rel="alternate" '
+            'type="text/plain" href="/llms.txt" />` discovery link.'
+        ),
+        "",
+        "## Contact",
+        "",
+        "- Email: [tlovinator@gmail.com](mailto:tlovinator@gmail.com)",
+        "- Discord: [TheLovinator](https://discord.com/users/126462229892694018)",
+        (
+            "- Issues: "
+            "[GitHub issues](https://github.com/TheLovinator1/ttvdrops/issues/new)"
+        ),
+        (
+            "- Contributions and running the project yourself: "
+            "[CONTRIBUTING.md](https://github.com/TheLovinator1/ttvdrops/blob/main/CONTRIBUTING.md)"
+        ),
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def _llms_response(text: str, request: HttpRequest) -> HttpResponse:
+    """Return an LLM-readable text response with caching headers.
+
+    Args:
+        text: Markdown/plain-text body to serve.
+        request: The incoming HTTP request.
+
+    Returns:
+        HttpResponse: The response body.
+    """
+    response = HttpResponse(text, content_type="text/plain; charset=utf-8")
+    response["Access-Control-Allow-Origin"] = "*"
+    response["Access-Control-Allow-Methods"] = "GET, HEAD"
+    response["Cache-Control"] = "public, max-age=3600"
+    response["Link"] = (
+        f'<{build_absolute_uri(reverse("core:llms_txt"))}>; rel="describedby"'
+    )
+    return response
+
+
+def llms_txt_view(request: HttpRequest) -> HttpResponse:
+    """Serve /llms.txt, a concise site index for LLMs and agents.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The llms.txt Markdown document.
+    """
+    return _llms_response(_llms_index_text(), request)
+
+
+def llm_txt_view(request: HttpRequest) -> HttpResponse:
+    """Serve /llm.txt as a compatibility alias for /llms.txt.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The llms.txt Markdown document.
+    """
+    return _llms_response(_llms_index_text(), request)
+
+
+def llms_full_txt_view(request: HttpRequest) -> HttpResponse:
+    """Serve /llms-full.txt, the complete site reference for LLMs and agents.
+
+    Args:
+        request: The HTTP request object.
+
+    Returns:
+        HttpResponse: The llms-full.txt Markdown document.
+    """
+    return _llms_response(_llms_full_text(), request)
 
 
 # MARK: /datasets/

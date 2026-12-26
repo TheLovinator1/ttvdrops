@@ -10,6 +10,9 @@ from core.views import dataset_backup_download_view
 from core.views import dataset_backups_view
 from core.views import docs_mcp_view
 from core.views import docs_rss_view
+from core.views import llm_txt_view
+from core.views import llms_full_txt_view
+from core.views import llms_txt_view
 from core.views import mcp_server_card_view
 from core.views import offline_view
 from core.views import privacy_view
@@ -139,6 +142,24 @@ urlpatterns: list[URLPattern | URLResolver] = [
         route="offline/",
         view=offline_view,
         name="offline",
+    ),
+    # /llms.txt - concise site index for LLMs and agents
+    path(
+        route="llms.txt",
+        view=llms_txt_view,
+        name="llms_txt",
+    ),
+    # /llm.txt - compatibility alias for /llms.txt
+    path(
+        route="llm.txt",
+        view=llm_txt_view,
+        name="llm_txt",
+    ),
+    # /llms-full.txt - complete site reference for LLMs and agents
+    path(
+        route="llms-full.txt",
+        view=llms_full_txt_view,
+        name="llms_full_txt",
     ),
     # RSS feeds
     # /rss/campaigns/ - all active campaigns
