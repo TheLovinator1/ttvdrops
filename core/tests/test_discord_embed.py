@@ -350,7 +350,7 @@ def test_home_page_includes_embed(client: Client) -> None:
     )
     assert (
         text_component["accessory"]["media"]["url"]
-        == "https://ttvdrops.org/static/android-chrome-512x512.png"
+        == "https://ttvdrops.org/static/toycar_driving_lc.gif"
     )
 
     assert _buttons(payload) == []

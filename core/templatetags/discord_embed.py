@@ -28,8 +28,8 @@ def discord_component_embed(context: Context) -> SafeString:
     ``discord_embed_description``, ``discord_embed_description_is_markdown``,
     ``discord_embed_buttons``, and ``discord_embed_accent_color`` values. The
     title links back to the current page and pages without a page image fall
-    back to the site icon. It renders nothing when a payload cannot fit within
-    Discord's size limit.
+    back to the animated car from the footer. It renders nothing when a payload
+    cannot fit within Discord's size limit.
 
     Args:
         context: Template context for the current request.
@@ -43,7 +43,7 @@ def discord_component_embed(context: Context) -> SafeString:
         or context.get("page_description")
         or "Archive of Twitch, Kick and Chzzk drops, campaigns, and rewards."
     )
-    image_url: str = context.get("page_image") or static("android-chrome-512x512.png")
+    image_url: str = context.get("page_image") or static("toycar_driving_lc.gif")
     image_url = build_absolute_uri(image_url)
 
     request = context.get("request")
