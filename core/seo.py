@@ -7,6 +7,9 @@ from core.base_url import build_absolute_uri
 
 MIN_META_DESCRIPTION_LENGTH = 120
 MAX_META_DESCRIPTION_LENGTH = 160
+# Keep the rendered <title> under 70 characters. The base template appends the
+# " | TTVDrops" suffix only when it still fits.
+MAX_PAGE_TITLE_LENGTH = 69
 
 
 class SeoMeta(TypedDict, total=False):
@@ -24,6 +27,33 @@ class SeoMeta(TypedDict, total=False):
     published_date: str | None
     modified_date: str | None
     robots_directive: str
+
+
+def truncate_title(
+    text: str,
+    max_length: int = MAX_PAGE_TITLE_LENGTH,
+) -> str:
+    """Truncate a page title so the rendered title fits in search results.
+
+    The base template only appends ``" | TTVDrops"`` when the resulting
+    ``<title>`` stays under 70 characters.
+
+    Args:
+        text: The title to truncate.
+        max_length: Maximum length of the returned page title.
+
+    Returns:
+        The normalized title, truncated at a word boundary with an ellipsis
+        if it exceeds ``max_length``.
+    """
+    title = " ".join((text or "").split())
+    if len(title) <= max_length:
+        return title
+
+    truncated = title[: max_length - 1].rstrip()
+    if " " in truncated:
+        truncated = truncated.rsplit(" ", 1)[0].rstrip()
+    return f"{truncated}…"
 
 
 def truncate_description(

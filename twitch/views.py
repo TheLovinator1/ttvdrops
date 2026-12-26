@@ -39,6 +39,7 @@ from core.seo import MAX_META_DESCRIPTION_LENGTH
 from core.seo import build_image_object
 from core.seo import build_meta_description
 from core.seo import truncate_description
+from core.seo import truncate_title
 from twitch.history import MODEL_FILTER_LABELS
 from twitch.history import HistoryPage
 from twitch.history import build_event_detail
@@ -518,7 +519,7 @@ def _build_seo_context(
         Dict with SEO context variables to pass to render().
     """
     context: dict[str, Any] = {
-        "page_title": page_title,
+        "page_title": truncate_title(page_title),
         "page_description": _meta_description(page_description),
         "og_type": "website",
         "robots_directive": "index, follow",

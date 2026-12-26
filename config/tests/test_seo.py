@@ -4,6 +4,9 @@ from typing import TYPE_CHECKING
 from django.template.loader import render_to_string
 from django.test import RequestFactory
 
+from core.seo import MAX_PAGE_TITLE_LENGTH
+from core.seo import truncate_title
+
 if TYPE_CHECKING:
     from django.core.handlers.wsgi import WSGIRequest
 
@@ -175,3 +178,22 @@ def test_meta_tags_include_image_alt_text() -> None:
     assert (
         _extract_meta_content(content, "twitter:image:alt") == "Example Drop Campaign"
     )
+
+
+def test_truncate_title_keeps_short_titles_unchanged() -> None:
+    """Short campaign titles are not modified."""
+    assert truncate_title("Test Campaign - Test Game Twitch Drops") == (
+        "Test Campaign - Test Game Twitch Drops"
+    )
+
+
+def test_truncate_title_keeps_rendered_title_under_70_characters() -> None:
+    """Overlong titles are truncated so the rendered title stays under 70 chars."""
+    title: str = truncate_title(
+        "A Very Long Campaign Name That Keeps Going And Going - "
+        "A Very Long Game Name Twitch Drops",
+    )
+
+    assert len(title) <= MAX_PAGE_TITLE_LENGTH
+    assert len(title) < 70
+    assert title.endswith("…")

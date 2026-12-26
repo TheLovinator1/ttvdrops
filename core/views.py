@@ -31,6 +31,7 @@ from core.discord_embed import embed_buttons
 from core.mcp import documented_tools
 from core.mcp import server_card
 from core.seo import build_image_object
+from core.seo import truncate_title
 from kick.models import KickCategory
 from kick.models import KickChannel
 from kick.models import KickDropCampaign
@@ -104,7 +105,7 @@ def _build_seo_context(  # ruff:ignore[too-many-positional-parameters]
 
     default_description = "Archive of Twitch drops, campaigns, rewards, and more."
     context: dict[str, Any] = {
-        "page_title": page_title,
+        "page_title": truncate_title(page_title),
         "page_description": page_description or default_description,
         "og_type": og_type,
         "robots_directive": robots_directive,
@@ -2267,7 +2268,7 @@ def search_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-s
 
     # TODO(TheLovinator): Make the description more informative by including counts of each result type, e.g. "Found 5 games, 3 campaigns, and 10 drops for 'rust'."   # ruff:ignore[missing-todo-link]
     if query:
-        page_title: str = f"Search Results for '{query}' - Twitch and Kick Drops"[:70]
+        page_title: str = f"Search Results for '{query}' - Twitch and Kick Drops"
         page_description: str = f"Found {total_results_count} results for '{query}'."
     else:
         page_title = "Search Twitch, Kick and Chzzk Drops, Games and Channels"

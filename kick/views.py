@@ -28,6 +28,7 @@ from core.discord_embed import embed_buttons
 from core.pagination import paginate
 from core.seo import build_image_object
 from core.seo import build_meta_description
+from core.seo import truncate_title
 from core.tabs import get_selected_tab
 from kick.models import KickCategory
 from kick.models import KickDropCampaign
@@ -69,7 +70,7 @@ def _build_seo_context(
         "and query rewards with the free JSON API on ttvdrops."
     )
     context: dict[str, Any] = {
-        "page_title": page_title,
+        "page_title": truncate_title(page_title),
         "page_description": build_meta_description(
             page_description,
             default=default_description,
