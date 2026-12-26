@@ -721,7 +721,12 @@ class TwitchApiV1TestCase(TestCase):
         response = self.client.get("/api/v1/docs/")
 
         assert response.status_code == 200
-        assert reverse("api-v1:openapi-json") in response.content.decode()
+        body = response.content.decode()
+        assert reverse("api-v1:openapi-json") in body
+        assert (
+            "<h1>TTVDrops API v1 Documentation - Twitch, Kick and Chzzk Drops API</h1>"
+            in body
+        )
 
     def test_v1_docs_links_render_on_twitch_pages(self) -> None:
         """Expose API docs in nav and resource API links in feed link groups."""
