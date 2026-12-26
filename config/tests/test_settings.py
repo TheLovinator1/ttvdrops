@@ -123,7 +123,16 @@ def test_allowed_hosts_when_debug_false(
     reloaded: ModuleType = reload_settings_module(DEBUG="false")
 
     assert reloaded.DEBUG is False
-    assert reloaded.ALLOWED_HOSTS == ["ttvdrops.lovinator.space"]
+    assert reloaded.ALLOWED_HOSTS == [
+        "ttvdrops.org",
+        "www.ttvdrops.org",
+        "ttvdrops.lovinator.space",
+    ]
+
+
+def test_feed_id_base_url_stays_on_legacy_origin() -> None:
+    """RSS/Atom IDs must stay on the original origin to avoid re-notifying readers."""
+    assert settings.FEED_ID_BASE_URL == "https://ttvdrops.lovinator.space"
 
 
 def test_allowed_hosts_when_debug_true(

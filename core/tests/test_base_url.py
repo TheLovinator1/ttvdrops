@@ -13,13 +13,10 @@ if TYPE_CHECKING:
 def test_build_absolute_uri_uses_base_url() -> None:
     """Test that build_absolute_uri uses the base URL from settings."""
     request: WSGIRequest = RequestFactory().get("/test-path/")
-    assert (
-        build_absolute_uri(request=request)
-        == "https://ttvdrops.lovinator.space/test-path/"
-    )
+    assert build_absolute_uri(request=request) == "https://ttvdrops.org/test-path/"
 
 
 def test_get_current_site_from_base_url() -> None:
     """Test that get_current_site returns the correct site based on the base URL."""
     site: _TTVDropsSite = get_current_site(None)
-    assert site.domain == "ttvdrops.lovinator.space"
+    assert site.domain == "ttvdrops.org"

@@ -1,3 +1,4 @@
+import re
 import xml.etree.ElementTree as ET  # ruff:ignore[suspicious-xml-etree-import]
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -382,6 +383,54 @@ class ChzzkDashboardViewTests(TestCase):
         assert included_v1.title in content
         assert included_v2.title in content
         assert excluded.title not in content
+
+    def test_all_chzzk_feed_routes_keep_legacy_ids_and_use_new_links(self) -> None:
+        """Every Chzzk feed route keeps legacy GUIDs and uses new-domain links."""
+        now: datetime = timezone.now()
+        campaign: ChzzkCampaign = ChzzkCampaign.objects.create(
+            campaign_no=3004,
+            title="Feed ID campaign",
+            description="Included because raw_json_v1 is present",
+            category_type="game",
+            category_id="1",
+            category_value="TestGame",
+            service_id="chzzk",
+            state="ACTIVE",
+            start_date=now - timedelta(days=1),
+            end_date=now + timedelta(days=1),
+            has_ios_based_reward=False,
+            drops_campaign_not_started=False,
+            source_api="unit-test",
+            raw_json_v1={"foo": "bar"},
+        )
+
+        for url_name in (
+            "chzzk:campaign_feed",
+            "chzzk:campaign_feed_atom",
+            "chzzk:campaign_feed_discord",
+        ):
+            response: _MonkeyPatchedWSGIResponse = self.client.get(
+                reverse(url_name),
+            )
+            assert response.status_code == 200, url_name
+            content: str = response.content.decode()
+
+            guids: list[str] = re.findall(r"<guid[^>]*>([^<]+)</guid>", content)
+            assert guids, f"Expected GUIDs in {url_name}"
+            assert all(
+                guid.startswith("https://ttvdrops.lovinator.space/") for guid in guids
+            ), f"Expected legacy GUIDs in {url_name}, got: {guids}"
+            expected_guid: str = (
+                "https://ttvdrops.lovinator.space"
+                f"{reverse('chzzk:campaign_detail', args=[campaign.pk])}"
+            )
+            assert expected_guid in content, url_name
+
+            links: list[str] = re.findall(r"<link>([^<]+)</link>", content)
+            assert links, f"Expected links in {url_name}"
+            assert all(link.startswith("https://ttvdrops.org/") for link in links), (
+                f"Expected new-domain links in {url_name}, got: {links}"
+            )
 
 
 class ChzzkCategoryViewTests(TestCase):

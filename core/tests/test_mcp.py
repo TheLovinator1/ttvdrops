@@ -346,7 +346,7 @@ class TestMCPDocs(TestCase):
         assert card["remotes"] == [
             {
                 "type": "streamable-http",
-                "url": "https://ttvdrops.lovinator.space/mcp",
+                "url": "https://ttvdrops.org/mcp",
             },
         ]
         assert card["capabilities"] == {"tools": {}}

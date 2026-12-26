@@ -75,7 +75,7 @@ api_v1 = NinjaAPI(
     urls_namespace="api-v1",
     docs_url="docs/",
     servers=[
-        {"url": "https://ttvdrops.lovinator.space", "description": "Production server"},
+        {"url": "https://ttvdrops.org", "description": "Production server"},
     ],
     openapi_extra={
         "info": {
@@ -88,7 +88,7 @@ api_v1 = NinjaAPI(
                 "name": "CC0 1.0 Universal (data), MIT (code)",
                 "url": "https://github.com/TheLovinator1/ttvdrops/blob/main/LICENSE",
             },
-            "termsOfService": "https://ttvdrops.lovinator.space/about/",
+            "termsOfService": "https://ttvdrops.org/about/",
         },
     },
 )

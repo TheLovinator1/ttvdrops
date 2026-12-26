@@ -3797,7 +3797,7 @@ class TestSEOHelperFunctions:
                 "rel": "alternate",
                 "type": "application/rss+xml",
                 "title": "Latest Twitch drops (RSS)",
-                "href": "https://ttvdrops.lovinator.space/rss/campaigns/",
+                "href": "https://ttvdrops.org/rss/campaigns/",
             },
         ]
         context: dict[str, Any] = _build_seo_context(
@@ -4637,14 +4637,14 @@ class TestSitemapView:
 
         # Check for the homepage and a few key list views across apps.
         assert (
-            "<loc>https://ttvdrops.lovinator.space/</loc>" in content
+            "<loc>https://ttvdrops.org/</loc>" in content
             or "<loc>http://localhost:8000/</loc>" in content
         )
-        assert "<loc>https://ttvdrops.lovinator.space/twitch/</loc>" in content
-        assert "https://ttvdrops.lovinator.space/kick/" in content
-        assert "https://ttvdrops.lovinator.space/youtube/" in content
-        assert "https://ttvdrops.lovinator.space/twitch/campaigns/" in content
-        assert "https://ttvdrops.lovinator.space/twitch/games/" in content
+        assert "<loc>https://ttvdrops.org/twitch/</loc>" in content
+        assert "https://ttvdrops.org/kick/" in content
+        assert "https://ttvdrops.org/youtube/" in content
+        assert "https://ttvdrops.org/twitch/campaigns/" in content
+        assert "https://ttvdrops.org/twitch/games/" in content
 
     def test_sitemap_contains_game_detail_pages(
         self,
@@ -4680,13 +4680,13 @@ class TestSitemapView:
         response: _MonkeyPatchedWSGIResponse = client.get("/sitemap-twitch-drops.xml")
         content: str = response.content.decode()
 
-        active_loc: str = f"<loc>https://ttvdrops.lovinator.space/twitch/campaigns/{active_campaign.twitch_id}/</loc>"
+        active_loc: str = f"<loc>https://ttvdrops.org/twitch/campaigns/{active_campaign.twitch_id}/</loc>"
         active_index: int = content.find(active_loc)
         assert active_index != -1
         active_end: int = content.find("</url>", active_index)
         assert active_end != -1
 
-        inactive_loc: str = f"<loc>https://ttvdrops.lovinator.space/twitch/campaigns/{inactive_campaign.twitch_id}/</loc>"
+        inactive_loc: str = f"<loc>https://ttvdrops.org/twitch/campaigns/{inactive_campaign.twitch_id}/</loc>"
         inactive_index: int = content.find(inactive_loc)
         assert inactive_index != -1
         inactive_end: int = content.find("</url>", inactive_index)
@@ -4704,13 +4704,15 @@ class TestSitemapView:
         response: _MonkeyPatchedWSGIResponse = client.get("/sitemap-kick.xml")
         content: str = response.content.decode()
 
-        active_loc: str = f"<loc>https://ttvdrops.lovinator.space/kick/campaigns/{active_campaign.kick_id}/</loc>"
+        active_loc: str = (
+            f"<loc>https://ttvdrops.org/kick/campaigns/{active_campaign.kick_id}/</loc>"
+        )
         active_index: int = content.find(active_loc)
         assert active_index != -1
         active_end: int = content.find("</url>", active_index)
         assert active_end != -1
 
-        inactive_loc: str = f"<loc>https://ttvdrops.lovinator.space/kick/campaigns/{inactive_campaign.kick_id}/</loc>"
+        inactive_loc: str = f"<loc>https://ttvdrops.org/kick/campaigns/{inactive_campaign.kick_id}/</loc>"
         inactive_index: int = content.find(inactive_loc)
         assert inactive_index != -1
         inactive_end: int = content.find("</url>", inactive_index)
@@ -5133,7 +5135,7 @@ class TestImageObjectStructuredData:
         assert img["creator"] == {
             "@type": "Organization",
             "name": org.name,
-            "url": f"https://ttvdrops.lovinator.space{reverse('twitch:organization_detail', args=[org.twitch_id])}",
+            "url": f"https://ttvdrops.org{reverse('twitch:organization_detail', args=[org.twitch_id])}",
         }
 
     def test_game_schema_no_image_when_no_box_art(
@@ -5245,7 +5247,7 @@ class TestImageObjectStructuredData:
         assert img["creator"] == {
             "@type": "Organization",
             "name": org.name,
-            "url": f"https://ttvdrops.lovinator.space{reverse('twitch:organization_detail', args=[org.twitch_id])}",
+            "url": f"https://ttvdrops.org{reverse('twitch:organization_detail', args=[org.twitch_id])}",
         }
 
     def test_campaign_schema_no_image_when_no_image_url(
@@ -6398,7 +6400,7 @@ class TestTwitchEndpointSEO:
         description: str = response.context["page_description"]
         assert 120 <= len(description) <= 160
         assert response.context["page_url"].startswith(
-            "https://ttvdrops.lovinator.space/",
+            "https://ttvdrops.org/",
         )
         assert json.loads(response.context["schema_data"])
 
@@ -6407,7 +6409,7 @@ class TestTwitchEndpointSEO:
             crumbs: dict[str, Any] = json.loads(breadcrumb)
             assert crumbs["@type"] == "BreadcrumbList"
             urls: list[str] = [item["item"] for item in crumbs["itemListElement"]]
-            assert urls[0] == "https://ttvdrops.lovinator.space/"
+            assert urls[0] == "https://ttvdrops.org/"
             assert all("/twitch/" in url for url in urls[1:])
 
     def test_detail_tabs_are_server_rendered_for_no_javascript(
@@ -6457,10 +6459,10 @@ class TestTwitchEndpointSEO:
         crumbs: dict[str, Any] = json.loads(response.context["breadcrumb_schema"])
         urls: list[str] = [item["item"] for item in crumbs["itemListElement"]]
         assert urls == [
-            "https://ttvdrops.lovinator.space/",
-            "https://ttvdrops.lovinator.space/twitch/",
-            "https://ttvdrops.lovinator.space/twitch/benefits/",
-            f"https://ttvdrops.lovinator.space/twitch/benefits/{benefit.twitch_id}/",
+            "https://ttvdrops.org/",
+            "https://ttvdrops.org/twitch/",
+            "https://ttvdrops.org/twitch/benefits/",
+            f"https://ttvdrops.org/twitch/benefits/{benefit.twitch_id}/",
         ]
         assert response.context["page_image"] == "https://example.com/seo-benefit.png"
 
@@ -6478,10 +6480,10 @@ class TestTwitchEndpointSEO:
         crumbs: dict[str, Any] = json.loads(response.context["breadcrumb_schema"])
         urls: list[str] = [item["item"] for item in crumbs["itemListElement"]]
         assert urls == [
-            "https://ttvdrops.lovinator.space/",
-            "https://ttvdrops.lovinator.space/twitch/",
-            "https://ttvdrops.lovinator.space/twitch/organizations/",
-            f"https://ttvdrops.lovinator.space/twitch/organizations/{org.twitch_id}/",
+            "https://ttvdrops.org/",
+            "https://ttvdrops.org/twitch/",
+            "https://ttvdrops.org/twitch/organizations/",
+            f"https://ttvdrops.org/twitch/organizations/{org.twitch_id}/",
         ]
 
 

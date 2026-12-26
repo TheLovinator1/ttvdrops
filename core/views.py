@@ -177,7 +177,7 @@ def _render_sitemap_index_xml(sitemap_entries: list[dict[str, str]]) -> str:
 
 def _build_base_url() -> str:
     """Return the base URL for the site using settings.BASE_URL."""
-    return getattr(settings, "BASE_URL", "https://ttvdrops.lovinator.space")
+    return getattr(settings, "BASE_URL", "https://ttvdrops.org")
 
 
 # MARK: /sitemap.xml
@@ -700,7 +700,7 @@ def docs_rss_view(request: HttpRequest) -> HttpResponse:
 
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="RSS and Atom Feed Documentation for TTVDrops",
-        page_description="Documentation for the RSS feeds available on ttvdrops.lovinator.space, including how to use them and what data they contain.",
+        page_description="Documentation for the RSS feeds available on ttvdrops.org, including how to use them and what data they contain.",
         page_url=build_absolute_uri(reverse("core:docs_rss")),
     )
 
@@ -918,7 +918,7 @@ def dataset_backups_view(request: HttpRequest) -> HttpResponse:
         },
         "includedInDataCatalog": {
             "@type": "DataCatalog",
-            "name": "ttvdrops.lovinator.space",
+            "name": "ttvdrops.org",
             "url": build_absolute_uri(reverse("core:dataset_backups")),
         },
     }

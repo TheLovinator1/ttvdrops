@@ -71,7 +71,7 @@ image includes `git` and `pg_dump`, so no host-side programs are needed.
    ```
 
    Keep `DEBUG=True` for local testing; otherwise `ALLOWED_HOSTS` is fixed to
-   `ttvdrops.lovinator.space`. `POSTGRES_PASSWORD` must be non-empty because the database
+   `ttvdrops.org`. `POSTGRES_PASSWORD` must be non-empty because the database
    container does not fall back to defaults.
 
 2. `compose.yaml` is pinned to the production layout:
@@ -199,7 +199,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now ttvdrops.socket
 sudo systemctl enable --now ttvdrops.service
 
-curl --unix-socket /run/ttvdrops/ttvdrops.sock https://ttvdrops.lovinator.space
+curl --unix-socket /run/ttvdrops/ttvdrops.sock https://ttvdrops.org
 ```
 
 Enable the Celery workers and Beat services:

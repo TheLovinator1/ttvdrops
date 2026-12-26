@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 from celery import shared_task
+from django.conf import settings
 from django.core.management import call_command
 
 logger: logging.Logger = logging.getLogger("ttvdrops.tasks")
@@ -10,9 +11,17 @@ logger: logging.Logger = logging.getLogger("ttvdrops.tasks")
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
 def submit_indexnow_task(self) -> None:  # ruff:ignore[unannotated-parameter]
-    """Submit all site URLs to the IndexNow search index."""
+    """Submit all site URLs to the IndexNow search index when configured."""
+    if not settings.INDEXNOW_API_KEY_LOCATION:
+        msg = "IndexNow API key location is not configured; skipping"
+        logger.info(msg)
+        return
+
     try:
-        call_command("submit_indexnow")
+        call_command(
+            "submit_indexnow",
+            api_key_location=settings.INDEXNOW_API_KEY_LOCATION,
+        )
     except Exception as exc:
         raise self.retry(exc=exc) from exc
 

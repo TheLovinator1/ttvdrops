@@ -25,32 +25,30 @@ class ApiCatalogTest(SimpleTestCase):
         linkset = catalog["linkset"]
         assert len(linkset) == 2
         entry = linkset[0]
-        assert entry["anchor"] == "https://ttvdrops.lovinator.space/api/v1/"
+        assert entry["anchor"] == "https://ttvdrops.org/api/v1/"
         assert entry["service-desc"] == [
             {
-                "href": "https://ttvdrops.lovinator.space/api/v1/openapi.json",
+                "href": "https://ttvdrops.org/api/v1/openapi.json",
                 "type": "application/json",
             },
         ]
         assert entry["service-doc"] == [
             {
-                "href": "https://ttvdrops.lovinator.space/api/v1/docs/",
+                "href": "https://ttvdrops.org/api/v1/docs/",
                 "type": "text/html",
             },
         ]
         mcp_entry = linkset[1]
-        assert mcp_entry["anchor"] == "https://ttvdrops.lovinator.space/mcp"
+        assert mcp_entry["anchor"] == "https://ttvdrops.org/mcp"
         assert mcp_entry["service-desc"] == [
             {
-                "href": (
-                    "https://ttvdrops.lovinator.space/.well-known/mcp/server-card.json"
-                ),
+                "href": ("https://ttvdrops.org/.well-known/mcp/server-card.json"),
                 "type": "application/json",
             },
         ]
         assert mcp_entry["service-doc"] == [
             {
-                "href": "https://ttvdrops.lovinator.space/docs/mcp/",
+                "href": "https://ttvdrops.org/docs/mcp/",
                 "type": "text/html",
             },
         ]

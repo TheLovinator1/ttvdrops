@@ -376,7 +376,7 @@ class KickCategoryFeed(TTVDropsBaseFeed):
         )
         parts.append(
             SafeText(
-                f"<p>{game_name} has been added to ttvdrops.lovinator.space!\n\n"
+                f"<p>{game_name} has been added to ttvdrops.org!\n\n"
                 f"<a href='{game_url}'>[Details]</a> "
                 f"{kick_link}"
                 f"<a href='{category_campaign_feed}'>[RSS feed]</a>\n</p>",
@@ -480,7 +480,7 @@ class KickCampaignFeed(TTVDropsBaseFeed):
 
     def item_guid(self, item: KickDropCampaign) -> str:
         """Return unique item GUID as absolute URL."""
-        return self._absolute_url(reverse("kick:campaign_detail", args=[item.kick_id]))
+        return self._feed_id_url(reverse("kick:campaign_detail", args=[item.kick_id]))
 
     def item_pubdate(self, item: KickDropCampaign) -> datetime.datetime:
         """Return publication date with fallback chain."""
@@ -603,7 +603,7 @@ class KickCategoryCampaignFeed(TTVDropsBaseFeed):
 
     def item_guid(self, item: KickDropCampaign) -> str:
         """Return absolute GUID URL."""
-        return self._absolute_url(reverse("kick:campaign_detail", args=[item.kick_id]))
+        return self._feed_id_url(reverse("kick:campaign_detail", args=[item.kick_id]))
 
     def item_pubdate(self, item: KickDropCampaign) -> datetime.datetime:
         """Return publication date with fallback chain."""

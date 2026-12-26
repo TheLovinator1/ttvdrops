@@ -1,5 +1,5 @@
 # Generated from /api/v1/twitch/games/.
-# Import this file inside the ttvdrops.lovinator.space {} block.
+# Import this file inside the ttvdrops.org {} block.
 
 # Extract the game ID from any box-art filename:
 #   229772247_oRRcc9f.jpg -> 229772247

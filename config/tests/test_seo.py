@@ -48,12 +48,9 @@ def test_meta_tags_use_request_absolute_url_for_og_url_and_canonical() -> None:
     """Test that without page_url in context, og:url and canonical tags use request.build_absolute_uri."""
     content: str = _render_meta_tags(path="/drops/")
 
-    assert (
-        _extract_meta_content(content, "og:url")
-        == "https://ttvdrops.lovinator.space/drops/"
-    )
+    assert _extract_meta_content(content, "og:url") == "https://ttvdrops.org/drops/"
     canonical_pattern: re.Pattern[str] = re.compile(
-        r'<link\s+rel="canonical"\s+href="https://ttvdrops\.lovinator\.space/drops/"\s*/?>',
+        r'<link\s+rel="canonical"\s+href="https://ttvdrops\.org/drops/"\s*/?>',
     )
     assert canonical_pattern.search(content) is not None
 
@@ -62,17 +59,16 @@ def test_meta_tags_use_explicit_page_url_for_og_url_and_canonical() -> None:
     """Test that providing page_url in context results in correct og:url and canonical tags."""
     content: str = _render_meta_tags(
         {
-            "page_url": "https://ttvdrops.lovinator.space/custom-page/",
+            "page_url": "https://ttvdrops.org/custom-page/",
         },
         path="/ignored/",
     )
 
     assert (
-        _extract_meta_content(content, "og:url")
-        == "https://ttvdrops.lovinator.space/custom-page/"
+        _extract_meta_content(content, "og:url") == "https://ttvdrops.org/custom-page/"
     )
     canonical_pattern: re.Pattern[str] = re.compile(
-        r'<link\s+rel="canonical"\s+href="https://ttvdrops\.lovinator\.space/custom-page/"\s*/?>',
+        r'<link\s+rel="canonical"\s+href="https://ttvdrops\.org/custom-page/"\s*/?>',
     )
     assert canonical_pattern.search(content) is not None
 
@@ -84,11 +80,11 @@ def test_meta_tags_twitter_card_is_summary_with_default_image() -> None:
     assert _extract_meta_content(content, "twitter:card") == "summary"
     assert (
         _extract_meta_content(content, "twitter:image")
-        == "https://ttvdrops.lovinator.space/static/android-chrome-512x512.png"
+        == "https://ttvdrops.org/static/android-chrome-512x512.png"
     )
     assert (
         _extract_meta_content(content, "og:image")
-        == "https://ttvdrops.lovinator.space/static/android-chrome-512x512.png"
+        == "https://ttvdrops.org/static/android-chrome-512x512.png"
     )
 
 
@@ -102,19 +98,18 @@ def test_meta_tags_include_site_name() -> None:
 def test_meta_tags_twitter_card_is_summary_large_image_with_page_image() -> None:
     """Test that providing page_image in context results in twitter:card being summary_large_image and correct og:image and twitter:image tags."""
     content: str = _render_meta_tags({
-        "page_image": "https://ttvdrops.lovinator.space/image.png",
+        "page_image": "https://ttvdrops.org/image.png",
         "page_image_width": 1200,
         "page_image_height": 630,
     })
 
     assert _extract_meta_content(content, "twitter:card") == "summary_large_image"
     assert (
-        _extract_meta_content(content, "og:image")
-        == "https://ttvdrops.lovinator.space/image.png"
+        _extract_meta_content(content, "og:image") == "https://ttvdrops.org/image.png"
     )
     assert (
         _extract_meta_content(content, "twitter:image")
-        == "https://ttvdrops.lovinator.space/image.png"
+        == "https://ttvdrops.org/image.png"
     )
     assert _extract_meta_content(content, "og:image:width") == "1200"
     assert _extract_meta_content(content, "og:image:height") == "630"
@@ -128,7 +123,7 @@ def test_meta_tags_render_feed_discovery_links() -> None:
                 "rel": "alternate",
                 "type": "application/rss+xml",
                 "title": "Latest Twitch drops (RSS)",
-                "href": "https://ttvdrops.lovinator.space/rss/campaigns/",
+                "href": "https://ttvdrops.org/rss/campaigns/",
             },
         ],
     })
@@ -136,21 +131,17 @@ def test_meta_tags_render_feed_discovery_links() -> None:
     assert 'rel="alternate"' in content
     assert 'type="application/rss+xml"' in content
     assert 'title="Latest Twitch drops (RSS)"' in content
-    assert 'href="https://ttvdrops.lovinator.space/rss/campaigns/"' in content
+    assert 'href="https://ttvdrops.org/rss/campaigns/"' in content
 
 
 def test_meta_tags_render_pagination_links() -> None:
     """Test that pagination_info in context results in correct prev/next link tags in output."""
     content: str = _render_meta_tags({
         "pagination_info": [
-            {"rel": "prev", "url": "https://ttvdrops.lovinator.space/page/1/"},
-            {"rel": "next", "url": "https://ttvdrops.lovinator.space/page/3/"},
+            {"rel": "prev", "url": "https://ttvdrops.org/page/1/"},
+            {"rel": "next", "url": "https://ttvdrops.org/page/3/"},
         ],
     })
 
-    assert (
-        '<link rel="prev" href="https://ttvdrops.lovinator.space/page/1/" />' in content
-    )
-    assert (
-        '<link rel="next" href="https://ttvdrops.lovinator.space/page/3/" />' in content
-    )
+    assert '<link rel="prev" href="https://ttvdrops.org/page/1/" />' in content
+    assert '<link rel="next" href="https://ttvdrops.org/page/3/" />' in content

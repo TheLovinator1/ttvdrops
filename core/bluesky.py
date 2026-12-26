@@ -310,7 +310,7 @@ class BlueskyClient:
     def _new_client(self) -> httpx.Client:
         self._owned_client = httpx.Client(
             timeout=self.timeout,
-            headers={"User-Agent": "ttvdrops/1.0 (+https://ttvdrops.lovinator.space)"},
+            headers={"User-Agent": "ttvdrops/1.0 (+https://ttvdrops.org)"},
         )
         return self._owned_client
 

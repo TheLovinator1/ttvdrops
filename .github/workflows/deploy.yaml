@@ -118,4 +118,4 @@ jobs:
         if : ${{ success() && github.ref == 'refs/heads/master' }}
         run: |
           sleep 2
-          curl -f https://ttvdrops.lovinator.space/ || exit 1
+          curl -f https://ttvdrops.org/ || exit 1

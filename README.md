@@ -9,10 +9,10 @@ amount of time or subscribing to a participating channel. These offers are group
 own start and end dates and requirements. Campaigns are only available for a limited
 window and are scattered across platforms, so they are easy to miss.
 
-[ttvdrops.lovinator.space](https://ttvdrops.lovinator.space) monitors campaigns across
+[ttvdrops.org](https://ttvdrops.org) monitors campaigns across
 Twitch, Kick, and Chzzk, archives their data for historical reference, and publishes
 RSS/Atom feeds. Historical campaign data is available as
-[open datasets](https://ttvdrops.lovinator.space/datasets/) under CC0.
+[open datasets](https://ttvdrops.org/datasets/) under CC0.
 
 ## Features
 
@@ -27,9 +27,9 @@ RSS/Atom feeds. Historical campaign data is available as
 ## MCP server
 
 The site exposes an [MCP](https://modelcontextprotocol.io/) server at
-`https://ttvdrops.lovinator.space/mcp` for AI clients. It is read-only and requires no
+`https://ttvdrops.org/mcp` for AI clients. It is read-only and requires no
 authentication. Documentation is at
-[`/docs/mcp/`](https://ttvdrops.lovinator.space/docs/mcp/), and the server card is at
+[`/docs/mcp/`](https://ttvdrops.org/docs/mcp/), and the server card is at
 `/.well-known/mcp/server-card.json`.
 
 Available tools:
@@ -48,7 +48,7 @@ Add it to an MCP client configuration as a Streamable HTTP server:
   "mcpServers": {
     "ttvdrops": {
       "type": "http",
-      "url": "https://ttvdrops.lovinator.space/mcp"
+      "url": "https://ttvdrops.org/mcp"
     }
   }
 }
@@ -66,14 +66,14 @@ Other sites that track Twitch drops:
 - [twitchdrops.app](https://twitchdrops.app/)
 - [Fenrisapps Twitch Drops](https://twitch-drops.fenrisapps.com/)
 - [twitch-drops-api](https://github.com/SunkwiBOT/twitch-drops-api) (the API that powers some of these tools)
-- [Drop Hunter](https://drophunter.app/?src=ttvdrops.lovinator.space)
+- [Drop Hunter](https://drophunter.app/?src=ttvdrops.org)
 - [BadgeEmoteHQ](https://badgeemotehq.hipdiscovery.com/twitch)
 - [Drop Lookout](https://www.botscabin.com/drop-lookout)
 - [DropScope](https://www.dropscope.games/)
 
 ## Links
 
-- **Website**: [ttvdrops.lovinator.space](https://ttvdrops.lovinator.space)
+- **Website**: [ttvdrops.org](https://ttvdrops.org)
 - **Donate**: [github.com/sponsors/TheLovinator1](https://github.com/sponsors/TheLovinator1)
 - **Email**: [tlovinator@gmail.com](mailto:tlovinator@gmail.com)
 - **Discord**: [TheLovinator](https://discord.com/users/126462229892694018)

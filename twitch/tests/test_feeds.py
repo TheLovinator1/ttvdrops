@@ -249,8 +249,8 @@ class RSSFeedTestCase(TestCase):
         # Atom should include box art URL somewhere in content
         assert "https://example.com/box.png" in content
 
-    def test_campaign_atom_feed_uses_url_ids_and_correct_self_link(self) -> None:
-        """Atom campaign feed should use URL ids and a matching self link."""
+    def test_campaign_atom_feed_uses_stable_ids_and_correct_self_link(self) -> None:
+        """Atom campaign feed keeps legacy entry ids and uses the new self link."""
         url: str = reverse("core:campaign_feed_atom")
         response: _MonkeyPatchedWSGIResponse = self.client.get(url)
 
@@ -261,16 +261,18 @@ class RSSFeedTestCase(TestCase):
         assert 'rel="self"' in content, msg
 
         msg: str = f"Expected self link to point to campaign feed URL, got: {content}"
-        assert 'href="https://ttvdrops.lovinator.space/atom/campaigns/"' in content, msg
+        assert 'href="https://ttvdrops.org/atom/campaigns/"' in content, msg
 
-        msg: str = f"Expected entry ID to be the campaign URL, got: {content}"
+        msg: str = (
+            f"Expected entry ID to stay stable across the domain move, got: {content}"
+        )
         assert (
             "<id>https://ttvdrops.lovinator.space/twitch/campaigns/test-campaign-123/</id>"
             in content
         ), msg
 
-    def test_all_atom_feeds_use_url_ids_and_correct_self_links(self) -> None:
-        """All Atom feeds should use absolute URL entry IDs and matching self links."""
+    def test_all_atom_feeds_use_stable_ids_and_correct_self_links(self) -> None:
+        """All Atom feeds keep stable entry IDs and use matching new self links."""
         atom_feed_cases: list[tuple[str, dict[str, str], str]] = [
             (
                 "core:campaign_feed_atom",
@@ -311,15 +313,24 @@ class RSSFeedTestCase(TestCase):
             assert response.status_code == 200
             content: str = response.content.decode("utf-8")
 
-            expected_self_link: str = f'href="https://ttvdrops.lovinator.space{url}"'
+            expected_self_link: str = f'href="https://ttvdrops.org{url}"'
             msg: str = f"Expected self link in Atom feed {url_name}, got: {content}"
             assert 'rel="self"' in content, msg
 
             msg = f"Expected self link to match feed URL for {url_name}, got: {content}"
             assert expected_self_link in content, msg
 
-            msg = f"Expected entry ID to be absolute URL for {url_name}, got: {content}"
+            msg = f"Expected entry ID to stay stable across the domain move for {url_name}, got: {content}"
             assert f"<id>{expected_entry_id}</id>" in content, msg
+
+    def test_atom_feeds_keep_stable_feed_ids(self) -> None:
+        """Atom feed-level IDs should also remain on the legacy origin."""
+        url: str = reverse("core:campaign_feed_atom")
+        response: _MonkeyPatchedWSGIResponse = self.client.get(url)
+
+        assert response.status_code == 200
+        content: str = response.content.decode("utf-8")
+        assert "<id>https://ttvdrops.lovinator.space/</id>" in content
 
     def test_campaign_atom_feed_summary_does_not_wrap_list_in_paragraph(self) -> None:
         """Atom summary HTML should not include invalid <p><ul> nesting."""
@@ -408,7 +419,7 @@ class RSSFeedTestCase(TestCase):
             msg: str = (
                 f"Expected absolute media enclosure URLs for {url}, got: {content}"
             )
-            assert "https://ttvdrops.lovinator.space/media/" in content, msg
+            assert "https://ttvdrops.org/media/" in content, msg
             assert 'url="/media/' not in content, msg
             assert 'href="/media/' not in content, msg
 
@@ -485,6 +496,119 @@ class RSSFeedTestCase(TestCase):
         # verify enclosure meta
         assert 'length="314"' in content
         assert 'type="image/gif"' in content
+
+    def test_campaign_feed_keeps_legacy_guid_and_uses_new_links(self) -> None:
+        """RSS GUIDs stay stable while item links point at the new domain."""
+        url: str = reverse("core:campaign_feed")
+        response: _MonkeyPatchedWSGIResponse = self.client.get(url)
+
+        assert response.status_code == 200
+        content: str = response.content.decode("utf-8")
+        assert (
+            '<guid isPermaLink="true">https://ttvdrops.lovinator.space/twitch/campaigns/test-campaign-123/</guid>'
+            in content
+        )
+        assert (
+            "<link>https://ttvdrops.org/twitch/campaigns/test-campaign-123/</link>"
+            in content
+        )
+
+    def test_all_twitch_feed_endpoints_keep_legacy_ids_and_use_new_links(self) -> None:
+        """Every Twitch RSS/Atom/Discord feed keeps legacy IDs and new-domain links."""
+        now = timezone.now()
+        RewardCampaign.objects.create(
+            twitch_id="test-sitewide-reward-123",
+            name="Test Sitewide Reward",
+            brand="Test Brand",
+            starts_at=now - timedelta(days=1),
+            ends_at=now + timedelta(days=7),
+            status="ACTIVE",
+            is_sitewide=True,
+        )
+        RewardCampaign.objects.create(
+            twitch_id="test-gameless-reward-123",
+            name="Test Game-less Reward",
+            brand="Test Brand",
+            starts_at=now - timedelta(days=1),
+            ends_at=now + timedelta(days=7),
+            status="ACTIVE",
+            is_sitewide=False,
+            game=None,
+        )
+
+        feed_routes: list[tuple[str, dict[str, str]]] = [
+            ("core:campaign_feed", {}),
+            ("core:game_feed", {}),
+            ("core:game_campaign_feed", {"twitch_id": self.game.twitch_id}),
+            ("core:organization_feed", {}),
+            ("core:game_reward_feed", {"twitch_id": self.game.twitch_id}),
+            ("core:reward_campaign_feed", {}),
+            ("core:sitewide_reward_feed", {}),
+            ("core:game_less_reward_feed", {}),
+            ("core:campaign_feed_atom", {}),
+            ("core:game_feed_atom", {}),
+            ("core:game_campaign_feed_atom", {"twitch_id": self.game.twitch_id}),
+            ("core:organization_feed_atom", {}),
+            ("core:game_reward_feed_atom", {"twitch_id": self.game.twitch_id}),
+            ("core:reward_campaign_feed_atom", {}),
+            ("core:sitewide_reward_feed_atom", {}),
+            ("core:game_less_reward_feed_atom", {}),
+            ("core:campaign_feed_discord", {}),
+            ("core:game_feed_discord", {}),
+            ("core:game_campaign_feed_discord", {"twitch_id": self.game.twitch_id}),
+            ("core:organization_feed_discord", {}),
+            ("core:game_reward_feed_discord", {"twitch_id": self.game.twitch_id}),
+            ("core:reward_campaign_feed_discord", {}),
+            ("core:sitewide_reward_feed_discord", {}),
+            ("core:game_less_reward_feed_discord", {}),
+        ]
+
+        for url_name, kwargs in feed_routes:
+            url = reverse(url_name, kwargs=kwargs or None)
+            response: _MonkeyPatchedWSGIResponse = self.client.get(url)
+            assert response.status_code == 200, url_name
+            content: str = response.content.decode("utf-8")
+
+            if "/atom/" in url or "/discord/" in url:
+                ids: list[str] = re.findall(r"<id>([^<]+)</id>", content)
+                assert ids, f"Expected IDs in {url_name}"
+                assert all(
+                    stable_id.startswith("https://ttvdrops.lovinator.space/")
+                    for stable_id in ids
+                ), f"Expected legacy IDs in {url_name}, got: {ids}"
+                self_tags: list[str] = [
+                    tag
+                    for tag in re.findall(r"<link\b[^>]*>", content)
+                    if 'rel="self"' in tag
+                ]
+                assert self_tags, f"Expected self link in {url_name}"
+                self_links: list[str] = [
+                    match.group(1)
+                    for tag in self_tags
+                    if (match := re.search(r'href="([^"]+)"', tag))
+                ]
+                assert all(
+                    link.startswith("https://ttvdrops.org/") for link in self_links
+                ), f"Expected new-domain self link in {url_name}, got: {self_links}"
+            else:
+                guids: list[str] = re.findall(
+                    r"<guid[^>]*>([^<]+)</guid>",
+                    content,
+                )
+                assert guids, f"Expected GUIDs in {url_name}"
+                assert all(
+                    guid.startswith("https://ttvdrops.lovinator.space/")
+                    for guid in guids
+                ), f"Expected legacy GUIDs in {url_name}, got: {guids}"
+                links: list[str] = re.findall(r"<link>([^<]+)</link>", content)
+                assert links, f"Expected links in {url_name}"
+                assert not any(
+                    link.startswith("https://ttvdrops.lovinator.space")
+                    for link in links
+                ), f"Expected no legacy links in {url_name}, got: {links}"
+                assert any(
+                    link.startswith("https://ttvdrops.org/") for link in links
+                ), f"Expected new-domain links in {url_name}, got: {links}"
 
     def test_rss_feeds_include_stylesheet_processing_instruction(self) -> None:
         """RSS feeds should include an xml-stylesheet processing instruction."""
@@ -1769,8 +1893,8 @@ class DiscordFeedTestCase(TestCase):
         assert ":R&amp;gt;" in content
         assert "()" not in content
 
-    def test_discord_feeds_use_url_ids_and_correct_self_links(self) -> None:
-        """All Discord feeds should use absolute URL entry IDs and matching self links."""
+    def test_discord_feeds_use_stable_ids_and_correct_self_links(self) -> None:
+        """All Discord feeds keep stable entry IDs and use matching new self links."""
         discord_feed_cases: list[tuple[str, dict[str, str], str]] = [
             (
                 "core:campaign_feed_discord",
@@ -1811,14 +1935,14 @@ class DiscordFeedTestCase(TestCase):
             assert response.status_code == 200
             content: str = response.content.decode("utf-8")
 
-            expected_self_link: str = f'href="https://ttvdrops.lovinator.space{url}"'
+            expected_self_link: str = f'href="https://ttvdrops.org{url}"'
             msg: str = f"Expected self link in Discord feed {url_name}, got: {content}"
             assert 'rel="self"' in content, msg
 
             msg = f"Expected self link to match feed URL for {url_name}, got: {content}"
             assert expected_self_link in content, msg
 
-            msg = f"Expected entry ID to be absolute URL for {url_name}, got: {content}"
+            msg = f"Expected entry ID to stay stable across the domain move for {url_name}, got: {content}"
             assert f"<id>{expected_entry_id}</id>" in content, msg
 
     def test_discord_feeds_include_stylesheet_processing_instruction(self) -> None:

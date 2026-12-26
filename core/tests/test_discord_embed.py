@@ -346,11 +346,11 @@ def test_home_page_includes_embed(client: Client) -> None:
     text_component: dict[str, Any] = payload["component"]["components"][0]
     assert (
         text_component["components"][0]["content"]
-        == "# **[Twitch, Kick and Chzzk Drops, Rewards and Campaigns](https://ttvdrops.lovinator.space/)**\nLive and archived drops, rewards and campaigns for Twitch, Kick and Chzzk. Browse campaigns, follow RSS feeds, or query the free JSON API."
+        == "# **[Twitch, Kick and Chzzk Drops, Rewards and Campaigns](https://ttvdrops.org/)**\nLive and archived drops, rewards and campaigns for Twitch, Kick and Chzzk. Browse campaigns, follow RSS feeds, or query the free JSON API."
     )
     assert (
         text_component["accessory"]["media"]["url"]
-        == "https://ttvdrops.lovinator.space/static/android-chrome-512x512.png"
+        == "https://ttvdrops.org/static/android-chrome-512x512.png"
     )
 
     assert _buttons(payload) == []

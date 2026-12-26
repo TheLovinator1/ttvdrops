@@ -87,9 +87,7 @@ def _external_tracker_links(
         },
         {
             "name": "DropHunter",
-            "url": (
-                f"https://drophunter.app/drops/{game_slug}?src=ttvdrops.lovinator.space"
-            ),
+            "url": (f"https://drophunter.app/drops/{game_slug}?src=ttvdrops.org"),
         },
         {"name": "twitchdrops.app", "url": f"https://twitchdrops.app/game/{game_slug}"},
         {"name": "Fenris Apps", "url": fenris_url},

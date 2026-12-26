@@ -1649,6 +1649,85 @@ class KickFeedsTest(TestCase):
             assert response["Content-Type"] == "application/xml; charset=utf-8"
             assert response["Content-Disposition"] == "inline"
 
+    def test_all_kick_feed_endpoints_keep_legacy_ids_and_use_new_links(self) -> None:
+        """Every Kick RSS/Atom/Discord feed keeps legacy IDs and new-domain links."""
+        feed_routes: list[tuple[str, dict[str, int]]] = [
+            ("kick:campaign_feed", {}),
+            ("kick:game_feed", {}),
+            ("kick:game_campaign_feed", {"kick_id": self.category.kick_id}),
+            ("kick:category_feed", {}),
+            ("kick:category_campaign_feed", {"kick_id": self.category.kick_id}),
+            ("kick:organization_feed", {}),
+            ("kick:campaign_feed_atom", {}),
+            ("kick:game_feed_atom", {}),
+            ("kick:game_campaign_feed_atom", {"kick_id": self.category.kick_id}),
+            ("kick:category_feed_atom", {}),
+            (
+                "kick:category_campaign_feed_atom",
+                {"kick_id": self.category.kick_id},
+            ),
+            ("kick:organization_feed_atom", {}),
+            ("kick:campaign_feed_discord", {}),
+            ("kick:game_feed_discord", {}),
+            (
+                "kick:game_campaign_feed_discord",
+                {"kick_id": self.category.kick_id},
+            ),
+            ("kick:category_feed_discord", {}),
+            (
+                "kick:category_campaign_feed_discord",
+                {"kick_id": self.category.kick_id},
+            ),
+            ("kick:organization_feed_discord", {}),
+        ]
+
+        for url_name, kwargs in feed_routes:
+            url = reverse(url_name, kwargs=kwargs or None)
+            response: _MonkeyPatchedWSGIResponse = self.client.get(url)
+            assert response.status_code == 200, url_name
+            content: str = response.content.decode("utf-8")
+
+            if "/atom/" in url or "/discord/" in url:
+                ids: list[str] = re.findall(r"<id>([^<]+)</id>", content)
+                assert ids, f"Expected IDs in {url_name}"
+                assert all(
+                    stable_id.startswith("https://ttvdrops.lovinator.space/")
+                    for stable_id in ids
+                ), f"Expected legacy IDs in {url_name}, got: {ids}"
+                self_tags: list[str] = [
+                    tag
+                    for tag in re.findall(r"<link\b[^>]*>", content)
+                    if 'rel="self"' in tag
+                ]
+                assert self_tags, f"Expected self link in {url_name}"
+                self_links: list[str] = [
+                    match.group(1)
+                    for tag in self_tags
+                    if (match := re.search(r'href="([^"]+)"', tag))
+                ]
+                assert all(
+                    link.startswith("https://ttvdrops.org/") for link in self_links
+                ), f"Expected new-domain self link in {url_name}, got: {self_links}"
+            else:
+                guids: list[str] = re.findall(
+                    r"<guid[^>]*>([^<]+)</guid>",
+                    content,
+                )
+                assert guids, f"Expected GUIDs in {url_name}"
+                assert all(
+                    guid.startswith("https://ttvdrops.lovinator.space/")
+                    for guid in guids
+                ), f"Expected legacy GUIDs in {url_name}, got: {guids}"
+                links: list[str] = re.findall(r"<link>([^<]+)</link>", content)
+                assert links, f"Expected links in {url_name}"
+                assert not any(
+                    link.startswith("https://ttvdrops.lovinator.space")
+                    for link in links
+                ), f"Expected no legacy links in {url_name}, got: {links}"
+                assert any(
+                    link.startswith("https://ttvdrops.org/") for link in links
+                ), f"Expected new-domain links in {url_name}, got: {links}"
+
     def test_game_feed_item_description_matches_twitch_layout(self) -> None:
         """Kick game feed items should have a banner and inline details links."""
         response: _MonkeyPatchedWSGIResponse = self.client.get(
@@ -1660,7 +1739,7 @@ class KickFeedsTest(TestCase):
             "kick:game_campaign_feed",
             args=[self.category.kick_id],
         )
-        assert "Feed Category has been added to ttvdrops.lovinator.space!" in content
+        assert "Feed Category has been added to ttvdrops.org!" in content
         assert "width='600' height='338'" in content
         assert f"<a href='{game_url}'>[Details]</a>" in content
         assert f"<a href='{campaign_feed_url}'>[RSS feed]</a>" in content
@@ -1677,7 +1756,7 @@ class KickFeedsTest(TestCase):
             args=[self.org.kick_id],
         )
         assert "New Kick organization added to TTVDrops:" in content
-        assert f'href="https://ttvdrops.lovinator.space{organization_url}"' in content
+        assert f'href="https://ttvdrops.org{organization_url}"' in content
         assert ">Feed Org</a>" in content
         assert "src='https://example.com/org-logo.png'" in content
         assert "href='https://example.com/org'" in content

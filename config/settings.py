@@ -118,7 +118,13 @@ if DEBUG:
 
 ALLOWED_HOSTS: list[str] = [".localhost", "127.0.0.1", "[::1]", "testserver"]
 if not DEBUG:
-    ALLOWED_HOSTS = ["ttvdrops.lovinator.space"]  # pyright: ignore[reportConstantRedefinition]
+    # Keep the legacy host allowed during the migration while old links and
+    # feed GUIDs are redirected to ttvdrops.org.
+    ALLOWED_HOSTS = [  # pyright: ignore[reportConstantRedefinition]
+        "ttvdrops.org",
+        "www.ttvdrops.org",
+        "ttvdrops.lovinator.space",
+    ]
 
 LOGGING: dict[str, Any] = {
     "version": 1,
@@ -350,9 +356,19 @@ CELERY_BEAT_SCHEDULE: dict[str, Any] = {
 }
 
 # Define BASE_URL for dynamic URL generation
-BASE_URL: str = "https://ttvdrops.lovinator.space"
+BASE_URL: str = "https://ttvdrops.org"
 # Allow overriding BASE_URL in tests via environment when needed
 BASE_URL = os.getenv("BASE_URL", BASE_URL)
+
+# Optional: URL of the IndexNow key file, e.g. https://ttvdrops.org/<key>.txt.
+# Leave this empty to skip automatic IndexNow submissions.
+INDEXNOW_API_KEY_LOCATION: str = os.getenv("INDEXNOW_API_KEY_LOCATION", "").strip()
+
+# Legacy origin used ONLY for stable RSS/Atom item and feed identifiers.
+# Feed readers deduplicate by GUID/<id>; changing this origin would make every
+# existing item look new and notify subscribers again. Do not update this when
+# the public site URL changes.
+FEED_ID_BASE_URL: str = "https://ttvdrops.lovinator.space"
 
 # Bluesky / AT Protocol posting
 BLUESKY_ENABLED: bool = env_bool(key="BLUESKY_ENABLED", default=False)

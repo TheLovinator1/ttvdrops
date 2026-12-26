@@ -1,6 +1,7 @@
 import logging
 import re
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import Literal
 
 import django.contrib.syndication.views as syndication_views
@@ -132,6 +133,38 @@ class TTVDropsBaseFeed(Feed):
             return url
         return build_absolute_uri(url, request=self._request)
 
+    def _feed_id_url(self, url: str) -> str:
+        """Build a stable absolute URL for RSS/Atom identifiers.
+
+        Uses FEED_ID_BASE_URL rather than BASE_URL so moving the public site to a
+        new domain does not change existing item GUIDs or Atom entry IDs.
+
+        Args:
+            url (str): Relative or absolute URL to normalize for a feed identifier.
+
+        Returns:
+            str: Absolute URL using the legacy feed ID origin.
+        """
+        if url.startswith(("http://", "https://")):
+            return url
+        base_url: str = str(
+            getattr(settings, "FEED_ID_BASE_URL", "") or "",
+        ).rstrip("/")
+        if not base_url:
+            return url
+        return f"{base_url}/{url.lstrip('/')}"
+
+    def item_guid(self, item: Any) -> str:  # ruff:ignore[any-type]
+        """Return a stable identifier for a feed item.
+
+        Args:
+            item (Any): Feed item being serialized.
+
+        Returns:
+            str: Stable absolute URL identifier for the item.
+        """
+        return self._feed_id_url(str(self.item_link(item)))
+
     def _absolute_stylesheet_urls(self, request: HttpRequest) -> list[str]:
         """Return stylesheet URLs as absolute HTTP URLs for browser/file compatibility."""
         return [
@@ -241,6 +274,20 @@ class TTVDropsAtomBaseFeed(TTVDropsBaseFeed):
     """Base class for Atom feeds with shared browser-friendly behavior."""
 
     feed_type = BrowserFriendlyAtom1Feed
+
+    def feed_guid(self, obj: Any) -> str:  # ruff:ignore[any-type]
+        """Return a stable Atom feed ID using the legacy feed origin.
+
+        Args:
+            obj (Any): Object passed to the feed view, if any.
+
+        Returns:
+            str: Stable absolute feed identifier.
+        """
+        link: str = str(
+            self._get_dynamic_attr("link", obj),
+        )
+        return self._feed_id_url(link)
 
 
 def _with_campaign_related(
@@ -993,7 +1040,7 @@ class GameFeed(TTVDropsBaseFeed):
 
         description_parts.append(
             SafeText(
-                f"<p>{game_name} has been added to ttvdrops.lovinator.space!\nOwned by {game_owner}.\n\n"
+                f"<p>{game_name} has been added to ttvdrops.org!\nOwned by {game_owner}.\n\n"
                 f"<a href='{game_url}'>[Details]</a> "
                 f"<a href='{twitch_directory_url}'>[Twitch]</a> "
                 f"<a href='{rss_feed_url}'>[RSS feed]</a>\n</p>",
@@ -1026,7 +1073,7 @@ class GameFeed(TTVDropsBaseFeed):
     def item_guid(self, item: Game) -> str:
         """Return a unique identifier for each game. Use the URL to the game detail page as the GUID."""
         twitch_id: str = getattr(item, "twitch_id", "unknown")
-        return self._absolute_url(reverse("twitch:game_detail", args=[twitch_id]))
+        return self._feed_id_url(reverse("twitch:game_detail", args=[twitch_id]))
 
     def item_author_name(self, item: Game) -> str:
         """Return the author name for the game, typically the owner organization name."""
@@ -1149,7 +1196,7 @@ class DropCampaignFeed(TTVDropsBaseFeed):
 
     def item_guid(self, item: DropCampaign) -> str:
         """Return a unique identifier for each campaign. Use the URL to the campaign detail page as the GUID."""
-        return self._absolute_url(
+        return self._feed_id_url(
             reverse("twitch:campaign_detail", args=[item.twitch_id]),
         )
 
@@ -1348,7 +1395,7 @@ class GameCampaignFeed(TTVDropsBaseFeed):
 
     def item_guid(self, item: DropCampaign) -> str:
         """Return a unique identifier for each campaign."""
-        return self._absolute_url(
+        return self._feed_id_url(
             reverse("twitch:campaign_detail", args=[item.twitch_id]),
         )
 
@@ -1553,7 +1600,7 @@ class RewardCampaignFeed(TTVDropsBaseFeed):
 
     def item_guid(self, item: RewardCampaign) -> str:
         """Return a unique identifier for each reward campaign."""
-        return self._absolute_url(
+        return self._feed_id_url(
             reverse("twitch:reward_campaign_detail", args=[item.twitch_id]),
         )
 
@@ -1956,7 +2003,7 @@ class GameRewardCampaignFeed(TTVDropsBaseFeed):
 
     def item_guid(self, item: RewardCampaign) -> str:
         """Return a unique identifier for each reward campaign."""
-        return self._absolute_url(
+        return self._feed_id_url(
             reverse("twitch:reward_campaign_detail", args=[item.twitch_id]),
         )
 
@@ -2216,7 +2263,7 @@ class SitewideRewardCampaignFeed(TTVDropsBaseFeed):
 
     def item_guid(self, item: RewardCampaign) -> str:
         """Return a unique identifier for each reward campaign."""
-        return self._absolute_url(
+        return self._feed_id_url(
             reverse("twitch:reward_campaign_detail", args=[item.twitch_id]),
         )
 
@@ -2462,7 +2509,7 @@ class GameLessRewardCampaignFeed(TTVDropsBaseFeed):
 
     def item_guid(self, item: RewardCampaign) -> str:
         """Return a unique identifier for each reward campaign."""
-        return self._absolute_url(
+        return self._feed_id_url(
             reverse("twitch:reward_campaign_detail", args=[item.twitch_id]),
         )
 

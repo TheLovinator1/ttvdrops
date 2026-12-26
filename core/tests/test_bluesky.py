@@ -61,7 +61,7 @@ def test_compose_drop_post_includes_details_and_link_facet() -> None:
         name="Test Drop",
         game="Test Game",
         organization="Acme",
-        url="https://ttvdrops.lovinator.space/twitch/c1/",
+        url="https://ttvdrops.org/twitch/c1/",
         rewards=[RewardSummary(name="Reward")],
     )
     text, facets = compose_drop_post(detail)
@@ -83,7 +83,7 @@ def test_compose_drop_post_truncates_long_names() -> None:
         platform="kick",
         id="k1",
         name="D" * 1000,
-        url="https://ttvdrops.lovinator.space/kick/k1/",
+        url="https://ttvdrops.org/kick/k1/",
     )
     text, _ = compose_drop_post(detail)
 

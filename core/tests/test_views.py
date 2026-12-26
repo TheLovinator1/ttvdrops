@@ -33,7 +33,7 @@ class TestBuildBaseUrl(TestCase):
     def test_valid_base_url(self) -> None:
         """Test that the base URL is built correctly."""
         base_url: str = _build_base_url()
-        assert base_url == "https://ttvdrops.lovinator.space"
+        assert base_url == "https://ttvdrops.org"
 
 
 class TestSitemapViews(TestCase):

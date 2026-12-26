@@ -24,7 +24,7 @@ def test_sitemap_static_contains_expected_links(
     youtube apps as well as some misc static files like /robots.txt.
     """
     # Ensure deterministic BASE_URL
-    settings.BASE_URL = "https://ttvdrops.lovinator.space"  # pyright: ignore[reportAttributeAccessIssue]
+    settings.BASE_URL = "https://ttvdrops.org"  # pyright: ignore[reportAttributeAccessIssue]
 
     response = client.get(reverse("sitemap-static"))
     assert response.status_code == 200

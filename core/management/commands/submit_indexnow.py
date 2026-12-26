@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from urllib.parse import SplitResult
+from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from index_now import IndexNowAuthentication
@@ -83,12 +86,31 @@ class Command(BaseCommand):
         Raises:
             CommandError: When the submission to IndexNow fails.
         """
-        api_key_location: str = str(options["api_key_location"])
-        sitemap: str = "https://ttvdrops.lovinator.space/sitemap.xml"
+        api_key_location: str = str(options["api_key_location"]).strip()
+        if not api_key_location:
+            api_key_location = settings.INDEXNOW_API_KEY_LOCATION
+        if not api_key_location:
+            msg = (
+                "IndexNow API key location is not configured. Pass "
+                "--api-key-location or set INDEXNOW_API_KEY_LOCATION."
+            )
+            raise CommandError(msg)
 
-        # https://lovinator.space/{api_key}.txt
+        key_url: SplitResult = urlsplit(api_key_location)
+        base_url: SplitResult = urlsplit(settings.BASE_URL)
+        if key_url.scheme not in {"http", "https"} or not key_url.hostname:
+            msg = "IndexNow API key location must be an absolute HTTP(S) URL."
+            raise CommandError(msg)
+        if base_url.hostname and key_url.hostname != base_url.hostname:
+            msg = (
+                "IndexNow API key location must use the same host as BASE_URL "
+                f"({base_url.hostname})."
+            )
+            raise CommandError(msg)
+
+        sitemap: str = f"{settings.BASE_URL.rstrip('/')}/sitemap.xml"
         api_key: str = (
-            api_key_location.removesuffix("/").rsplit("/", 1)[-1].removesuffix(".txt")
+            key_url.path.removesuffix("/").rsplit("/", 1)[-1].removesuffix(".txt")
         )
         if not api_key:
             msg = "API key could not be extracted from the provided URL."
@@ -97,7 +119,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Submitting sitemap to IndexNow with API key: {api_key}")
 
         auth = IndexNowAuthentication(
-            host="ttvdrops.lovinator.space",
+            host=base_url.hostname or key_url.hostname,
             api_key=api_key,
             api_key_location=api_key_location,
         )
