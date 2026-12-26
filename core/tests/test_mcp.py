@@ -337,7 +337,21 @@ class TestMCPDocs(TestCase):
         assert "max-age=3600" in response["Cache-Control"]
 
         card = response.json()
+        assert card["$schema"] == (
+            "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json"
+        )
+        assert card["name"] == "space.lovinator/ttvdrops"
+        assert card["version"] == "1.0.0"
+        assert card["description"]
+        assert card["remotes"] == [
+            {
+                "type": "streamable-http",
+                "url": "https://ttvdrops.lovinator.space/mcp",
+            },
+        ]
+        assert card["capabilities"] == {"tools": {}}
         assert card["serverInfo"]["name"] == "ttvdrops"
+        assert card["serverInfo"]["version"] == "1.0.0"
         assert card["transport"] == {
             "type": "streamable-http",
             "endpoint": "/mcp",

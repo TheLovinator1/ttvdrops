@@ -360,14 +360,29 @@ def server_card() -> dict[str, Any]:
     Returns:
         The server card document.
     """
+    server_info: dict[str, str] = server.server_info
     return {
         "$schema": (
-            "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json"
+            "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json"
         ),
-        "version": "1.0",
+        "name": "space.lovinator/ttvdrops",
+        "version": server_info["version"],
+        "title": server_info.get("title", ""),
+        "description": server_info.get("description", ""),
+        "websiteUrl": server_info.get("websiteUrl", build_absolute_uri("/")),
+        "remotes": [
+            {
+                "type": "streamable-http",
+                "url": build_absolute_uri("/mcp"),
+            },
+        ],
+        "repository": {
+            "source": "github",
+            "url": "https://github.com/TheLovinator1/ttvdrops",
+        },
+        # Legacy SEP-1649 draft fields, retained for older discovery clients.
         "protocolVersion": server.supported_versions[0],
-        "serverInfo": dict(server.server_info),
-        "description": server.server_info.get("description", ""),
+        "serverInfo": server_info,
         "documentationUrl": build_absolute_uri(reverse("core:docs_mcp")),
         "transport": {"type": "streamable-http", "endpoint": "/mcp"},
         "capabilities": {"tools": {}},
