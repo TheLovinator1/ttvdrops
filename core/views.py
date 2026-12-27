@@ -496,6 +496,8 @@ def sitemap_twitch_drops_view(request: HttpRequest) -> HttpResponse:
             "updated_at",
             "image_url",
             "image_file",
+            "image_width",
+            "image_height",
         )
         .order_by()
     )
@@ -522,6 +524,8 @@ def sitemap_twitch_drops_view(request: HttpRequest) -> HttpResponse:
             "updated_at",
             "image_url",
             "image_file",
+            "image_width",
+            "image_height",
         )
         .prefetch_related(
             Prefetch(
@@ -533,6 +537,8 @@ def sitemap_twitch_drops_view(request: HttpRequest) -> HttpResponse:
                     "thumbnail_image_url",
                     "banner_image_url",
                     "image_file",
+                    "image_width",
+                    "image_height",
                 ).order_by("name"),
             ),
         )
@@ -596,6 +602,8 @@ def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
         "updated_at",
         "box_art",
         "box_art_file",
+        "box_art_width",
+        "box_art_height",
     ).order_by()
     for game in games:
         full_url: str = f"{base_url}{game_detail_prefix}{game.twitch_id}/"
@@ -633,6 +641,8 @@ def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
         "updated_at",
         "image_asset_url",
         "image_file",
+        "image_width",
+        "image_height",
     ).order_by()
     for benefit in benefits:
         full_url = f"{benefit_detail_prefix}{benefit.twitch_id}/"
@@ -708,6 +718,8 @@ def sitemap_kick_view(request: HttpRequest) -> HttpResponse:
                     "required_units",
                     "image_url",
                     "image_file",
+                    "image_width",
+                    "image_height",
                 ).order_by("required_units", "name"),
                 to_attr="rewards_ordered",
             ),
@@ -790,6 +802,8 @@ def sitemap_chzzk_view(request: HttpRequest) -> HttpResponse:
             "scraped_at",
             "image_url",
             "image_file",
+            "image_width",
+            "image_height",
         )
         .prefetch_related(
             Prefetch(
@@ -801,6 +815,8 @@ def sitemap_chzzk_view(request: HttpRequest) -> HttpResponse:
                     "title",
                     "image_url",
                     "image_file",
+                    "image_width",
+                    "image_height",
                 ).order_by("reward_no"),
             ),
         )

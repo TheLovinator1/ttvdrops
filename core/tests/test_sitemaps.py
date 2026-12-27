@@ -3,7 +3,9 @@ from datetime import UTC
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from chzzk.models import ChzzkCampaign
@@ -11,6 +13,7 @@ from kick.models import KickCategory
 from kick.models import KickDropCampaign
 from kick.models import KickOrganization
 from kick.models import KickReward
+from twitch.models import DropBenefit
 from twitch.models import DropCampaign
 from twitch.models import Game
 
@@ -196,3 +199,37 @@ class TestSitemapImageExtensions(TestCase):
         assert (
             "<image:loc>https://example.com/chzzk-campaign.png</image:loc>" in content
         )
+
+    def test_twitch_others_sitemap_does_not_defer_image_dimensions(self) -> None:
+        """Sitemap queries should select image dimensions to avoid per-row loads."""
+        Game.objects.create(
+            twitch_id="sitemap-deferred-game",
+            name="sitemap_deferred_game",
+            display_name="Sitemap Deferred Game",
+            box_art_file="games/box_art/sitemap-deferred-game.jpg",
+            box_art_width=600,
+            box_art_height=800,
+        )
+        DropBenefit.objects.create(
+            twitch_id="sitemap-deferred-benefit",
+            name="Sitemap Deferred Benefit",
+            image_file="benefits/images/sitemap-deferred-benefit.png",
+            image_width=512,
+            image_height=512,
+        )
+
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get("/sitemap-twitch-others.xml")
+
+        assert response.status_code == 200
+        deferred_dimension_queries = [
+            query["sql"]
+            for query in queries.captured_queries
+            if (
+                'SELECT "twitch_dropbenefit"."id", "twitch_dropbenefit"."image_width"'
+                in query["sql"]
+                or 'SELECT "twitch_game"."id", "twitch_game"."box_art_width"'
+                in query["sql"]
+            )
+        ]
+        assert deferred_dimension_queries == []

@@ -1512,6 +1512,9 @@ class DropCampaign(auto_prefetch.Model):
                 "twitch_id",
                 "name",
                 "image_url",
+                "image_file",
+                "image_width",
+                "image_height",
                 "start_at",
                 "end_at",
                 "allow_is_enabled",
@@ -2553,7 +2556,13 @@ class DropBenefit(auto_prefetch.Model):
         emote_benefits: QuerySet[DropBenefit, DropBenefit] = (
             cls.objects
             .filter(distribution_type="EMOTE")
-            .only("twitch_id", "image_asset_url", "image_file")
+            .only(
+                "twitch_id",
+                "image_asset_url",
+                "image_file",
+                "image_width",
+                "image_height",
+            )
             .prefetch_related(
                 Prefetch(
                     "drops",
@@ -2946,6 +2955,8 @@ class RewardCampaign(auto_prefetch.Model):
                 "external_url",
                 "image_url",
                 "image_file",
+                "image_width",
+                "image_height",
                 "starts_at",
                 "ends_at",
                 "is_sitewide",
