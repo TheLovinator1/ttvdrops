@@ -39,7 +39,11 @@
                         {% elif campaign_data.allowed_channels %}
                             <a href="{{ campaign_data.channels_url }}">{{ campaign_data.allowed_channels|length }} channel{{ campaign_data.allowed_channels|length|pluralize }}</a>
                         {% else %}
-                            <a href="{{ campaign.game.twitch_directory_url }}">Category-wide</a>
+                            {% if campaign.game.twitch_directory_url %}
+                                <a href="{{ campaign.game.twitch_directory_url }}">Category-wide</a>
+                            {% else %}
+                                Category-wide
+                            {% endif %}
                         {% endif %}
                     </span>
                 </p>

@@ -4,11 +4,13 @@ import csv
 import datetime
 import json
 import logging
+import operator
 from collections import OrderedDict
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Literal
 from urllib.parse import urlencode
+from urllib.parse import urlsplit
 
 from django.core.paginator import EmptyPage
 from django.core.paginator import Page
@@ -29,11 +31,13 @@ from django.views.generic import DetailView
 from django.views.generic import ListView
 
 from core.base_url import build_absolute_uri
+from core.campaign_timing import campaign_time_left_badge
 from core.campaign_timing import campaign_timing_stats
 from core.campaign_timing import format_minutes_range
 from core.discord_embed import TWITCH_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from core.discord_embed import escape_markdown
+from core.pagination import build_canonical_url
 from core.pagination import paginate
 from core.seo import MAX_META_DESCRIPTION_LENGTH
 from core.seo import build_image_object
@@ -62,6 +66,7 @@ from twitch.models import Game
 from twitch.models import Organization
 from twitch.models import Reward
 from twitch.models import RewardCampaign
+from twitch.models import RewardCampaignGroup
 from twitch.models import TimeBasedDrop
 
 if TYPE_CHECKING:
@@ -818,6 +823,11 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         "featured_campaigns": featured_campaigns,
         "featured_reward_campaigns": featured_reward_campaigns,
         "latest_campaign_added_at": latest_campaign_added_at,
+        "selected_tab": _selected_tab(
+            request,
+            default="campaigns",
+            allowed=frozenset({"campaigns", "rewards", "explore", "feeds"}),
+        ),
         **seo_context,
     }
     return render(request, "twitch/dashboard.html", context)
@@ -985,20 +995,6 @@ def organization_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespon
         ),
     ])
 
-    seo_context: dict[str, Any] = _build_seo_context(
-        page_title=f"{org_name} - Twitch Drops and Games",
-        page_description=org_description,
-        seo_meta={
-            "page_url": url,
-            "schema_data": org_schema,
-            "breadcrumb_schema": breadcrumb_schema,
-            "published_date": organization.added_at.isoformat(),
-            "modified_date": organization.updated_at.isoformat(),
-        },
-    )
-    seo_context["discord_embed_gallery"] = _gallery_items(
-        ((org_game.display_name, org_game.box_art_best_url) for org_game in games),
-    )
     total_campaigns: int = sum(getattr(g, "campaign_count", 0) or 0 for g in games)
 
     gallery_items: list[dict[str, str]] = []
@@ -1040,6 +1036,28 @@ def organization_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespon
         gallery_items,
         param="benefits_page",
         per_page=48,
+    )
+    canonical_url: str = build_canonical_url(
+        url,
+        {
+            "games_page": games_pagination.page.number,
+            "benefits_page": gallery_items_pagination.page.number,
+        },
+    )
+    webpage_node["url"] = canonical_url
+    seo_context: dict[str, Any] = _build_seo_context(
+        page_title=f"{org_name} - Twitch Drops and Games",
+        page_description=org_description,
+        seo_meta={
+            "page_url": canonical_url,
+            "schema_data": org_schema,
+            "breadcrumb_schema": breadcrumb_schema,
+            "published_date": organization.added_at.isoformat(),
+            "modified_date": organization.updated_at.isoformat(),
+        },
+    )
+    seo_context["discord_embed_gallery"] = _gallery_items(
+        ((org_game.display_name, org_game.box_art_best_url) for org_game in games),
     )
 
     now: datetime.datetime = timezone.now()
@@ -1205,6 +1223,7 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
         campaigns,
         base_url,
     )
+    canonical_url: str = build_canonical_url(base_url, {"page": campaigns.number})
 
     campaigns_by_game: OrderedDict[str, dict[str, Any]] = OrderedDict()
     for campaign in campaigns:
@@ -1214,6 +1233,7 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
             campaigns_by_game[game_id] = {
                 "name": game.display_name,
                 "box_art": game.box_art_best_url,
+                "url": reverse("twitch:game_detail", args=[game_id]),
                 "owners": list(game.owners.all()),
                 "campaigns": [],
             }
@@ -1236,6 +1256,10 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
                     seen_benefits.add(benefit.twitch_id)
                     benefits_list.append({
                         "benefit": benefit,
+                        "url": reverse(
+                            "twitch:benefit_detail",
+                            args=[benefit.twitch_id],
+                        ),
                         "watch_minutes": drop.required_minutes_watched,
                     })
 
@@ -1243,8 +1267,14 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
         if min_watch and max_watch:
             watch_range = format_minutes_range(min_watch, max_watch)
 
+        campaign_url: str = reverse(
+            "twitch:campaign_detail",
+            args=[campaign.twitch_id],
+        )
         campaigns_by_game[game_id]["campaigns"].append({
             "campaign": campaign,
+            "url": campaign_url,
+            "channels_url": f"{campaign_url}#allowed-channels",
             "allowed_channels": getattr(campaign, "channels_ordered", []),
             "benefits": benefits_list,
             "watch_range": watch_range,
@@ -1280,7 +1310,7 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
         "@type": "CollectionPage",
         "name": title,
         "description": description,
-        "url": build_absolute_uri(base_url),
+        "url": build_absolute_uri(canonical_url),
     }
     if campaign_image_object:
         collection_schema["image"] = campaign_image_object
@@ -1289,7 +1319,7 @@ def drop_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignor
         page_title=title,
         page_description=description,
         seo_meta={
-            "page_url": build_absolute_uri(base_url),
+            "page_url": build_absolute_uri(canonical_url),
             "page_image": build_absolute_uri(campaign_page_image)
             if campaign_page_image
             else None,
@@ -1408,6 +1438,10 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         "image_mime_type": campaign.image_mime_type,
         "start_at": _iso(campaign.start_at),
         "end_at": _iso(campaign.end_at),
+        "changed_at": _iso(campaign.changed_at),
+        "first_seen_at": _iso(campaign.first_seen_at),
+        "version": campaign.version,
+        "web_url": campaign.web_url,
         "allow_is_enabled": campaign.allow_is_enabled,
         "operation_names": campaign.operation_names,
         "added_at": _iso(campaign.added_at),
@@ -1452,12 +1486,15 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
                 "name": drop.name,
                 "required_minutes_watched": drop.required_minutes_watched,
                 "required_subs": drop.required_subs,
+                "event_triggered": drop.event_triggered,
+                "requires_drop_ids": drop.requires_drop_ids,
                 "start_at": _iso(drop.start_at),
                 "end_at": _iso(drop.end_at),
                 "benefits": [
                     {
                         "twitch_id": benefit.twitch_id,
                         "name": benefit.name,
+                        "kind": benefit.kind,
                         "distribution_type": benefit.distribution_type,
                         "created_at": _iso(benefit.created_at),
                         "entitlement_limit": benefit.entitlement_limit,
@@ -1474,6 +1511,21 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
     allowed_channels: list[Channel] = list(
         getattr(campaign, "channels_ordered", []),
     )
+    allowed_channels_pagination = paginate(
+        request,
+        allowed_channels,
+        param="channels_page",
+        per_page=100,
+    )
+    external_link_groups = _group_external_links((
+        (campaign.details_url, "details"),
+        (campaign.account_link_url, "connect"),
+    ))
+    time_left_badge, time_left_badge_class = campaign_time_left_badge(
+        campaign.start_at,
+        campaign.end_at,
+        now,
+    )
     context: dict[str, Any] = {
         "campaign": campaign,
         "now": now,
@@ -1481,16 +1533,15 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         "gallery_items": gallery_items,
         "owners": owners,
         "allowed_channels": allowed_channels,
-        "allowed_channels_pagination": paginate(
-            request,
-            allowed_channels,
-            param="channels_page",
-            per_page=100,
-        ),
+        "allowed_channels_pagination": allowed_channels_pagination,
         "campaign_status": campaign_status,
         "game_campaign_count": game_campaign_count,
         "game_active_campaign_count": game_active_campaign_count,
         "campaign_progress_percent": campaign_progress_percent,
+        "time_left_badge": time_left_badge,
+        "time_left_badge_class": time_left_badge_class,
+        "external_link_groups": external_link_groups,
+        "source_site_name": _external_source_name(campaign.web_url),
         "selected_tab": _selected_tab(
             request,
             default="campaign",
@@ -1532,6 +1583,10 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
 
     url: str = build_absolute_uri(
         reverse("twitch:campaign_detail", args=[campaign.twitch_id]),
+    )
+    canonical_url: str = build_canonical_url(
+        url,
+        {"channels_page": allowed_channels_pagination.page.number},
     )
 
     # TODO(TheLovinator): If the campaign has specific allowed channels, we could list those as potential locations instead of just linking to Twitch homepage.  # ruff:ignore[missing-todo-link]
@@ -1580,7 +1635,7 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         }
     webpage_node: dict[str, Any] = {
         "@type": "WebPage",
-        "url": url,
+        "url": canonical_url,
         "datePublished": campaign.added_at.isoformat(),
         "dateModified": campaign.updated_at.isoformat(),
     }
@@ -1606,7 +1661,7 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         page_title=f"{campaign_name} - {game_name} Twitch Drops",
         page_description=campaign_description,
         seo_meta={
-            "page_url": url,
+            "page_url": canonical_url,
             "page_image": campaign_image,
             "page_image_width": campaign_image_width,
             "page_image_height": campaign_image_height,
@@ -1761,6 +1816,7 @@ class GameDetailView(DetailView):
             RewardCampaign.objects
             .filter(game=game)
             .select_related("game")
+            .prefetch_related("rewards")
             .order_by("-starts_at"),
         )
         active_rewards: list[RewardCampaign] = []
@@ -1779,6 +1835,27 @@ class GameDetailView(DetailView):
         owners: list[Organization] = list(getattr(game, "owners_for_detail", []))
 
         gallery_items: list[dict[str, str]] = []
+        seen_gallery_keys: set[tuple[str, str]] = set()
+
+        def _add_gallery_item(
+            image_url: str,
+            title: str,
+            kind: str,
+            url: str,
+        ) -> None:
+            if not image_url:
+                return
+            key = (image_url, url)
+            if key in seen_gallery_keys:
+                return
+            seen_gallery_keys.add(key)
+            gallery_items.append({
+                "image_url": image_url,
+                "title": title,
+                "kind": kind,
+                "url": url,
+            })
+
         seen_benefit_ids: set[int] = set()
         for campaign in campaigns_list:
             for drop in campaign.time_based_drops.all():  # pyright: ignore[reportAttributeAccessIssue]
@@ -1789,18 +1866,82 @@ class GameDetailView(DetailView):
                     benefit_image: str = (
                         benefit.image_best_url or benefit.image_asset_url
                     )
-                    if not benefit_image:
-                        continue
-                    gallery_items.append({
-                        "image_url": benefit_image,
-                        "title": benefit.name,
-                        "kind": "Benefit",
-                        "url": reverse(
+                    _add_gallery_item(
+                        benefit_image,
+                        benefit.name,
+                        "Benefit",
+                        reverse(
                             "twitch:benefit_detail",
                             args=[benefit.twitch_id],
                         ),
-                    })
+                    )
+        for reward_campaign in all_reward_campaigns:
+            for reward in reward_campaign.rewards.all():  # pyright: ignore[reportAttributeAccessIssue]
+                _add_gallery_item(
+                    reward.image_best_url,
+                    reward.name,
+                    "Reward",
+                    reverse("twitch:reward_detail", args=[reward.twitch_id]),
+                )
         gallery_items.sort(key=lambda item: item["title"].casefold())
+
+        active_campaigns_pagination = paginate(
+            self.request,
+            active_campaigns,
+            param="active_page",
+            per_page=25,
+        )
+        upcoming_campaigns_pagination = paginate(
+            self.request,
+            upcoming_campaigns,
+            param="upcoming_page",
+            per_page=25,
+        )
+        expired_campaigns_pagination = paginate(
+            self.request,
+            expired_campaigns,
+            param="expired_page",
+            per_page=25,
+        )
+        active_rewards_pagination = paginate(
+            self.request,
+            active_rewards,
+            param="active_rewards_page",
+            per_page=25,
+        )
+        upcoming_rewards_pagination = paginate(
+            self.request,
+            upcoming_rewards,
+            param="upcoming_rewards_page",
+            per_page=25,
+        )
+        expired_rewards_pagination = paginate(
+            self.request,
+            expired_rewards,
+            param="expired_rewards_page",
+            per_page=25,
+        )
+        gallery_items_pagination = paginate(
+            self.request,
+            gallery_items,
+            param="benefits_page",
+            per_page=48,
+        )
+        game_url: str = build_absolute_uri(
+            reverse("twitch:game_detail", args=[game.twitch_id]),
+        )
+        canonical_url: str = build_canonical_url(
+            game_url,
+            {
+                "active_page": active_campaigns_pagination.page.number,
+                "upcoming_page": upcoming_campaigns_pagination.page.number,
+                "expired_page": expired_campaigns_pagination.page.number,
+                "active_rewards_page": active_rewards_pagination.page.number,
+                "upcoming_rewards_page": upcoming_rewards_pagination.page.number,
+                "expired_rewards_page": expired_rewards_pagination.page.number,
+                "benefits_page": gallery_items_pagination.page.number,
+            },
+        )
 
         game_name: str = game.get_game_name
         campaign_count: int = len(campaigns_list)
@@ -1854,9 +1995,7 @@ class GameDetailView(DetailView):
             "@type": "VideoGame",
             "name": game_name,
             "description": game_description,
-            "url": build_absolute_uri(
-                reverse("twitch:game_detail", args=[game.twitch_id]),
-            ),
+            "url": game_url,
         }
         if game.added_at:
             game_schema["datePublished"] = game.added_at.isoformat()
@@ -1901,9 +2040,7 @@ class GameDetailView(DetailView):
             page_title=f"{game_name} - Twitch Drops and Rewards",
             page_description=game_description,
             seo_meta={
-                "page_url": build_absolute_uri(
-                    reverse("twitch:game_detail", args=[game.twitch_id]),
-                ),
+                "page_url": canonical_url,
                 "page_image": game_image,
                 "page_image_width": game_image_width,
                 "page_image_height": game_image_height,
@@ -2029,49 +2166,6 @@ class GameDetailView(DetailView):
             ],
         }
 
-        active_campaigns_pagination = paginate(
-            self.request,
-            active_campaigns,
-            param="active_page",
-            per_page=25,
-        )
-        upcoming_campaigns_pagination = paginate(
-            self.request,
-            upcoming_campaigns,
-            param="upcoming_page",
-            per_page=25,
-        )
-        expired_campaigns_pagination = paginate(
-            self.request,
-            expired_campaigns,
-            param="expired_page",
-            per_page=25,
-        )
-        active_rewards_pagination = paginate(
-            self.request,
-            active_rewards,
-            param="active_rewards_page",
-            per_page=25,
-        )
-        upcoming_rewards_pagination = paginate(
-            self.request,
-            upcoming_rewards,
-            param="upcoming_rewards_page",
-            per_page=25,
-        )
-        expired_rewards_pagination = paginate(
-            self.request,
-            expired_rewards,
-            param="expired_rewards_page",
-            per_page=25,
-        )
-        gallery_items_pagination = paginate(
-            self.request,
-            gallery_items,
-            param="benefits_page",
-            per_page=48,
-        )
-
         context.update({
             "selected_status": self.request.GET.get("status", ""),
             "last_campaign_end_at": last_campaign_end_at,
@@ -2103,7 +2197,7 @@ class GameDetailView(DetailView):
             "selected_tab": _selected_tab(
                 self.request,
                 default="campaign",
-                allowed=frozenset({"campaign", "benefits", "history", "json"}),
+                allowed=frozenset({"campaign", "images", "history", "json"}),
             ),
             "technical_details_json": json.dumps(
                 technical_details,
@@ -2202,6 +2296,110 @@ def stats_view(request: HttpRequest) -> HttpResponse:
     return render(request, "twitch/stats.html", context)
 
 
+_NUMBER_WORDS: dict[int, str] = {
+    1: "one",
+    2: "two",
+    3: "three",
+    4: "four",
+    5: "five",
+    6: "six",
+    7: "seven",
+    8: "eight",
+    9: "nine",
+    10: "ten",
+}
+
+
+def _describe_reward_requirement(
+    *,
+    required_minutes: int | None,
+    required_subs: int | None,
+    required_events: int | None,
+    required_turbo_subs: int | None,
+    repeat_every_hours: int | None = None,
+    repeat_times: int | None = None,
+) -> str:
+    """Return a readable sentence describing a reward group requirement.
+
+    Args:
+        required_minutes: Minutes of watch time required.
+        required_subs: Subscriptions required.
+        required_events: Events required.
+        required_turbo_subs: Turbo subscriptions required.
+        repeat_every_hours: Optional repeat interval in hours.
+        repeat_times: Optional number of repeats.
+
+    Returns:
+        Human-readable requirement text.
+    """
+    parts: list[str] = []
+    if required_minutes:
+        minute_label = "minute" if required_minutes == 1 else "minutes"
+        watch_text = f"watch {required_minutes} {minute_label}"
+        if repeat_every_hours:
+            watch_text += f", every {repeat_every_hours} hours"
+            if repeat_times and repeat_times > 1:
+                watch_text += f", {repeat_times} times"
+        parts.append(watch_text)
+    if required_subs:
+        subs_word = _NUMBER_WORDS.get(required_subs, str(required_subs))
+        streamer_label = "streamer" if required_subs == 1 else "streamers"
+        parts.append(f"subscribe to {subs_word} {streamer_label}")
+    if required_events:
+        event_label = "event" if required_events == 1 else "events"
+        parts.append(f"trigger {required_events} {event_label}")
+    if required_turbo_subs:
+        sub_label = "sub" if required_turbo_subs == 1 else "subs"
+        parts.append(f"give {required_turbo_subs} Turbo gift {sub_label}")
+    if not parts:
+        return "No specific requirement"
+    text = parts[0][0].upper() + parts[0][1:]
+    if len(parts) > 1:
+        text += " and " + " and ".join(parts[1:])
+    return text
+
+
+def _external_source_name(url: str) -> str:
+    """Return a short site name for an external source URL.
+
+    Args:
+        url: External URL.
+
+    Returns:
+        Short site label such as ``ttv-alerts``.
+    """
+    host = urlsplit(url).netloc.removeprefix("www.")
+    if not host:
+        return "source"
+    return host.split(".", 1)[0] or host
+
+
+def _group_external_links(
+    links: tuple[tuple[str, str], ...],
+) -> list[dict[str, str]]:
+    """Group external links with identical URLs into combined labels.
+
+    Args:
+        links: ``(url, label)`` pairs.
+
+    Returns:
+        Ordered link groups with combined labels like ``redeem / about``.
+    """
+    groups: list[dict[str, str]] = []
+    labels_by_url: dict[str, list[str]] = {}
+    for url, label in links:
+        if not url:
+            continue
+        if url not in labels_by_url:
+            labels_by_url[url] = []
+            groups.append({"url": url, "label": ""})
+        if label not in labels_by_url[url]:
+            labels_by_url[url].append(label)
+    for group in groups:
+        group["label"] = " / ".join(labels_by_url[group["url"]])
+    return groups
+
+
 # MARK: /reward-campaigns/
 def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals, too-many-statements]
     """Function-based view for reward campaigns list.
@@ -2223,7 +2421,7 @@ def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ign
     queryset = (
         queryset
         .select_related("game")
-        .prefetch_related("rewards")
+        .prefetch_related("rewards", "reward_groups__rewards")
         .order_by("-starts_at")
     )
 
@@ -2320,6 +2518,10 @@ def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ign
         reward_campaigns,
         base_url,
     )
+    canonical_url: str = build_canonical_url(
+        base_url,
+        {"page": reward_campaigns.number},
+    )
 
     reward_page_image: str = ""
     for campaign in page_campaigns:
@@ -2344,7 +2546,7 @@ def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ign
         "@type": "CollectionPage",
         "name": title,
         "description": description,
-        "url": build_absolute_uri(base_url),
+        "url": build_absolute_uri(canonical_url),
     }
     if reward_image_object:
         collection_schema["image"] = reward_image_object
@@ -2354,7 +2556,7 @@ def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ign
         page_title=title,
         page_description=description,
         seo_meta={
-            "page_url": build_absolute_uri(base_url),
+            "page_url": build_absolute_uri(canonical_url),
             "page_image": build_absolute_uri(reward_page_image)
             if reward_page_image
             else None,
@@ -2406,7 +2608,11 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         reward_campaign: RewardCampaign = (
             RewardCampaign.objects
             .select_related("game")
-            .prefetch_related("rewards")
+            .prefetch_related(
+                "rewards",
+                "reward_groups__categories",
+                "reward_groups__rewards",
+            )
             .get(twitch_id=twitch_id)
         )
     except RewardCampaign.DoesNotExist as exc:
@@ -2414,7 +2620,7 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         raise Http404(msg) from exc
 
     now: datetime.datetime = timezone.now()
-    rewards: list[Reward] = list(reward_campaign.rewards.all())  # pyright: ignore[reportAttributeAccessIssue]
+    rewards: list[Reward] = reward_campaign.display_rewards
     redemption_urls: set[str] = {
         reward.redemption_url for reward in rewards if reward.redemption_url
     }
@@ -2553,12 +2759,177 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         },
     )
     seo_context["discord_embed_gallery"] = _gallery_items(
-        ((reward.name, reward.image_best_url) for reward in rewards[:6]),
+        ((reward.name, reward.image_best_url) for reward in rewards),
+        limit=10,
     )
 
     def _iso(value: datetime.datetime | None) -> str | None:
         """Return an ISO timestamp for JSON output."""
         return value.isoformat() if value else None
+
+    def _requirement_rows(requirement: Any) -> list[dict[str, str]]:  # ruff:ignore[any-type]
+        """Convert stored unlock requirements into display rows.
+
+        Args:
+            requirement: Raw unlock requirements dict, or None.
+
+        Returns:
+            List of label/value rows for display.
+        """
+        if not isinstance(requirement, dict):
+            return []
+        mappings: tuple[tuple[tuple[str, ...], str], ...] = (
+            (
+                ("minute_watched_goal", "minuteWatchedGoal", "requiredMinutes"),
+                "Watch time",
+            ),
+            (("subs_goal", "subsGoal", "requiredSubs"), "Subscriptions"),
+            (("event_trigger_goal", "eventTriggerGoal", "requiredEvents"), "Events"),
+            (
+                ("turbo_subs_goal", "turboSubsGoal", "requiredTurboSubs"),
+                "Turbo subs",
+            ),
+        )
+        rows: list[dict[str, str]] = []
+        for keys, label in mappings:
+            value: Any = next(
+                (requirement[key] for key in keys if key in requirement),
+                None,
+            )
+            if not value:
+                continue
+            display_value = f"{value} minutes" if label == "Watch time" else str(value)
+            rows.append({"label": label, "value": display_value})
+        return rows
+
+    unlock_requirement_rows: list[dict[str, str]] = _requirement_rows({
+        "minute_watched_goal": reward_campaign.unlock_required_minutes,
+        "subs_goal": reward_campaign.unlock_required_subs,
+        "event_trigger_goal": reward_campaign.unlock_required_events,
+        "turbo_subs_goal": reward_campaign.unlock_required_turbo_subs,
+    })
+    reward_groups: list[RewardCampaignGroup] = list(
+        reward_campaign.reward_groups.all(),  # pyright: ignore[reportAttributeAccessIssue]
+    )
+    grouped_reward_ids: set[str] = set()
+    merged_groups: dict[tuple[Any, ...], dict[str, Any]] = {}
+    merged_rewards: dict[tuple[Any, ...], set[str]] = {}
+    for group in reward_groups:
+        categories = list(group.categories.all())
+        category_ids = tuple(sorted(game.twitch_id for game in categories))
+        merge_key = (
+            group.required_minutes or 0,
+            group.required_subs or 0,
+            group.required_events or 0,
+            group.required_turbo_subs or 0,
+            group.repeat_every_hours,
+            group.repeat_times,
+            category_ids,
+        )
+        entry = merged_groups.get(merge_key)
+        if entry is None:
+            repeat_parts: list[str] = []
+            if group.repeat_every_hours:
+                repeat_parts.append(f"Every {group.repeat_every_hours}h")
+            if group.repeat_times:
+                repeat_parts.append(f"{group.repeat_times} times")
+            entry = {
+                "index": len(merged_groups) + 1,
+                "id": group.twitch_id,
+                "position": group.position,
+                "categories": [
+                    {
+                        "twitch_id": game.twitch_id,
+                        "name": game.get_game_name,
+                        "url": reverse(
+                            "twitch:game_detail",
+                            args=[game.twitch_id],
+                        ),
+                    }
+                    for game in categories
+                ],
+                "requirement_rows": _requirement_rows({
+                    "minute_watched_goal": group.required_minutes,
+                    "subs_goal": group.required_subs,
+                    "event_trigger_goal": group.required_events,
+                    "turbo_subs_goal": group.required_turbo_subs,
+                }),
+                "requirement_description": _describe_reward_requirement(
+                    required_minutes=group.required_minutes,
+                    required_subs=group.required_subs,
+                    required_events=group.required_events,
+                    required_turbo_subs=group.required_turbo_subs,
+                    repeat_every_hours=group.repeat_every_hours,
+                    repeat_times=group.repeat_times,
+                ),
+                "required_minutes": group.required_minutes,
+                "required_subs": group.required_subs,
+                "required_events": group.required_events,
+                "required_turbo_subs": group.required_turbo_subs,
+                "repeat_every_hours": group.repeat_every_hours,
+                "repeat_times": group.repeat_times,
+                "repeat": ", ".join(repeat_parts),
+                "has_repeat": bool(
+                    group.repeat_every_hours or group.repeat_times,
+                ),
+                "reward_count": 0,
+                "rewards": [],
+            }
+            merged_groups[merge_key] = entry
+            merged_rewards[merge_key] = set()
+        for reward in group.rewards.all():
+            grouped_reward_ids.add(reward.twitch_id)
+            if reward.twitch_id in merged_rewards[merge_key]:
+                continue
+            merged_rewards[merge_key].add(reward.twitch_id)
+            entry["rewards"].append({
+                "twitch_id": reward.twitch_id,
+                "name": reward.name,
+                "image_url": reward.image_best_url,
+                "url": reverse(
+                    "twitch:reward_detail",
+                    args=[reward.twitch_id],
+                ),
+            })
+            entry["reward_count"] = len(entry["rewards"])
+    reward_group_entries: list[dict[str, Any]] = list(merged_groups.values())
+    ungrouped_rewards: list[Reward] = [
+        reward for reward in rewards if reward.twitch_id not in grouped_reward_ids
+    ]
+
+    shared_reward_group_categories: list[dict[str, str]] = []
+    if reward_group_entries:
+
+        def _category_key(category: dict[str, str]) -> str:
+            return category["twitch_id"] or category["name"]
+
+        first_category_keys = {
+            _category_key(category)
+            for category in reward_group_entries[0]["categories"]
+        }
+        if first_category_keys and all(
+            {_category_key(category) for category in group["categories"]}
+            == first_category_keys
+            for group in reward_group_entries
+        ):
+            shared_reward_group_categories = reward_group_entries[0]["categories"]
+
+    def _requirement_signature(
+        rows: list[dict[str, str]],
+    ) -> tuple[tuple[str, str], ...]:
+        return tuple((row["label"], row["value"]) for row in rows)
+
+    group_requirement_signatures = {
+        _requirement_signature(entry["requirement_rows"])
+        for entry in reward_group_entries
+    }
+    campaign_requirement_signature = _requirement_signature(
+        unlock_requirement_rows,
+    )
+    show_unlock_requirements: bool = bool(unlock_requirement_rows) and (
+        not reward_group_entries
+        or campaign_requirement_signature not in group_requirement_signatures
+    )
 
     technical_details: dict[str, Any] = {
         "twitch_id": reward_campaign.twitch_id,
@@ -2569,6 +2940,37 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         "instructions": reward_campaign.instructions,
         "starts_at": _iso(reward_campaign.starts_at),
         "ends_at": _iso(reward_campaign.ends_at),
+        "changed_at": _iso(reward_campaign.changed_at),
+        "first_seen_at": _iso(reward_campaign.first_seen_at),
+        "version": reward_campaign.version,
+        "web_url": reward_campaign.web_url,
+        "groups": [
+            {
+                "id": group.twitch_id,
+                "position": group.position,
+                "categories": [
+                    {
+                        "twitch_id": category.twitch_id,
+                        "name": category.get_game_name,
+                    }
+                    for category in group.categories.all()
+                ],
+                "required_minutes": group.required_minutes,
+                "required_subs": group.required_subs,
+                "required_events": group.required_events,
+                "required_turbo_subs": group.required_turbo_subs,
+                "repeat_every_hours": group.repeat_every_hours,
+                "repeat_times": group.repeat_times,
+                "reward_ids": [reward.twitch_id for reward in group.rewards.all()],
+            }
+            for group in reward_groups
+        ],
+        "unlock_requirements": {
+            "minute_watched_goal": reward_campaign.unlock_required_minutes,
+            "subs_goal": reward_campaign.unlock_required_subs,
+            "event_trigger_goal": reward_campaign.unlock_required_events,
+            "turbo_subs_goal": reward_campaign.unlock_required_turbo_subs,
+        },
         "external_url": reward_campaign.external_url,
         "about_url": reward_campaign.about_url,
         "reward_value_url_param": reward_campaign.reward_value_url_param,
@@ -2603,10 +3005,93 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
         ],
     }
 
+    external_link_groups = _group_external_links((
+        (common_redemption_url, "redeem"),
+        (reward_campaign.about_url, "about"),
+        (reward_campaign.external_url, "more info"),
+    ))
+
+    campaign_requirement_description = _describe_reward_requirement(
+        required_minutes=reward_campaign.unlock_required_minutes,
+        required_subs=reward_campaign.unlock_required_subs,
+        required_events=reward_campaign.unlock_required_events,
+        required_turbo_subs=reward_campaign.unlock_required_turbo_subs,
+    )
+    reward_cards: list[dict[str, str]] = []
+    for entry in reward_group_entries:
+        subtitle: str = entry["requirement_description"]
+        reward_cards.extend(
+            {
+                "twitch_id": reward_card["twitch_id"],
+                "name": reward_card["name"],
+                "image_url": reward_card["image_url"],
+                "url": reward_card["url"],
+                "subtitle": subtitle,
+            }
+            for reward_card in entry["rewards"]
+        )
+    ungrouped_subtitle: str = (
+        campaign_requirement_description
+        if campaign_requirement_description != "No specific requirement"
+        else ""
+    )
+    reward_cards.extend(
+        {
+            "twitch_id": reward.twitch_id,
+            "name": reward.name,
+            "image_url": reward.image_best_url,
+            "url": reverse("twitch:reward_detail", args=[reward.twitch_id]),
+            "subtitle": ungrouped_subtitle,
+        }
+        for reward in ungrouped_rewards
+    )
+
+    overview_categories: list[dict[str, str]] = []
+    seen_category_ids: set[str] = set()
+    for entry in reward_group_entries:
+        for category in entry["categories"]:
+            if category["twitch_id"] in seen_category_ids:
+                continue
+            seen_category_ids.add(category["twitch_id"])
+            overview_categories.append(category)
+
+    time_left_badge, time_left_badge_class = campaign_time_left_badge(
+        reward_campaign.starts_at,
+        reward_campaign.ends_at,
+        now,
+    )
+
+    campaign_type_label: str = (
+        "Sitewide reward campaign"
+        if reward_campaign.is_sitewide
+        else ("Reward campaign" if reward_campaign.game else "Brand reward campaign")
+    )
+    about_reward_url: str = reward_campaign.about_url or reward_campaign.external_url
+    show_about_reward_link: bool = bool(about_reward_url) and all(
+        about_reward_url != group["url"] for group in external_link_groups
+    )
+
     context: dict[str, Any] = {
         "reward_campaign": reward_campaign,
         "rewards": rewards,
         "common_redemption_url": common_redemption_url,
+        "external_link_groups": external_link_groups,
+        "source_site_name": _external_source_name(reward_campaign.web_url),
+        "reward_cards": reward_cards,
+        "time_left_badge": time_left_badge,
+        "time_left_badge_class": time_left_badge_class,
+        "campaign_type_label": campaign_type_label,
+        "about_reward_url": about_reward_url,
+        "show_about_reward_link": show_about_reward_link,
+        "overview_categories": overview_categories,
+        "unlock_requirement_rows": unlock_requirement_rows,
+        "show_unlock_requirements": show_unlock_requirements,
+        "ungrouped_rewards": ungrouped_rewards,
+        "reward_group_entries": reward_group_entries,
+        "shared_reward_group_categories": shared_reward_group_categories,
+        "has_reward_group_repeat": any(
+            entry["has_repeat"] for entry in reward_group_entries
+        ),
         "now": now,
         "is_active": reward_campaign.is_active,
         "reward_progress_percent": reward_progress_percent,
@@ -2675,6 +3160,8 @@ class ChannelListView(ListView):
             if isinstance(page_obj, Page)
             else None
         )
+        page_number: int = page_obj.number if isinstance(page_obj, Page) else 1
+        canonical_url: str = build_canonical_url(base_url, {"page": page_number})
 
         # CollectionPage schema for channels list
         collection_schema: dict[str, str | dict[str, str | dict[str, str]]] = {
@@ -2682,7 +3169,7 @@ class ChannelListView(ListView):
             "@type": "CollectionPage",
             "name": "Twitch Channels",
             "description": "List of Twitch channels participating in drop campaigns.",
-            "url": build_absolute_uri(reverse("twitch:channel_list")),
+            "url": build_absolute_uri(canonical_url),
         }
 
         seo_context: dict[str, Any] = _build_seo_context(
@@ -2693,7 +3180,7 @@ class ChannelListView(ListView):
                 "JSON API."
             ),
             seo_meta={
-                "page_url": build_absolute_uri(base_url),
+                "page_url": build_absolute_uri(canonical_url),
                 "pagination_info": pagination_info,
                 "schema_data": collection_schema,
                 "breadcrumb_schema": _twitch_breadcrumb([
@@ -2750,6 +3237,24 @@ class ChannelDetailView(DetailView):
         active_campaigns, upcoming_campaigns, expired_campaigns = (
             DropCampaign.split_for_channel_detail(campaigns_list, now)
         )
+        active_campaigns_pagination = paginate(
+            self.request,
+            active_campaigns,
+            param="active_page",
+            per_page=25,
+        )
+        upcoming_campaigns_pagination = paginate(
+            self.request,
+            upcoming_campaigns,
+            param="upcoming_page",
+            per_page=25,
+        )
+        expired_campaigns_pagination = paginate(
+            self.request,
+            expired_campaigns,
+            param="expired_page",
+            per_page=25,
+        )
 
         name: str = channel.preferred_name
         total_campaigns: int = len(campaigns_list)
@@ -2761,6 +3266,14 @@ class ChannelDetailView(DetailView):
         channel_url: str = build_absolute_uri(
             reverse("twitch:channel_detail", args=[channel.twitch_id]),
         )
+        canonical_url: str = build_canonical_url(
+            channel_url,
+            {
+                "active_page": active_campaigns_pagination.page.number,
+                "upcoming_page": upcoming_campaigns_pagination.page.number,
+                "expired_page": expired_campaigns_pagination.page.number,
+            },
+        )
         channel_node: dict[str, Any] = {
             "@type": "BroadcastChannel",
             "name": name,
@@ -2771,7 +3284,7 @@ class ChannelDetailView(DetailView):
         }
         webpage_node: dict[str, Any] = {
             "@type": "WebPage",
-            "url": channel_url,
+            "url": canonical_url,
             "datePublished": channel.added_at.isoformat(),
             "dateModified": channel.updated_at.isoformat(),
         }
@@ -2795,7 +3308,7 @@ class ChannelDetailView(DetailView):
             page_title=f"{name} - Twitch Drops and Rewards",
             page_description=description,
             seo_meta={
-                "page_url": channel_url,
+                "page_url": canonical_url,
                 "schema_data": channel_schema,
                 "breadcrumb_schema": breadcrumb_schema,
                 "published_date": channel.added_at.isoformat()
@@ -2844,24 +3357,9 @@ class ChannelDetailView(DetailView):
             "active_campaigns": active_campaigns,
             "upcoming_campaigns": upcoming_campaigns,
             "expired_campaigns": expired_campaigns,
-            "active_campaigns_pagination": paginate(
-                self.request,
-                active_campaigns,
-                param="active_page",
-                per_page=25,
-            ),
-            "upcoming_campaigns_pagination": paginate(
-                self.request,
-                upcoming_campaigns,
-                param="upcoming_page",
-                per_page=25,
-            ),
-            "expired_campaigns_pagination": paginate(
-                self.request,
-                expired_campaigns,
-                param="expired_page",
-                per_page=25,
-            ),
+            "active_campaigns_pagination": active_campaigns_pagination,
+            "upcoming_campaigns_pagination": upcoming_campaigns_pagination,
+            "expired_campaigns_pagination": expired_campaigns_pagination,
             "now": now,
             "selected_tab": _selected_tab(
                 self.request,
@@ -2937,6 +3435,7 @@ def benefit_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-
         benefits,
         base_url,
     )
+    canonical_url: str = build_canonical_url(base_url, {"page": benefits.number})
 
     title: str = "Twitch Drop Benefits - Rewards Archive"
     description: str = (
@@ -2958,7 +3457,7 @@ def benefit_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-
         "@type": "CollectionPage",
         "name": title,
         "description": description,
-        "url": build_absolute_uri(base_url),
+        "url": build_absolute_uri(canonical_url),
     }
     if benefit_image_object:
         collection_schema["image"] = benefit_image_object
@@ -2967,7 +3466,7 @@ def benefit_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-
         page_title=title,
         page_description=description,
         seo_meta={
-            "page_url": build_absolute_uri(base_url),
+            "page_url": build_absolute_uri(canonical_url),
             "page_image": build_absolute_uri(benefit_page_image)
             if benefit_page_image
             else None,
@@ -3051,6 +3550,16 @@ def benefit_detail_view(  # ruff:ignore[too-many-locals]
     benefit_url: str = build_absolute_uri(
         reverse("twitch:benefit_detail", args=[benefit.twitch_id]),
     )
+    campaign_entries_pagination = paginate(
+        request,
+        campaign_entries,
+        param="page",
+        per_page=25,
+    )
+    canonical_url: str = build_canonical_url(
+        benefit_url,
+        {"page": campaign_entries_pagination.page.number},
+    )
     benefit_image_url: str = (
         request.build_absolute_uri(benefit.image_best_url)
         if benefit.image_best_url
@@ -3071,14 +3580,14 @@ def benefit_detail_view(  # ruff:ignore[too-many-locals]
         page_title=f"{benefit.name} - Twitch Drop Benefit",
         page_description=benefit_description,
         seo_meta={
-            "page_url": benefit_url,
+            "page_url": canonical_url,
             "page_image": benefit_image_url,
             "page_image_width": benefit_image_width,
             "page_image_height": benefit_image_height,
             "schema_data": _webpage_schema(
                 benefit.name,
                 benefit_description,
-                benefit_url,
+                canonical_url,
                 image=benefit_image_object,
             ),
             "breadcrumb_schema": _twitch_breadcrumb([
@@ -3095,18 +3604,223 @@ def benefit_detail_view(  # ruff:ignore[too-many-locals]
     context: dict[str, Any] = {
         "benefit": benefit,
         "campaign_entries": campaign_entries,
-        "campaign_entries_pagination": paginate(
-            request,
-            campaign_entries,
-            param="page",
-            per_page=25,
-        ),
+        "campaign_entries_pagination": campaign_entries_pagination,
         "campaign_count": campaign_count,
         "drop_count": drop_count,
         "now": timezone.now(),
         **seo_context,
     }
     return render(request, "twitch/benefit_detail.html", context)
+
+
+# MARK: /reward/<twitch_id>/
+def reward_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
+    request: HttpRequest,
+    twitch_id: str,
+) -> HttpResponse:
+    """Show an individual reward, its campaign, and eligibility groups.
+
+    Args:
+        request: The HTTP request.
+        twitch_id: The Twitch ID of the reward.
+
+    Returns:
+        HttpResponse: The rendered reward detail page.
+
+    Raises:
+        Http404: If the reward is not found.
+    """
+    try:
+        reward: Reward = (
+            Reward.objects
+            .select_related("reward_campaign", "reward_campaign__game")
+            .prefetch_related(
+                "reward_groups__categories",
+                "reward_groups__reward_campaign",
+            )
+            .get(twitch_id=twitch_id)
+        )
+    except Reward.DoesNotExist as exc:
+        msg = "No reward found matching the query"
+        raise Http404(msg) from exc
+
+    reward_campaign: RewardCampaign = reward.reward_campaign
+
+    def _requirement_rows(requirement: dict[str, int | None]) -> list[dict[str, str]]:
+        """Convert non-zero group requirement values into display rows.
+
+        Args:
+            requirement: Requirement values keyed by model field names.
+
+        Returns:
+            List of label/value rows for display.
+        """
+        mappings: tuple[tuple[str, str], ...] = (
+            ("required_minutes", "Watch time"),
+            ("required_subs", "Subscriptions"),
+            ("required_events", "Events"),
+            ("required_turbo_subs", "Turbo subs"),
+        )
+        rows: list[dict[str, str]] = []
+        for key, label in mappings:
+            value = requirement.get(key)
+            if not value:
+                continue
+            display = f"{value} minutes" if key == "required_minutes" else str(value)
+            rows.append({"label": label, "value": display})
+        return rows
+
+    group_entries: list[dict[str, Any]] = []
+    merged_groups: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for group in reward.reward_groups.all():
+        categories = list(group.categories.all())
+        category_ids = tuple(sorted(category.twitch_id for category in categories))
+        merge_key = (
+            group.reward_campaign_id,
+            group.required_minutes or 0,
+            group.required_subs or 0,
+            group.required_events or 0,
+            group.required_turbo_subs or 0,
+            group.repeat_every_hours,
+            group.repeat_times,
+            category_ids,
+        )
+        if merge_key in merged_groups:
+            continue
+        repeat_parts: list[str] = []
+        if group.repeat_every_hours is not None:
+            repeat_parts.append(f"Every {group.repeat_every_hours} hours")
+        if group.repeat_times is not None:
+            repeat_parts.append(f"{group.repeat_times} times")
+        entry = {
+            "group": group,
+            "campaign": group.reward_campaign,
+            "show_campaign": len(merged_groups) > 0,
+            "requirement_rows": _requirement_rows({
+                "required_minutes": group.required_minutes,
+                "required_subs": group.required_subs,
+                "required_events": group.required_events,
+                "required_turbo_subs": group.required_turbo_subs,
+            }),
+            "requirement_description": _describe_reward_requirement(
+                required_minutes=group.required_minutes,
+                required_subs=group.required_subs,
+                required_events=group.required_events,
+                required_turbo_subs=group.required_turbo_subs,
+                repeat_every_hours=group.repeat_every_hours,
+                repeat_times=group.repeat_times,
+            ),
+            "repeat": ", ".join(repeat_parts),
+            "categories": categories,
+            "sort_key": (
+                0 if group.required_minutes else 1,
+                group.required_minutes or 0,
+                group.required_subs or 0,
+                group.required_events or 0,
+                group.required_turbo_subs or 0,
+                group.repeat_every_hours or 0,
+                group.repeat_times or 0,
+            ),
+        }
+        merged_groups[merge_key] = entry
+        group_entries.append(entry)
+
+    group_entries.sort(key=operator.itemgetter("sort_key"))
+    for entry in group_entries:
+        entry["show_campaign"] = (
+            len(group_entries) > 1
+            or entry["group"].reward_campaign_id != reward_campaign.pk
+        )
+
+    shared_categories: list[Game] = []
+    if group_entries:
+        first_category_ids = {
+            category.twitch_id for category in group_entries[0]["categories"]
+        }
+        if first_category_ids and all(
+            {category.twitch_id for category in entry["categories"]}
+            == first_category_ids
+            for entry in group_entries
+        ):
+            shared_categories = group_entries[0]["categories"]
+    show_shared_categories: bool = bool(shared_categories) and not (
+        len(shared_categories) == 1
+        and reward_campaign.game is not None
+        and shared_categories[0].twitch_id == reward_campaign.game.twitch_id
+    )
+
+    external_link_groups = _group_external_links((
+        (reward.redemption_url, "redeem"),
+        (reward_campaign.about_url, "about"),
+        (reward_campaign.external_url, "more info"),
+    ))
+
+    reward_description: str = (
+        f"{reward.name} is a Twitch reward from {reward_campaign.name}. "
+        "View redemption instructions, eligibility groups, and campaign details."
+    )
+    reward_url: str = build_absolute_uri(
+        reverse("twitch:reward_detail", args=[reward.twitch_id]),
+    )
+    reward_image_url: str = (
+        request.build_absolute_uri(reward.image_best_url)
+        if reward.image_best_url
+        else ""
+    )
+    reward_image_width: int | None = None
+    reward_image_height: int | None = None
+    if reward.image_file:
+        reward_image_width = reward.image_width
+        reward_image_height = reward.image_height
+    reward_image_object: dict[str, Any] | None = (
+        build_image_object(reward_image_url, "Twitch", "https://www.twitch.tv/")
+        if reward_image_url
+        else None
+    )
+    seo_context: dict[str, Any] = _build_seo_context(
+        page_title=f"{reward.name} - Twitch Reward",
+        page_description=reward_description,
+        seo_meta={
+            "page_url": reward_url,
+            "page_image": reward_image_url,
+            "page_image_width": reward_image_width,
+            "page_image_height": reward_image_height,
+            "schema_data": _webpage_schema(
+                reward.name,
+                reward_description,
+                reward_url,
+                image=reward_image_object,
+            ),
+            "breadcrumb_schema": _twitch_breadcrumb([
+                ("Home", "core:dashboard", None),
+                ("Twitch", "twitch:dashboard", None),
+                ("Reward Campaigns", "twitch:reward_campaign_list", None),
+                (
+                    reward_campaign.name,
+                    "twitch:reward_campaign_detail",
+                    [reward_campaign.twitch_id],
+                ),
+                (reward.name, "twitch:reward_detail", [reward.twitch_id]),
+            ]),
+            "published_date": reward.added_at.isoformat(),
+            "modified_date": reward.updated_at.isoformat(),
+        },
+    )
+
+    context: dict[str, Any] = {
+        "reward": reward,
+        "reward_campaign": reward_campaign,
+        "group_entries": group_entries,
+        "shared_categories": shared_categories,
+        "show_shared_categories": show_shared_categories,
+        "has_entry_repeat": any(entry["repeat"] for entry in group_entries),
+        "has_entry_campaign": any(entry["show_campaign"] for entry in group_entries),
+        "external_link_groups": external_link_groups,
+        "source_site_name": _external_source_name(reward_campaign.web_url),
+        "now": timezone.now(),
+        **seo_context,
+    }
+    return render(request, "twitch/reward_detail.html", context)
 
 
 # MARK: /badges/

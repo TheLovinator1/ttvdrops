@@ -138,13 +138,13 @@
            data-tab-target="campaign-panel"
            data-tab-name="campaign">Campaigns</a>
         <a class="page-tab"
-           id="benefits-tab"
+           id="images-tab"
            role="tab"
-           aria-selected="{% if selected_tab == 'benefits' %}true{% else %}false{% endif %}"
-           aria-controls="benefits-panel"
-           href="{% querystring tab='benefits' %}"
-           data-tab-target="benefits-panel"
-           data-tab-name="benefits">Benefits{% if gallery_items %} ({{ gallery_items|length }}){% endif %}</a>
+           aria-selected="{% if selected_tab == 'images' %}true{% else %}false{% endif %}"
+           aria-controls="images-panel"
+           href="{% querystring tab='images' %}"
+           data-tab-target="images-panel"
+           data-tab-name="images">Images{% if gallery_items %} ({{ gallery_items|length }}){% endif %}</a>
         <a class="page-tab"
            id="history-tab"
            role="tab"
@@ -214,36 +214,9 @@
                 <section aria-labelledby="active-campaigns-header">
                     <h3 id="active-campaigns-header">Active Campaigns</h3>
                     <table id="active-campaigns-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Campaign</th>
-                                <th scope="col">Ends</th>
-                            </tr>
-                        </thead>
                         <tbody id="active-campaigns-list">
                             {% for campaign in active_campaigns_pagination.page %}
-                                <tr>
-                                    <td>
-                                        <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
-                                        {% if campaign.time_based_drops.all %}
-                                            <br />
-                                            <div class="benefit-chip-list">
-                                                {% for benefit in campaign.sorted_benefits %}
-                                                    <span class="benefit-chip">
-                                                        {% if benefit.image_best_url or benefit.image_asset_url %}
-                                                            {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=48 height=48 css_class="benefit-thumb" %}
-                                                        {% endif %}
-                                                        <span>{{ benefit.name }}</span>
-                                                    </span>
-                                                {% endfor %}
-                                            </div>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <time datetime="{{ campaign.end_at|date:'c' }}"
-                                              title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">Ends in {{ campaign.end_at|timeuntil }}</time>
-                                    </td>
-                                </tr>
+                                {% include "twitch/includes/game_campaign_table_row.html" with campaign=campaign date_mode="active" %}
                             {% endfor %}
                         </tbody>
                     </table>
@@ -251,106 +224,11 @@
                 </section>
             {% endif %}
         {% endif %}
-        {% if not selected_status or selected_status == "upcoming" %}
-            {% if upcoming_campaigns %}
-                <section aria-labelledby="upcoming-campaigns-header">
-                    <h3 id="upcoming-campaigns-header">Upcoming Campaigns</h3>
-                    <table id="upcoming-campaigns-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Campaign</th>
-                                <th scope="col">Starts</th>
-                            </tr>
-                        </thead>
-                        <tbody id="upcoming-campaigns-list">
-                            {% for campaign in upcoming_campaigns_pagination.page %}
-                                <tr>
-                                    <td>
-                                        <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
-                                        {% if campaign.time_based_drops.all %}
-                                            <br />
-                                            <div class="benefit-chip-list">
-                                                {% for benefit in campaign.sorted_benefits %}
-                                                    <span class="benefit-chip">
-                                                        {% if benefit.image_best_url or benefit.image_asset_url %}
-                                                            {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=48 height=48 css_class="benefit-thumb" %}
-                                                        {% endif %}
-                                                        <span>{{ benefit.name }}</span>
-                                                    </span>
-                                                {% endfor %}
-                                            </div>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <time datetime="{{ campaign.start_at|date:'c' }}"
-                                              title="{{ campaign.start_at|date:'DATETIME_FORMAT' }}">Starts in {{ campaign.start_at|timeuntil }}</time>
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    {% include "includes/pagination_nav.html" with pagination=upcoming_campaigns_pagination infinite_target="upcoming-campaigns-list" aria_label="Upcoming campaigns pagination" %}
-                </section>
-            {% endif %}
-        {% endif %}
-        {% if not selected_status or selected_status == "expired" %}
-            {% if expired_campaigns %}
-                <section aria-labelledby="expired-campaigns-header">
-                    <h3 id="expired-campaigns-header">Past Campaigns</h3>
-                    <table id="expired-campaigns-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Campaign</th>
-                                <th scope="col">Ended</th>
-                            </tr>
-                        </thead>
-                        <tbody id="expired-campaigns-list">
-                            {% for campaign in expired_campaigns_pagination.page %}
-                                <tr>
-                                    <td>
-                                        <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
-                                        {% if campaign.time_based_drops.all %}
-                                            <br />
-                                            <div class="benefit-chip-list">
-                                                {% for benefit in campaign.sorted_benefits %}
-                                                    <span class="benefit-chip">
-                                                        {% if benefit.image_best_url or benefit.image_asset_url %}
-                                                            {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=48 height=48 css_class="benefit-thumb" %}
-                                                        {% endif %}
-                                                        <span>{{ benefit.name }}</span>
-                                                    </span>
-                                                {% endfor %}
-                                            </div>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <time datetime="{{ campaign.end_at|date:'c' }}"
-                                              title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|timesince }} ago</time>
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                    {% include "includes/pagination_nav.html" with pagination=expired_campaigns_pagination infinite_target="expired-campaigns-list" aria_label="Past campaigns pagination" %}
-                </section>
-            {% endif %}
-        {% endif %}
-        {% if not active_campaigns and not upcoming_campaigns and not expired_campaigns %}
-            <p>No campaigns found for this game.</p>
-        {% endif %}
         {% if not selected_status or selected_status == "active" %}
             {% if active_rewards %}
                 <section aria-labelledby="active-rewards-header">
                     <h3 id="active-rewards-header">Active Rewards</h3>
                     <table id="active-rewards-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Artwork</th>
-                                <th scope="col">Reward</th>
-                                <th scope="col">Ends</th>
-                                <th scope="col">Links</th>
-                            </tr>
-                        </thead>
                         <tbody id="active-rewards-list">
                             {% for reward in active_rewards_pagination.page %}
                                 <tr>
@@ -388,18 +266,25 @@
             {% endif %}
         {% endif %}
         {% if not selected_status or selected_status == "upcoming" %}
+            {% if upcoming_campaigns %}
+                <section aria-labelledby="upcoming-campaigns-header">
+                    <h3 id="upcoming-campaigns-header">Upcoming Campaigns</h3>
+                    <table id="upcoming-campaigns-table">
+                        <tbody id="upcoming-campaigns-list">
+                            {% for campaign in upcoming_campaigns_pagination.page %}
+                                {% include "twitch/includes/game_campaign_table_row.html" with campaign=campaign date_mode="upcoming" %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% include "includes/pagination_nav.html" with pagination=upcoming_campaigns_pagination infinite_target="upcoming-campaigns-list" aria_label="Upcoming campaigns pagination" %}
+                </section>
+            {% endif %}
+        {% endif %}
+        {% if not selected_status or selected_status == "upcoming" %}
             {% if upcoming_rewards %}
                 <section aria-labelledby="upcoming-rewards-header">
                     <h3 id="upcoming-rewards-header">Upcoming Rewards</h3>
                     <table id="upcoming-rewards-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Artwork</th>
-                                <th scope="col">Reward</th>
-                                <th scope="col">Starts</th>
-                                <th scope="col">Links</th>
-                            </tr>
-                        </thead>
                         <tbody id="upcoming-rewards-list">
                             {% for reward in upcoming_rewards_pagination.page %}
                                 <tr>
@@ -437,18 +322,25 @@
             {% endif %}
         {% endif %}
         {% if not selected_status or selected_status == "expired" %}
+            {% if expired_campaigns %}
+                <section aria-labelledby="expired-campaigns-header">
+                    <h3 id="expired-campaigns-header">Past Campaigns</h3>
+                    <table id="expired-campaigns-table">
+                        <tbody id="expired-campaigns-list">
+                            {% for campaign in expired_campaigns_pagination.page %}
+                                {% include "twitch/includes/game_campaign_table_row.html" with campaign=campaign date_mode="expired" %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% include "includes/pagination_nav.html" with pagination=expired_campaigns_pagination infinite_target="expired-campaigns-list" aria_label="Past campaigns pagination" %}
+                </section>
+            {% endif %}
+        {% endif %}
+        {% if not selected_status or selected_status == "expired" %}
             {% if expired_rewards %}
                 <section aria-labelledby="expired-rewards-header">
                     <h3 id="expired-rewards-header">Past Rewards</h3>
                     <table id="expired-rewards-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Artwork</th>
-                                <th scope="col">Reward</th>
-                                <th scope="col">Ended</th>
-                                <th scope="col">Links</th>
-                            </tr>
-                        </thead>
                         <tbody id="expired-rewards-list">
                             {% for reward in expired_rewards_pagination.page %}
                                 <tr>
@@ -485,6 +377,9 @@
                 </section>
             {% endif %}
         {% endif %}
+        {% if not active_campaigns and not upcoming_campaigns and not expired_campaigns %}
+            <p>No campaigns found for this game.</p>
+        {% endif %}
         {% if selected_status == "active" and not active_campaigns and not active_rewards %}
             <p id="empty-status-message"><em>No available campaigns or rewards for this game right now.</em></p>
         {% elif selected_status == "upcoming" and not upcoming_campaigns and not upcoming_rewards %}
@@ -493,17 +388,17 @@
             <p id="empty-status-message"><em>No past campaigns or rewards for this game.</em></p>
         {% endif %}
     </div>
-    <div id="benefits-panel"
+    <div id="images-panel"
          role="tabpanel"
-         aria-labelledby="benefits-tab"
-         {% if selected_tab != "benefits" %}hidden{% endif %}>
-        <section aria-labelledby="benefits-heading">
+         aria-labelledby="images-tab"
+         {% if selected_tab != "images" %}hidden{% endif %}>
+        <section aria-labelledby="images-heading">
             <header>
-                <h3 id="benefits-heading">Benefits</h3>
-                <p>Benefits from {{ game.display_name }} campaigns. Select one to see details.</p>
+                <h3 id="images-heading">Images</h3>
+                <p>Images from {{ game.display_name }} campaigns and rewards. Select one to see details.</p>
             </header>
             {% if gallery_items %}
-                <div class="image-gallery" id="game-benefits-list">
+                <div class="image-gallery" id="game-images-list">
                     {% for item in gallery_items_pagination.page %}
                         <a class="image-gallery-item"
                            href="{{ item.url }}"
@@ -518,9 +413,9 @@
                         </a>
                     {% endfor %}
                 </div>
-                {% include "includes/pagination_nav.html" with pagination=gallery_items_pagination infinite_target="game-benefits-list" aria_label="Game benefits pagination" %}
+                {% include "includes/pagination_nav.html" with pagination=gallery_items_pagination infinite_target="game-images-list" aria_label="Game images pagination" %}
             {% else %}
-                <p>No benefit images are available for this game yet.</p>
+                <p>No images are available for this game yet.</p>
             {% endif %}
         </section>
     </div>

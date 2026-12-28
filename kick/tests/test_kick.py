@@ -984,6 +984,23 @@ class KickCampaignListViewTest(TestCase):
         )
         assert response.status_code == 200
 
+    def test_campaign_list_page_two_canonical_is_self_referencing(self) -> None:
+        """Page 2 should canonicalize to itself instead of page 1."""
+        for index in range(101):
+            self._make_campaign(
+                f"camp-list-page-{index}",
+                f"Paged Campaign {index}",
+            )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:campaign_list") + "?page=2",
+        )
+
+        assert response.status_code == 200
+        assert response.context["page_url"] == (
+            "https://ttvdrops.org/kick/campaigns/?page=2"
+        )
+
     def test_campaign_list_uses_campaign_image_for_social_preview(self) -> None:
         """List pages should use relevant artwork instead of the generic site logo."""
         KickReward.objects.create(
@@ -1367,6 +1384,40 @@ class KickCategoryDetailViewTest(TestCase):
         assert upcoming_response.status_code == 200
         assert 'id="empty-status-message"' in upcoming_content
         assert "No upcoming campaigns" in upcoming_content
+
+    def test_category_detail_images_tab_shows_campaign_reward_images(self) -> None:
+        """Images tab should show rewards earned from campaigns, not campaign art."""
+        cat: KickCategory = self._make_category()
+        campaign: KickDropCampaign = KickDropCampaign.objects.get(
+            kick_id="camp-catdet-1",
+        )
+        reward: KickReward = KickReward.objects.create(
+            kick_id="reward-catdet-images",
+            name="Catdet Reward",
+            campaign=campaign,
+            image_url="drops/reward-image/catdet.png",
+            in_app_reward_type="badge",
+        )
+        url: str = reverse("kick:game_detail", kwargs={"kick_id": cat.kick_id})
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(f"{url}?tab=images")
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert 'data-tab-name="images"' in content
+        assert 'id="images-panel"' in content
+        assert "hidden" not in content.split('id="images-panel"', 1)[1].split(">", 1)[0]
+        images_panel: str = content.split('id="images-panel"', 1)[1].split(
+            'id="json-panel"',
+            1,
+        )[0]
+        reward_url: str = (
+            reverse("kick:campaign_detail", args=[campaign.kick_id])
+            + f"#reward-{reward.kick_id}"
+        )
+        assert reward_url in images_panel
+        assert "Catdet Reward" in images_panel
+        assert "Badge" in images_panel
 
     def test_category_detail_tabs_are_server_rendered_for_no_javascript(
         self,

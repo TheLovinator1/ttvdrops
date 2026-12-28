@@ -9,38 +9,63 @@
                 <li aria-current="page">{{ org.name }}</li>
             </ol>
         </nav>
-        <div class="detail-header">
+        <div class="detail-header organization-hero">
             <div class="detail-media">
                 {% if org.logo_url %}
                     <img src="{{ org.logo_url }}"
-                         alt="{{ org.name }} logo"
-                         width="200"
-                         height="200"
+                         alt="Logo for {{ org.name }}"
+                         width="160"
+                         height="160"
                          loading="lazy" />
                 {% endif %}
             </div>
             <div class="detail-body">
                 <h1>{{ org.name }}</h1>
-                {% if org.restricted %}<p><strong>Restricted</strong></p>{% endif %}
-                {% if org.url %}<p><a href="{{ org.url }}">{{ org.url }}</a></p>{% endif %}
-                <dl>
-                    <dt>ID</dt>
-                    <dd>
-                        {{ org.kick_id }}
-                    </dd>
-                    <dt>Added</dt>
-                    <dd>
-                        <time datetime="{{ org.added_at|date:'c' }}"
-                              title="{{ org.added_at|date:'DATETIME_FORMAT' }}">{{ org.added_at|date:"M d, Y" }}</time>
-                        <small>({{ org.added_at|timesince }} ago)</small>
-                    </dd>
-                    <dt>Updated</dt>
-                    <dd>
-                        <time datetime="{{ org.updated_at|date:'c' }}"
-                              title="{{ org.updated_at|date:'DATETIME_FORMAT' }}">{{ org.updated_at|date:"M d, Y" }}</time>
-                        <small>({{ org.updated_at|timesince }} ago)</small>
-                    </dd>
-                </dl>
+                <p>{{ org_summary }}</p>
+                <p class="campaign-hero-meta">
+                    <span>Kick organization</span>
+                    {% if org.restricted %}
+                        <span>·</span>
+                        <span class="badge">Restricted</span>
+                    {% endif %}
+                    {% if campaigns %}
+                        <span>·</span>
+                        <span>
+                            Active: <data value="{{ campaign_stats.active }}">{{ campaign_stats.active }}</data>
+                        </span>
+                        <span>·</span>
+                        <span>
+                            Upcoming: <data value="{{ campaign_stats.upcoming }}">{{ campaign_stats.upcoming }}</data>
+                        </span>
+                        <span>·</span>
+                        <span>
+                            Expired: <data value="{{ campaign_stats.expired }}">{{ campaign_stats.expired }}</data>
+                        </span>
+                    {% endif %}
+                </p>
+                <footer class="detail-links" aria-label="Links">
+                    <div class="detail-links-grid">
+                        {% if org.url %}
+                            <div>
+                                <div class="detail-links-title">External</div>
+                                <div>
+                                    <a href="{{ org.url }}"
+                                       target="_blank"
+                                       rel="noopener"
+                                       title="Official website for {{ org.name }}">[website]</a>
+                                </div>
+                            </div>
+                        {% endif %}
+                        <div>
+                            <div class="detail-links-title">Developer</div>
+                            <div>
+                                <a class="bracket-link"
+                                   href="{% url 'api-v1:kick-api-v1_get_organization' org.kick_id %}"
+                                   title="Kick organization API">API</a>
+                            </div>
+                        </div>
+                    </div>
+                </footer>
             </div>
         </div>
     </header>
@@ -67,110 +92,11 @@
          aria-labelledby="campaign-tab"
          {% if selected_tab != "campaign" %}hidden{% endif %}>
         <section aria-labelledby="campaigns-heading">
-            <h3 id="campaigns-heading">Campaigns</h3>
+            <h3 id="campaigns-heading">Campaigns by {{ org.name }}</h3>
             {% if campaigns %}
-                <div id="organization-campaigns-list">
+                <div id="organization-campaigns-list" class="game-campaign-list">
                     {% for campaign in campaigns_pagination.page %}
-                    <article>
-                        <header>
-                            <h4><a href="{% url 'kick:campaign_detail' campaign.kick_id %}">{{ campaign.name }}</a></h4>
-                            <p>
-                                <small>
-                                    {% if campaign.category %}
-                                        Game: <a href="{% url 'kick:game_detail' campaign.category.kick_id %}">{{ campaign.category.name }}</a> ·
-                                    {% endif %}
-                                    Status: {{ campaign.status }}
-                                </small>
-                            </p>
-                        </header>
-                        <div class="media-row">
-                            <div class="media">
-                                {% if campaign.image_url %}
-                                    <img src="{{ campaign.image_url }}"
-                                         width="200"
-                                         height="200"
-                                         alt="{{ campaign.name }} image" />
-                                {% else %}
-                                    <small>No image</small>
-                                {% endif %}
-                            </div>
-                            <div class="body">
-                                <dl>
-                                    {% if campaign.starts_at %}
-                                        <dt>Starts</dt>
-                                        <dd>
-                                            <time datetime="{{ campaign.starts_at|date:'c' }}"
-                                                  title="{{ campaign.starts_at|date:'DATETIME_FORMAT' }}">{{ campaign.starts_at|date:"M d, Y H:i" }}</time>
-                                            {% if campaign.starts_at < now %}(started {{ campaign.starts_at|timesince }} ago){% else %}(in {{ campaign.starts_at|timeuntil }}){% endif %}
-                                        </dd>
-                                    {% endif %}
-                                    {% if campaign.ends_at %}
-                                        <dt>Ends</dt>
-                                        <dd>
-                                            <time datetime="{{ campaign.ends_at|date:'c' }}"
-                                                  title="{{ campaign.ends_at|date:'DATETIME_FORMAT' }}">{{ campaign.ends_at|date:"M d, Y H:i" }}</time>
-                                            {% if campaign.ends_at < now %}(ended {{ campaign.ends_at|timesince }} ago){% else %}(in {{ campaign.ends_at|timeuntil }}){% endif %}
-                                        </dd>
-                                    {% endif %}
-                                    {% if campaign.duration %}
-                                        <dt>Duration</dt>
-                                        <dd>
-                                            {{ campaign.duration }}
-                                        </dd>
-                                    {% endif %}
-                                    {% if campaign.rule_name %}
-                                        <dt>Rule</dt>
-                                        <dd>
-                                            {{ campaign.rule_name }}
-                                        </dd>
-                                    {% endif %}
-                                </dl>
-                                {% if campaign.connect_url %}
-                                    <p><a href="{{ campaign.connect_url }}">Connect account</a></p>
-                                {% endif %}
-                                <h5>Participating channels</h5>
-                                {% if campaign.channels.all %}
-                                    <ul>
-                                        {% for channel in campaign.channels.all|slice:":5" %}
-                                            <li>
-                                                {% if channel.user %}
-                                                    <a href="{{ channel.channel_url }}">{{ channel.user.username }}</a>
-                                                {% else %}
-                                                    <a href="{{ channel.channel_url }}">{{ channel.slug }}</a>
-                                                {% endif %}
-                                            </li>
-                                        {% endfor %}
-                                        {% if campaign.channels.count > 5 %}
-                                            <li><em>... and {{ campaign.channels.count|add:"-5" }} more</em></li>
-                                        {% endif %}
-                                    </ul>
-                                {% else %}
-                                    {% if campaign.category %}
-                                        <p><a href="{{ campaign.category.kick_url }}">{{ campaign.category.name }}</a> is game wide.</p>
-                                    {% else %}
-                                        <p>Channel wide.</p>
-                                    {% endif %}
-                                {% endif %}
-                                {% if campaign.merged_rewards %}
-                                    <h5>Rewards</h5>
-                                    <ul>
-                                        {% for reward in campaign.merged_rewards %}
-                                            <li>
-                                                {% if reward.image_best_url %}
-                                                    <img src="{{ reward.image_best_url }}"
-                                                         alt="{{ reward.name }}"
-                                                         width="56"
-                                                         height="56" />
-                                                {% endif %}
-                                                {{ reward.name }} ({{ reward.required_units }} min)
-                                                {% if reward.in_app_reward_type_label %}- {{ reward.in_app_reward_type_label }}{% endif %}
-                                            </li>
-                                        {% endfor %}
-                                    </ul>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </article>
+                        {% include "kick/includes/campaign_card.html" with campaign=campaign show_category=True %}
                     {% endfor %}
                 </div>
                 {% include "includes/pagination_nav.html" with pagination=campaigns_pagination infinite_target="organization-campaigns-list" aria_label="Organization campaigns pagination" %}
@@ -185,6 +111,24 @@
          {% if selected_tab != "json" %}hidden{% endif %}>
         <section aria-labelledby="technical-heading">
             <h3 id="technical-heading">Technical details</h3>
+            <dl class="technical-meta">
+                <dt>Kick ID</dt>
+                <dd><code>{{ org.kick_id }}</code></dd>
+                <dt>Added</dt>
+                <dd>
+                    <time datetime="{{ org.added_at|date:'c' }}"
+                          title="{{ org.added_at|date:'DATETIME_FORMAT' }}">{{ org.added_at|date:"M d, Y H:i" }}</time>
+                </dd>
+                <dt>Last updated</dt>
+                <dd>
+                    <time datetime="{{ org.updated_at|date:'c' }}"
+                          title="{{ org.updated_at|date:'DATETIME_FORMAT' }}">{{ org.updated_at|date:"M d, Y H:i" }}</time>
+                </dd>
+                {% if org.restricted %}
+                    <dt>Restricted</dt>
+                    <dd>Yes</dd>
+                {% endif %}
+            </dl>
             <pre><code>{{ technical_details_json }}</code></pre>
         </section>
     </div>

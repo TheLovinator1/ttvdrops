@@ -565,3 +565,83 @@ def test_sunkwibot_reward_campaign_accepts_live_channels() -> None:
     assert campaign.unlock_requirements is not None
     assert campaign.unlock_requirements.event_trigger_goal == 0
     assert campaign.unlock_requirements.turbo_subs_goal == 0
+
+
+def test_sunkwibot_reward_campaign_accepts_new_flat_format() -> None:
+    """Newer rewards.json snapshots use camelCase Url fields and flat rewards."""
+    campaign = SunkwiBotRewardCampaignSchema.model_validate({
+        "aboutUrl": "https://example.com/redeem",
+        "brand": "Mojang",
+        "changedAt": "2026-12-01T17:00:01.454Z",
+        "endAt": "2026-12-15T05:59:59.999Z",
+        "externalUrl": "https://example.com/redeem",
+        "firstSeenAt": "2026-12-01T17:00:01.454Z",
+        "game": {"id": "27471", "name": "Minecraft"},
+        "groups": [
+            {
+                "categories": [{"id": "27471", "name": "Minecraft"}],
+                "id": "group-1",
+                "repeat": None,
+                "requirement": {
+                    "requiredEvents": 0,
+                    "requiredMinutes": 5,
+                    "requiredSubs": 0,
+                    "requiredTurboSubs": 0,
+                },
+                "rewardIds": ["reward-1"],
+            },
+        ],
+        "id": "reward-campaign-2",
+        "imageUrl": "https://example.com/reward-campaign.png",
+        "instructions": "",
+        "isSitewide": False,
+        "name": "Tubbo's WatchTime",
+        "redemptionUrlParam": "code",
+        "requirement": {
+            "requiredEvents": None,
+            "requiredMinutes": 5,
+            "requiredSubs": 0,
+            "requiredTurboSubs": None,
+        },
+        "rewards": [
+            {
+                "bannerUrl": "https://example.com/banner.png",
+                "earnableUntil": "2026-12-15T05:59:59.999Z",
+                "id": "reward-1",
+                "name": "Test Cape",
+                "redemptionInstructions": "Redeem on the Mojang website.",
+                "redemptionUrl": "https://example.com/redeem/cape",
+                "thumbnailUrl": "https://example.com/thumbnail.png",
+            },
+        ],
+        "startAt": "2026-12-01T17:00:00.000Z",
+        "status": "ACTIVE",
+        "summary": "Watch 5 minutes of Minecraft gameplay!",
+        "version": 1,
+        "webUrl": "https://example.com/campaign",
+    })
+
+    assert campaign.twitch_id == "reward-campaign-2"
+    assert campaign.about_url == "https://example.com/redeem"
+    assert campaign.external_url == "https://example.com/redeem"
+    assert campaign.starts_at == "2026-12-01T17:00:00.000Z"
+    assert campaign.ends_at == "2026-12-15T05:59:59.999Z"
+    assert campaign.reward_value_url_param == "code"
+    assert campaign.reward_groups is not None
+    assert len(campaign.reward_groups) == 1
+    assert campaign.image is not None
+    assert campaign.image.image1x_url == "https://example.com/reward-campaign.png"
+    assert campaign.unlock_requirements is not None
+    assert campaign.unlock_requirements.minute_watched_goal == 5
+    assert campaign.unlock_requirements.subs_goal == 0
+    assert campaign.unlock_requirements.event_trigger_goal is None
+    assert campaign.unlock_requirements.turbo_subs_goal is None
+
+    assert len(campaign.rewards) == 1
+    reward = campaign.rewards[0]
+    assert reward.twitch_id == "reward-1"
+    assert reward.banner_image is not None
+    assert reward.banner_image.image1x_url == "https://example.com/banner.png"
+    assert reward.thumbnail_image is not None
+    assert reward.thumbnail_image.image1x_url == "https://example.com/thumbnail.png"
+    assert reward.redemption_url == "https://example.com/redeem/cape"

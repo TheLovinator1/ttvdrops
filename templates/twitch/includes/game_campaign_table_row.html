@@ -1,0 +1,60 @@
+{% load image_tags %}
+<tr>
+    <td>
+        {% if campaign.image_best_url %}
+            <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">
+                {% picture campaign.image_best_url alt="Image for "|add:campaign.clean_name width=120 %}
+            </a>
+        {% endif %}
+    </td>
+    <td>
+        <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
+        {% if campaign.description %}
+            <br />
+            <small>{{ campaign.description|truncatewords:30|linebreaksbr }}</small>
+        {% endif %}
+        {% if campaign.time_based_drops.all %}
+            <div class="benefit-chip-list">
+                {% for benefit in campaign.sorted_benefits %}
+                    <span class="benefit-chip">
+                        {% if benefit.image_best_url or benefit.image_asset_url %}
+                            {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=48 height=48 css_class="benefit-thumb" %}
+                        {% endif %}
+                        <span>{{ benefit.name }}</span>
+                    </span>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </td>
+    <td>
+        {% if date_mode == "active" %}
+            <time datetime="{{ campaign.end_at|date:'c' }}"
+                  title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">Ends in {{ campaign.end_at|timeuntil }}</time>
+        {% elif date_mode == "upcoming" %}
+            <time datetime="{{ campaign.start_at|date:'c' }}"
+                  title="{{ campaign.start_at|date:'DATETIME_FORMAT' }}">Starts in {{ campaign.start_at|timeuntil }}</time>
+        {% else %}
+            <time datetime="{{ campaign.end_at|date:'c' }}"
+                  title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|timesince }} ago</time>
+        {% endif %}
+    </td>
+    <td>
+        {% if campaign.details_url and campaign.details_url == campaign.account_link_url %}
+            <a href="{{ campaign.details_url }}"
+               target="_blank"
+               rel="noopener">Details / Connect</a>
+        {% else %}
+            {% if campaign.details_url %}
+                <a href="{{ campaign.details_url }}"
+                   target="_blank"
+                   rel="noopener">Details</a>
+            {% endif %}
+            {% if campaign.account_link_url %}
+                {% if campaign.details_url %} | {% endif %}
+                <a href="{{ campaign.account_link_url }}"
+                   target="_blank"
+                   rel="noopener">Connect</a>
+            {% endif %}
+        {% endif %}
+    </td>
+</tr>

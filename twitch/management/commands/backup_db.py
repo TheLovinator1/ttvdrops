@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Protocol
 
+from django.apps import apps
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
@@ -25,10 +26,17 @@ class SupportsStr(Protocol):
     def __str__(self) -> str: ...
 
 
-class Command(BaseCommand):
-    """Create a compressed SQL dump of the Twitch and Kick dataset tables."""
+DATASET_TABLE_PREFIXES: tuple[str, ...] = (
+    "twitch_",
+    "kick_",
+    "chzzk_",
+)
 
-    help = "Create a compressed SQL dump of the Twitch and Kick dataset tables."
+
+class Command(BaseCommand):
+    """Create a compressed SQL dump of the public dataset tables."""
+
+    help = "Create a compressed SQL dump of the public dataset tables."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         """Define arguments for the backup command."""
@@ -66,13 +74,10 @@ class Command(BaseCommand):
         timestamp: str = timezone.localtime(timezone.now()).strftime("%Y%m%d-%H%M%S")
         output_path: Path = output_dir / f"{prefix}-{timestamp}.sql.zst"
 
-        allowed_tables = sorted({
-            *_get_allowed_tables("twitch_"),
-            *_get_allowed_tables("kick_"),
-        })
+        allowed_tables = _get_dataset_tables()
         if not allowed_tables:
             self.stdout.write(
-                self.style.WARNING("No twitch or kick tables found to back up."),
+                self.style.WARNING("No dataset tables found to back up."),
             )
             return
 
@@ -96,6 +101,34 @@ class Command(BaseCommand):
         )
         self.stdout.write(self.style.SUCCESS(f"JSON backup created: {json_path}"))
         self.stdout.write(self.style.SUCCESS(f"Included tables: {len(allowed_tables)}"))
+
+
+def _get_pghistory_tables() -> set[str]:
+    """Fetch all pghistory event and context table names.
+
+    Returns:
+        Set of pghistory table names to exclude from datasets.
+    """
+    tables: set[str] = {"pghistory_context"}
+    for model in apps.get_models():
+        event_model = getattr(model, "pgh_event_model", None)
+        if event_model is not None:
+            tables.add(event_model._meta.db_table)  # ruff:ignore[private-member-access]
+    return tables
+
+
+def _get_dataset_tables() -> list[str]:
+    """Fetch all public dataset tables, excluding pghistory tables.
+
+    Returns:
+        Sorted list of table names containing public drop and campaign data.
+    """
+    excluded_tables = _get_pghistory_tables()
+    tables: set[str] = set()
+    for prefix in DATASET_TABLE_PREFIXES:
+        tables.update(_get_allowed_tables(prefix))
+
+    return sorted(table for table in tables if table not in excluded_tables)
 
 
 def _get_allowed_tables(prefix: str) -> list[str]:

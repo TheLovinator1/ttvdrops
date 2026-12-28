@@ -414,7 +414,7 @@ Requires `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` environment variables to 
 
 ### Create a DB backup
 
-Create a zstd-compressed SQL dump (only `twitch_` tables) in the datasets directory:
+Create a zstd-compressed SQL and JSON dump of the platform dataset tables (`twitch_`, `kick_`, and `chzzk_`, excluding pghistory event tables) in the datasets directory:
 
 ```bash
 uv run python manage.py backup_db

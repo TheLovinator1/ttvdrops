@@ -19,6 +19,8 @@ from django.test import TestCase
 
 from twitch.management.commands.import_twitch_drops_api import Command
 from twitch.models import Channel
+from twitch.models import ChatBadge
+from twitch.models import ChatBadgeSet
 from twitch.models import DropBenefit
 from twitch.models import DropBenefitEdge
 from twitch.models import DropCampaign
@@ -27,6 +29,7 @@ from twitch.models import Game
 from twitch.models import Organization
 from twitch.models import Reward
 from twitch.models import RewardCampaign
+from twitch.models import RewardCampaignGroup
 from twitch.models import TimeBasedDrop
 from twitch.schemas import SunkwiBotDropCampaignACLSchema
 
@@ -204,15 +207,18 @@ class MockHttpxClient:
         self,
         drops_data: list[dict] | dict,
         rewards_data: list[dict] | dict,
+        badges_data: list[dict] | dict | None = None,
     ) -> None:
         """Initialise with data for each endpoint.
 
         Args:
             drops_data: Data to return for the drops URL.
             rewards_data: Data to return for the rewards URL.
+            badges_data: Data to return for the badges URL.
         """
         self.drops_data = drops_data
         self.rewards_data = rewards_data
+        self.badges_data = badges_data
 
     def get(self, url: str) -> MockResponse:
         """Return canned data based on the URL.
@@ -230,6 +236,10 @@ class MockHttpxClient:
             return MockResponse(self.drops_data)
         if "rewards.json" in url:
             return MockResponse(self.rewards_data)
+        if "badges.json" in url:
+            return MockResponse(
+                self.badges_data if self.badges_data is not None else [],
+            )
         msg = f"Unexpected URL: {url}"
         raise ValueError(msg)
 
@@ -1689,3 +1699,1052 @@ class HistoricalImportTests(TestCase):
 
         labels = [call.kwargs["label"] for call in mock_import.call_args_list]
         assert labels == ["drops@02dabf1", "drops@ddddddd"]
+
+
+@pytest.mark.no_zeal
+class NewRewardsFormatTests(TestCase):
+    """Tests for importing the newer flat rewards.json schema."""
+
+    drops_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/drops.json"
+    )
+    rewards_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/rewards.json"
+    )
+
+    @patch("httpx.Client")
+    def test_import_new_rewards_format(self, mock_client: MagicMock) -> None:
+        """New camelCase Url fields and flat reward image URLs import correctly."""
+        Game.objects.create(
+            twitch_id="27471",
+            display_name="Minecraft",
+            name="Minecraft",
+        )
+        new_rewards = [
+            {
+                "aboutUrl": "https://example.com/redeem",
+                "brand": "Mojang",
+                "changedAt": "2026-12-01T17:00:01.454Z",
+                "endAt": "2026-12-15T05:59:59.999Z",
+                "externalUrl": "https://example.com/redeem",
+                "firstSeenAt": "2026-12-01T17:00:01.454Z",
+                "game": {"id": "27471", "name": "Minecraft", "slug": "minecraft"},
+                "groups": [
+                    {
+                        "categories": [
+                            {
+                                "boxArtUrl": "https://static-cdn.jtvnw.net/ttv-boxart/999-120x160.jpg",
+                                "id": "999",
+                                "name": "New Category",
+                                "slug": "new-category",
+                            },
+                        ],
+                        "id": "group-1",
+                        "requirement": {"requiredMinutes": 5, "requiredSubs": 0},
+                        "rewardIds": ["reward-new-1"],
+                    },
+                ],
+                "id": "reward-campaign-new",
+                "imageUrl": "https://example.com/reward-campaign.png",
+                "instructions": "",
+                "isSitewide": False,
+                "name": "Tubbo's WatchTime",
+                "redemptionUrlParam": "",
+                "requirement": {
+                    "requiredEvents": None,
+                    "requiredMinutes": 5,
+                    "requiredSubs": 0,
+                    "requiredTurboSubs": None,
+                },
+                "rewards": [
+                    {
+                        "bannerUrl": "https://example.com/banner.png",
+                        "earnableUntil": "2026-12-15T05:59:59.999Z",
+                        "id": "reward-new-1",
+                        "name": "Test Cape",
+                        "redemptionInstructions": "Redeem on the Mojang website.",
+                        "redemptionUrl": "https://example.com/redeem/cape",
+                        "thumbnailUrl": "https://example.com/thumbnail.png",
+                    },
+                ],
+                "startAt": "2026-12-01T17:00:00.000Z",
+                "status": "ACTIVE",
+                "summary": "Watch 5 minutes of Minecraft gameplay!",
+                "version": 1,
+                "webUrl": "https://example.com/campaign",
+            },
+        ]
+        mock_client.return_value = MockHttpxClient(
+            drops_data=[],
+            rewards_data={
+                "campaigns": new_rewards,
+                "refreshedAt": "2026-12-27T00:00:00Z",
+            },
+        )
+
+        command = Command()
+        command._org_cache = {}
+        command._game_cache = {}
+        command._channel_cache = {}
+        command._benefit_cache = {}
+        command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            drops_only=False,
+            rewards_only=True,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+        )
+
+        campaign = RewardCampaign.objects.get(twitch_id="reward-campaign-new")
+        assert campaign.name == "Tubbo's WatchTime"
+        assert campaign.starts_at is not None
+        assert campaign.ends_at is not None
+        assert campaign.changed_at is not None
+        assert campaign.first_seen_at is not None
+        assert campaign.version == 1
+        assert campaign.web_url == "https://example.com/campaign"
+        assert campaign.unlock_required_minutes == 5
+        assert campaign.unlock_required_subs == 0
+        group = RewardCampaignGroup.objects.get(twitch_id="group-1")
+        assert group.reward_campaign == campaign
+        assert group.required_minutes == 5
+        assert group.required_subs == 0
+        assert list(
+            group.categories.values_list("twitch_id", flat=True),
+        ) == ["999"]
+        assert list(
+            group.rewards.values_list("twitch_id", flat=True),
+        ) == ["reward-new-1"]
+        assert campaign.image_url == "https://example.com/reward-campaign.png"
+        assert campaign.game is not None
+        assert campaign.game.twitch_id == "27471"
+        assert campaign.game.slug == "minecraft"
+
+        category_game = Game.objects.get(twitch_id="999")
+        assert category_game.display_name == "New Category"
+        assert category_game.slug == "new-category"
+        assert (
+            category_game.box_art == "https://static-cdn.jtvnw.net/ttv-boxart/999.jpg"
+        )
+
+        reward = Reward.objects.get(twitch_id="reward-new-1")
+        assert reward.reward_campaign == campaign
+        assert reward.banner_image_url == "https://example.com/banner.png"
+        assert reward.thumbnail_image_url == "https://example.com/thumbnail.png"
+        assert reward.redemption_url == "https://example.com/redeem/cape"
+        assert reward.earnable_until is not None
+
+
+@pytest.mark.no_zeal
+class NewDropsFormatTests(TestCase):
+    """Tests for importing the newer flat drops.json schema."""
+
+    drops_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/drops.json"
+    )
+    rewards_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/rewards.json"
+    )
+
+    @patch("httpx.Client")
+    def test_import_new_drops_format(  # ruff:ignore[too-many-statements]
+        self,
+        mock_client: MagicMock,
+    ) -> None:
+        """New flat campaigns with nested drops/benefits import correctly."""
+        new_drops = [
+            {
+                "accountLinkUrl": "https://example.com/link",
+                "channels": {
+                    "allowed": [
+                        {
+                            "displayName": "SomeStreamer",
+                            "id": "123456789",
+                            "login": "somestreamer",
+                        },
+                    ],
+                    "isRestricted": True,
+                },
+                "changedAt": "2026-12-13T20:00:02.026Z",
+                "description": "Watch Minecraft streams to earn rewards.",
+                "detailsUrl": "https://example.com/details",
+                "drops": [
+                    {
+                        "endAt": "2026-12-27T19:59:59.999Z",
+                        "eventTriggered": False,
+                        "id": "drop-new-1",
+                        "name": "Watch 30 Minutes",
+                        "repeat": None,
+                        "requiredMinutes": 30,
+                        "requiredSubs": 0,
+                        "requiresDropIds": ["prereq-drop-1"],
+                        "rewards": [
+                            {
+                                "claimLimit": 1,
+                                "game": {"id": "27471", "name": "Minecraft"},
+                                "id": "benefit-new-1",
+                                "imageUrl": "https://example.com/benefit.png",
+                                "isIosAvailable": False,
+                                "kind": "IN_GAME_ITEM",
+                                "name": "Test Cape",
+                                "owner": {
+                                    "id": "org-mojang",
+                                    "name": "Mojang",
+                                },
+                            },
+                        ],
+                        "startAt": "2026-12-13T20:00:00.000Z",
+                    },
+                    {
+                        "endAt": "2026-12-27T19:59:59.999Z",
+                        "eventTriggered": False,
+                        "id": "drop-new-2",
+                        "name": "Gift a Sub",
+                        "repeat": None,
+                        "requiredMinutes": 0,
+                        "requiredSubs": 1,
+                        "requiresDropIds": [],
+                        "rewards": [
+                            {
+                                "claimLimit": 1,
+                                "game": {"id": "27471", "name": "Minecraft"},
+                                "id": "benefit-new-2",
+                                "imageUrl": "https://example.com/benefit2.png",
+                                "isIosAvailable": True,
+                                "kind": "BADGE",
+                                "name": "Test Badge",
+                                "owner": {
+                                    "id": "org-mojang",
+                                    "name": "Mojang",
+                                },
+                            },
+                        ],
+                        "startAt": "2026-12-13T20:00:00.000Z",
+                    },
+                ],
+                "endAt": "2026-12-27T19:59:59.999Z",
+                "firstSeenAt": "2026-12-13T12:04:02.378Z",
+                "game": {
+                    "boxArtUrl": "https://static-cdn.jtvnw.net/ttv-boxart/27471_IGDB-120x160.jpg",
+                    "id": "27471",
+                    "name": "Minecraft",
+                    "slug": "minecraft",
+                },
+                "id": "campaign-new-1",
+                "imageUrl": "https://example.com/campaign.png",
+                "name": "Minecraft Drops",
+                "owner": {"id": "org-mojang", "name": "Mojang"},
+                "startAt": "2026-12-13T20:00:00.000Z",
+                "status": "ACTIVE",
+                "version": 2,
+                "webUrl": "https://example.com/campaign",
+            },
+        ]
+
+        mock_client.return_value = MockHttpxClient(
+            drops_data={"campaigns": new_drops, "refreshedAt": "2026-12-27T00:00:00Z"},
+            rewards_data=[],
+        )
+
+        command = Command()
+        command._org_cache = {}
+        command._game_cache = {}
+        command._channel_cache = {}
+        command._benefit_cache = {}
+        command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            drops_only=True,
+            rewards_only=False,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+        )
+
+        game = Game.objects.get(twitch_id="27471")
+        assert game.display_name == "Minecraft"
+        assert game.slug == "minecraft"
+        assert game.box_art == "https://static-cdn.jtvnw.net/ttv-boxart/27471_IGDB.jpg"
+
+        campaign = DropCampaign.objects.get(twitch_id="campaign-new-1")
+        assert campaign.name == "Minecraft Drops"
+        assert campaign.description == "Watch Minecraft streams to earn rewards."
+        assert campaign.details_url == "https://example.com/details"
+        assert campaign.account_link_url == "https://example.com/link"
+        assert campaign.image_url == "https://example.com/campaign.png"
+        assert campaign.api_status == "ACTIVE"
+        assert campaign.changed_at is not None
+        assert campaign.first_seen_at is not None
+        assert campaign.version == 2
+        assert campaign.web_url == "https://example.com/campaign"
+        assert campaign.game == game
+        assert campaign.owner is not None
+        assert campaign.owner.twitch_id == "org-mojang"
+        assert campaign.allow_is_enabled is True
+        assert list(campaign.allow_channels.values_list("twitch_id", flat=True)) == [
+            "123456789",
+        ]
+        channel = Channel.objects.get(twitch_id="123456789")
+        assert channel.name == "somestreamer"
+
+        drop = TimeBasedDrop.objects.get(twitch_id="drop-new-1")
+        assert drop.campaign == campaign
+        assert drop.name == "Watch 30 Minutes"
+        assert drop.required_minutes_watched == 30
+        assert drop.required_subs == 0
+        assert drop.requires_drop_ids == ["prereq-drop-1"]
+        assert drop.event_triggered is False
+
+        sub_drop = TimeBasedDrop.objects.get(twitch_id="drop-new-2")
+        assert sub_drop.required_subs == 1
+
+        benefit = DropBenefit.objects.get(twitch_id="benefit-new-1")
+        assert benefit.name == "Test Cape"
+        assert benefit.image_asset_url == "https://example.com/benefit.png"
+        assert benefit.entitlement_limit == 1
+        assert benefit.distribution_type == "DIRECT_ENTITLEMENT"
+        assert benefit.kind == "IN_GAME_ITEM"
+        assert benefit.is_ios_available is False
+        assert benefit.game == game
+        assert benefit.owner_organization == campaign.owner
+        assert DropBenefitEdge.objects.filter(drop=drop, benefit=benefit).exists()
+
+        badge = DropBenefit.objects.get(twitch_id="benefit-new-2")
+        assert badge.is_ios_available is True
+        assert badge.distribution_type == "BADGE"
+
+    @patch("httpx.Client")
+    def test_new_drops_unrestricted_channels(self, mock_client: MagicMock) -> None:
+        """An unrestricted campaign maps to isEnabled=False like old snapshots."""
+        new_drops = [
+            {
+                "accountLinkUrl": "",
+                "channels": {"allowed": [], "isRestricted": False},
+                "description": "",
+                "detailsUrl": "",
+                "drops": [],
+                "endAt": "2026-12-27T19:59:59.999Z",
+                "firstSeenAt": "2026-12-13T12:04:02.378Z",
+                "game": {
+                    "boxArtUrl": "https://static-cdn.jtvnw.net/ttv-boxart/27471_IGDB-120x160.jpg",
+                    "id": "27471",
+                    "name": "Minecraft",
+                    "slug": "minecraft",
+                },
+                "id": "campaign-new-2",
+                "imageUrl": "https://example.com/campaign.png",
+                "name": "Open Campaign",
+                "owner": {"id": "org-mojang", "name": "Mojang"},
+                "startAt": "2026-12-13T20:00:00.000Z",
+                "status": "ACTIVE",
+                "version": 1,
+                "webUrl": None,
+            },
+        ]
+        mock_client.return_value = MockHttpxClient(
+            drops_data={"campaigns": new_drops},
+            rewards_data=[],
+        )
+
+        command = Command()
+        command._org_cache = {}
+        command._game_cache = {}
+        command._channel_cache = {}
+        command._benefit_cache = {}
+        command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            drops_only=True,
+            rewards_only=False,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+        )
+
+        campaign = DropCampaign.objects.get(twitch_id="campaign-new-2")
+        assert campaign.allow_is_enabled is False
+        assert campaign.allow_channels.count() == 0
+
+
+@pytest.mark.no_zeal
+class MergeBackfillTests(TestCase):
+    """Tests for fill-empty merge behavior across schema versions."""
+
+    drops_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/drops.json"
+    )
+    rewards_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/rewards.json"
+    )
+
+    @patch("httpx.Client")
+    def test_merge_backfills_reward_campaign_game(self, mock_client: MagicMock) -> None:
+        """--merge should fill a missing game link from the newer rewards format."""
+        game = Game.objects.create(
+            twitch_id="27471",
+            display_name="Minecraft",
+            name="Minecraft",
+        )
+        campaign = RewardCampaign.objects.create(
+            twitch_id="reward-campaign-game",
+            name="Tubbo's WatchTime",
+            brand="Mojang",
+            summary="Existing summary",
+        )
+        assert campaign.game is None
+
+        new_rewards = [
+            {
+                "aboutUrl": "https://example.com/redeem",
+                "brand": "Mojang",
+                "endAt": "2026-12-15T05:59:59.999Z",
+                "externalUrl": "https://example.com/redeem",
+                "game": {"id": "27471", "name": "Minecraft"},
+                "groups": [],
+                "id": "reward-campaign-game",
+                "imageUrl": "https://example.com/reward-campaign.png",
+                "instructions": "",
+                "isSitewide": False,
+                "name": "Tubbo's WatchTime",
+                "redemptionUrlParam": "",
+                "requirement": None,
+                "rewards": [],
+                "startAt": "2026-12-01T17:00:00.000Z",
+                "status": "ACTIVE",
+                "summary": "Existing summary",
+                "version": 1,
+                "webUrl": None,
+            },
+        ]
+        mock_client.return_value = MockHttpxClient(
+            drops_data=[],
+            rewards_data={"campaigns": new_rewards},
+        )
+
+        command = Command()
+        command._org_cache = {}
+        command._game_cache = {}
+        command._channel_cache = {}
+        command._benefit_cache = {}
+        command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            drops_only=False,
+            rewards_only=True,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+            merge=True,
+        )
+
+        campaign.refresh_from_db()
+        assert campaign.game == game
+        assert campaign.summary == "Existing summary"
+
+
+@pytest.mark.no_zeal
+class EmptyValuePreservationTests(TestCase):
+    """Tests that empty/None incoming values never erase existing data."""
+
+    drops_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/drops.json"
+    )
+    rewards_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/rewards.json"
+    )
+
+    @patch("httpx.Client")
+    def test_sparse_new_drops_preserves_existing_data(
+        self,
+        mock_client: MagicMock,
+    ) -> None:
+        """Missing/empty fields in new drops data must not clear old values."""
+        game = Game.objects.create(
+            twitch_id="27471",
+            display_name="Minecraft",
+            name="Minecraft",
+            box_art="https://example.com/old-boxart.png",
+        )
+        org = Organization.objects.create(twitch_id="org-mojang", name="Mojang")
+        start = datetime(2026, 12, 1, tzinfo=UTC)
+        end = datetime(2026, 12, 31, tzinfo=UTC)
+        campaign = DropCampaign.objects.create(
+            twitch_id="campaign-sparse",
+            name="Old Campaign",
+            description="Old description",
+            details_url="https://old/details",
+            account_link_url="https://old/link",
+            image_url="https://old/campaign.png",
+            api_status="ACTIVE",
+            event_based_drops=[{"id": "old-event"}],
+            allow_is_enabled=True,
+            owner=org,
+            game=game,
+            start_at=start,
+            end_at=end,
+        )
+        drop = TimeBasedDrop.objects.create(
+            twitch_id="drop-sparse",
+            campaign=campaign,
+            name="Old Drop",
+            required_minutes_watched=60,
+            required_subs=3,
+            precondition_drops=["old-prereq"],
+            event_triggered=True,
+            requires_drop_ids=["old-requires"],
+            repeat=True,
+            start_at=start,
+            end_at=end,
+        )
+        benefit = DropBenefit.objects.create(
+            twitch_id="benefit-sparse",
+            name="Old Benefit",
+            image_asset_url="https://old/benefit.png",
+            entitlement_limit=5,
+            is_ios_available=True,
+            distribution_type="EMOTE",
+            game=game,
+            owner_organization=org,
+        )
+        edge = DropBenefitEdge.objects.create(
+            drop=drop,
+            benefit=benefit,
+            entitlement_limit=4,
+        )
+
+        sparse_drops = [
+            {
+                "accountLinkUrl": "",
+                "description": "",
+                "detailsUrl": "",
+                "drops": [
+                    {
+                        "endAt": "2026-12-31T00:00:00.000Z",
+                        "id": "drop-sparse",
+                        "name": "",
+                        "repeat": None,
+                        "requiredMinutes": None,
+                        "requiredSubs": None,
+                        "requiresDropIds": [],
+                        "rewards": [
+                            {
+                                "id": "benefit-sparse",
+                                "imageUrl": "",
+                                "isIosAvailable": None,
+                                "kind": "UNKNOWN",
+                                "name": "",
+                            },
+                        ],
+                        "startAt": "2026-12-01T00:00:00.000Z",
+                    },
+                ],
+                "endAt": "2026-12-31T00:00:00.000Z",
+                "game": {
+                    "boxArtUrl": "",
+                    "id": "27471",
+                    "name": "Minecraft",
+                    "slug": "minecraft",
+                },
+                "id": "campaign-sparse",
+                "imageUrl": "",
+                "name": "Old Campaign",
+                "startAt": "2026-12-01T00:00:00.000Z",
+                "status": "ACTIVE",
+            },
+        ]
+        mock_client.return_value = MockHttpxClient(
+            drops_data={"campaigns": sparse_drops},
+            rewards_data=[],
+        )
+
+        command = Command()
+        command._org_cache = {}
+        command._game_cache = {}
+        command._channel_cache = {}
+        command._benefit_cache = {}
+        command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            drops_only=True,
+            rewards_only=False,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+            merge=True,
+        )
+
+        game.refresh_from_db()
+        campaign.refresh_from_db()
+        drop.refresh_from_db()
+        benefit.refresh_from_db()
+        edge.refresh_from_db()
+
+        assert game.box_art == "https://example.com/old-boxart.png"
+        assert campaign.description == "Old description"
+        assert campaign.details_url == "https://old/details"
+        assert campaign.account_link_url == "https://old/link"
+        assert campaign.image_url == "https://old/campaign.png"
+        assert campaign.event_based_drops == [{"id": "old-event"}]
+        assert campaign.allow_is_enabled is True
+        assert campaign.owner == org
+        assert drop.name == "Old Drop"
+        assert drop.required_minutes_watched == 60
+        assert drop.required_subs == 3
+        assert drop.precondition_drops == ["old-prereq"]
+        assert drop.requires_drop_ids == ["old-requires"]
+        assert drop.repeat is True
+        assert benefit.name == "Old Benefit"
+        assert benefit.image_asset_url == "https://old/benefit.png"
+        assert benefit.entitlement_limit == 5
+        assert benefit.is_ios_available is True
+        assert benefit.distribution_type == "EMOTE"
+        assert benefit.game == game
+        assert benefit.owner_organization == org
+        assert edge.entitlement_limit == 4
+
+    @patch("httpx.Client")
+    def test_sparse_new_rewards_preserves_existing_data(
+        self,
+        mock_client: MagicMock,
+    ) -> None:
+        """Missing/empty fields in new rewards data must not clear old values."""
+        game = Game.objects.create(
+            twitch_id="27471",
+            display_name="Minecraft",
+            name="Minecraft",
+        )
+        campaign = RewardCampaign.objects.create(
+            twitch_id="reward-sparse",
+            name="Old Reward Campaign",
+            brand="Mojang",
+            summary="Old summary",
+            instructions="Old instructions",
+            about_url="https://old/about",
+            external_url="https://old/external",
+            image_url="https://old/image.png",
+            reward_value_url_param="old-param",
+            status="ACTIVE",
+            is_sitewide=True,
+            game=game,
+        )
+        reward = Reward.objects.create(
+            twitch_id="reward-item-sparse",
+            reward_campaign=campaign,
+            name="Old Reward",
+            banner_image_url="https://old/banner.png",
+            thumbnail_image_url="https://old/thumb.png",
+            redemption_instructions="Old redeem instructions",
+            redemption_url="https://old/redeem",
+            earnable_until=datetime(2026, 12, 31, tzinfo=UTC),
+        )
+
+        sparse_rewards = [
+            {
+                "aboutUrl": "",
+                "brand": "Mojang",
+                "endAt": "2026-12-31T00:00:00.000Z",
+                "externalUrl": "",
+                "game": None,
+                "id": "reward-sparse",
+                "imageUrl": "",
+                "instructions": "",
+                "isSitewide": True,
+                "name": "Old Reward Campaign",
+                "redemptionUrlParam": "",
+                "requirement": None,
+                "rewards": [
+                    {
+                        "earnableUntil": None,
+                        "id": "reward-item-sparse",
+                        "name": "",
+                        "redemptionInstructions": "",
+                        "redemptionUrl": "",
+                    },
+                ],
+                "startAt": "2026-12-01T00:00:00.000Z",
+                "status": "ACTIVE",
+                "summary": "",
+                "version": 1,
+            },
+        ]
+        mock_client.return_value = MockHttpxClient(
+            drops_data=[],
+            rewards_data={"campaigns": sparse_rewards},
+        )
+
+        command = Command()
+        command._org_cache = {}
+        command._game_cache = {}
+        command._channel_cache = {}
+        command._benefit_cache = {}
+        command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            drops_only=False,
+            rewards_only=True,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+            merge=True,
+        )
+
+        campaign.refresh_from_db()
+        reward.refresh_from_db()
+
+        assert campaign.summary == "Old summary"
+        assert campaign.instructions == "Old instructions"
+        assert campaign.about_url == "https://old/about"
+        assert campaign.external_url == "https://old/external"
+        assert campaign.image_url == "https://old/image.png"
+        assert campaign.reward_value_url_param == "old-param"
+        assert campaign.game == game
+        assert reward.name == "Old Reward"
+        assert reward.banner_image_url == "https://old/banner.png"
+        assert reward.thumbnail_image_url == "https://old/thumb.png"
+        assert reward.redemption_instructions == "Old redeem instructions"
+        assert reward.redemption_url == "https://old/redeem"
+        assert reward.earnable_until == datetime(2026, 12, 31, tzinfo=UTC)
+
+    @patch("httpx.Client")
+    def test_merge_does_not_overwrite_existing_child_records(
+        self,
+        mock_client: MagicMock,
+    ) -> None:
+        """Merge mode should fill empties, not replace populated drop/benefit data."""
+        game = Game.objects.create(
+            twitch_id="merge-child-game",
+            display_name="Current Game Name",
+            name="Current Game Name",
+            slug="current-slug",
+            box_art="https://example.com/current-boxart.png",
+        )
+        campaign = DropCampaign.objects.create(
+            twitch_id="merge-child-campaign",
+            name="Current Campaign",
+            description="Current description",
+            game=game,
+            operation_names=["DropCampaignDetails"],
+        )
+        drop = TimeBasedDrop.objects.create(
+            twitch_id="merge-child-drop",
+            campaign=campaign,
+            name="Current Drop",
+            required_minutes_watched=90,
+            required_subs=2,
+            event_triggered=True,
+            requires_drop_ids=["current-prereq"],
+        )
+        benefit = DropBenefit.objects.create(
+            twitch_id="merge-child-benefit",
+            name="Current Benefit",
+            image_asset_url="https://example.com/current-benefit.png",
+            entitlement_limit=3,
+            is_ios_available=True,
+            distribution_type="BADGE",
+            kind="BADGE",
+        )
+        edge = DropBenefitEdge.objects.create(
+            drop=drop,
+            benefit=benefit,
+            entitlement_limit=3,
+        )
+        new_drops = [
+            {
+                "accountLinkUrl": "https://new/link",
+                "description": "New description",
+                "detailsUrl": "https://new/details",
+                "drops": [
+                    {
+                        "endAt": "2026-12-31T00:00:00.000Z",
+                        "eventTriggered": False,
+                        "id": "merge-child-drop",
+                        "name": "New Drop",
+                        "repeat": None,
+                        "requiredMinutes": 15,
+                        "requiredSubs": 0,
+                        "requiresDropIds": ["new-prereq"],
+                        "rewards": [
+                            {
+                                "claimLimit": 1,
+                                "id": "merge-child-benefit",
+                                "imageUrl": "https://example.com/new-benefit.png",
+                                "isIosAvailable": False,
+                                "kind": "UNKNOWN",
+                                "name": "New Benefit",
+                            },
+                        ],
+                        "startAt": "2026-12-01T00:00:00.000Z",
+                    },
+                ],
+                "endAt": "2026-12-31T00:00:00.000Z",
+                "game": {
+                    "boxArtUrl": "https://static-cdn.jtvnw.net/ttv-boxart/merge-child-game-120x160.jpg",
+                    "id": "merge-child-game",
+                    "name": "New Game Name",
+                    "slug": "new-slug",
+                },
+                "id": "merge-child-campaign",
+                "imageUrl": "https://example.com/new-campaign.png",
+                "name": "New Campaign",
+                "startAt": "2026-12-01T00:00:00.000Z",
+                "status": "ACTIVE",
+            },
+        ]
+        mock_client.return_value = MockHttpxClient(
+            drops_data={"campaigns": new_drops},
+            rewards_data=[],
+        )
+        command = Command()
+        command._org_cache = {}
+        command._game_cache = {}
+        command._channel_cache = {}
+        command._benefit_cache = {}
+        command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            drops_only=True,
+            rewards_only=False,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+            merge=True,
+        )
+        game.refresh_from_db()
+        campaign.refresh_from_db()
+        drop.refresh_from_db()
+        benefit.refresh_from_db()
+        edge.refresh_from_db()
+        assert game.display_name == "Current Game Name"
+        assert game.slug == "current-slug"
+        assert game.box_art == "https://example.com/current-boxart.png"
+        assert campaign.description == "Current description"
+        assert drop.name == "Current Drop"
+        assert drop.required_minutes_watched == 90
+        assert drop.required_subs == 2
+        assert drop.event_triggered is True
+        assert drop.requires_drop_ids == ["current-prereq"]
+        assert benefit.name == "Current Benefit"
+        assert benefit.image_asset_url == "https://example.com/current-benefit.png"
+        assert benefit.entitlement_limit == 3
+        assert benefit.is_ios_available is True
+        assert benefit.distribution_type == "BADGE"
+        assert benefit.kind == "BADGE"
+        assert edge.entitlement_limit == 3
+
+
+@pytest.mark.no_zeal
+class BadgesFormatTests(TestCase):
+    """Tests for importing SunkwiBOT badges.json data."""
+
+    drops_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/drops.json"
+    )
+    rewards_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/rewards.json"
+    )
+    badges_url = (
+        "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/badges.json"
+    )
+
+    @patch("httpx.Client")
+    def test_import_badges_archives_all_fields(
+        self,
+        mock_client: MagicMock,
+    ) -> None:
+        """Badges.json import should create badges with all structured fields."""
+        badges = [
+            {
+                "availability": {
+                    "cost": "FREE",
+                    "endAt": "2027-01-02T16:59:59.999Z",
+                    "event": {"title": "Pokemon Holiday Collection"},
+                    "evolvesFrom": {"setId": "pikachu", "versionId": "1"},
+                    "objectives": ["Watch 20 minutes across 3 days"],
+                    "removedAt": None,
+                    "startAt": "2026-12-10T18:00:00.000Z",
+                    "status": "ACTIVE",
+                    "watch": {"days": 3, "minutes": 20},
+                },
+                "changedAt": "2026-12-10T18:00:01.811Z",
+                "clickAction": "visit_url",
+                "clickUrl": "https://example.com/click",
+                "description": "A holiday badge.",
+                "firstSeenAt": "2026-12-10T18:00:00.000Z",
+                "imageUrl1x": "https://static-cdn.jtvnw.net/badges/v1/test/1",
+                "imageUrl2x": "https://static-cdn.jtvnw.net/badges/v1/test/2",
+                "imageUrl4x": "https://static-cdn.jtvnw.net/badges/v1/test/3",
+                "requirement": {
+                    "campaignId": "campaign-1",
+                    "campaignImageUrl": "https://example.com/campaign.png",
+                    "campaignName": "Pokemon Holiday Collection",
+                    "categories": [
+                        {
+                            "boxArtUrl": "https://static-cdn.jtvnw.net/ttv-boxart/13332-120x160.jpg",
+                            "id": "13332",
+                            "name": "Pokemon FireRed/LeafGreen",
+                        },
+                    ],
+                    "channelCount": 2,
+                    "channels": ["streamer_one", "streamer_two"],
+                    "collection": {"chestSize": 3, "completeAll": True},
+                    "endAt": "2027-03-02T06:00:00.000Z",
+                    "evolvesFrom": {"setId": "pichu", "versionId": "1"},
+                    "gameId": "13332",
+                    "gameName": "Pokemon FireRed/LeafGreen",
+                    "repeat": {"everyHours": 24, "times": 3},
+                    "requiredMinutes": 20,
+                    "requiredSubs": 2,
+                    "source": "DROPS",
+                    "startAt": "2026-12-10T18:00:00.000Z",
+                    "watchTimeOnly": False,
+                },
+                "setId": "holiday-badge",
+                "title": "Holiday Badge",
+                "version": 4,
+                "versionId": "1",
+                "webUrl": "https://ttv-alerts.com/badges/holiday-badge",
+            },
+        ]
+        mock_client.return_value = MockHttpxClient(
+            drops_data=[],
+            rewards_data=[],
+            badges_data={"badges": badges, "upcoming": []},
+        )
+
+        command = Command()
+        command._org_cache = {}
+        command._game_cache = {}
+        command._channel_cache = {}
+        command._benefit_cache = {}
+        command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            badges_url=self.badges_url,
+            drops_only=False,
+            rewards_only=False,
+            badges_only=True,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+        )
+
+        badge_set = ChatBadgeSet.objects.get(set_id="holiday-badge")
+        badge = ChatBadge.objects.get(badge_set=badge_set, badge_id="1")
+        assert badge.title == "Holiday Badge"
+        assert badge.description == "A holiday badge."
+        assert badge.click_action == "visit_url"
+        assert badge.click_url == "https://example.com/click"
+        assert badge.web_url == "https://ttv-alerts.com/badges/holiday-badge"
+        assert badge.version == 4
+        assert badge.first_seen_at is not None
+        assert badge.changed_at is not None
+        assert badge.availability_cost == "FREE"
+        assert badge.availability_status == "ACTIVE"
+        assert badge.availability_start_at is not None
+        assert badge.availability_end_at is not None
+        assert badge.availability_event_title == "Pokemon Holiday Collection"
+        assert badge.availability_objectives == ["Watch 20 minutes across 3 days"]
+        assert badge.availability_watch_days == 3
+        assert badge.availability_watch_minutes == 20
+        assert badge.availability_evolves_from_set_id == "pikachu"
+        assert badge.availability_evolves_from_version_id == "1"
+        assert badge.requirement_campaign_id == "campaign-1"
+        assert badge.requirement_campaign_name == "Pokemon Holiday Collection"
+        assert badge.requirement_campaign_image_url == (
+            "https://example.com/campaign.png"
+        )
+        assert badge.requirement_channel_count == 2
+        assert badge.requirement_channels == ["streamer_one", "streamer_two"]
+        assert badge.requirement_collection_chest_size == 3
+        assert badge.requirement_collection_complete_all is True
+        assert badge.requirement_evolves_from_set_id == "pichu"
+        assert badge.requirement_evolves_from_version_id == "1"
+        assert badge.requirement_game_id == "13332"
+        assert badge.requirement_game_name == "Pokemon FireRed/LeafGreen"
+        assert badge.requirement_repeat_every_hours == 24
+        assert badge.requirement_repeat_times == 3
+        assert badge.requirement_required_minutes == 20
+        assert badge.requirement_required_subs == 2
+        assert badge.requirement_source == "DROPS"
+        assert badge.requirement_watch_time_only is False
+        assert badge.requirement_categories == [
+            {
+                "id": "13332",
+                "name": "Pokemon FireRed/LeafGreen",
+                "boxArtUrl": "https://static-cdn.jtvnw.net/ttv-boxart/13332-120x160.jpg",
+            },
+        ]
+        game = Game.objects.get(twitch_id="13332")
+        assert game.display_name == "Pokemon FireRed/LeafGreen"
+        assert game.box_art == "https://static-cdn.jtvnw.net/ttv-boxart/13332.jpg"
+
+    @patch("httpx.Client")
+    def test_import_badges_updates_existing_instead_of_duplicating(
+        self,
+        mock_client: MagicMock,
+    ) -> None:
+        """Existing ChatBadge rows should be updated in place, not duplicated."""
+        existing_set = ChatBadgeSet.objects.create(set_id="bits")
+        existing_badge = ChatBadge.objects.create(
+            badge_set=existing_set,
+            badge_id="10000",
+            image_url_1x="https://example.com/old-1x.png",
+            image_url_2x="https://example.com/old-2x.png",
+            image_url_4x="https://example.com/old-4x.png",
+            title="Old Bits Badge",
+            description="Old description",
+            click_action="visit_url",
+            click_url="https://old.example.com/click",
+        )
+        badges = [
+            {
+                "availability": None,
+                "changedAt": "2026-12-10T18:00:01.811Z",
+                "clickAction": None,
+                "clickUrl": None,
+                "description": "New description",
+                "firstSeenAt": None,
+                "imageUrl1x": "https://example.com/old-1x.png",
+                "imageUrl2x": "https://example.com/old-2x.png",
+                "imageUrl4x": "https://example.com/old-4x.png",
+                "requirement": None,
+                "setId": "bits",
+                "title": "New Bits Badge",
+                "version": 2,
+                "versionId": "10000",
+                "webUrl": "https://ttv-alerts.com/badges/bits-10000",
+            },
+        ]
+        mock_client.return_value = MockHttpxClient(
+            drops_data=[],
+            rewards_data=[],
+            badges_data={"badges": badges, "upcoming": []},
+        )
+
+        command = Command()
+        command._org_cache = {}
+        command._game_cache = {}
+        command._channel_cache = {}
+        command._benefit_cache = {}
+        command.handle(
+            drops_url=self.drops_url,
+            rewards_url=self.rewards_url,
+            badges_url=self.badges_url,
+            drops_only=False,
+            rewards_only=False,
+            badges_only=True,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=True,
+        )
+
+        assert ChatBadgeSet.objects.filter(set_id="bits").count() == 1
+        assert ChatBadge.objects.count() == 1
+        existing_badge.refresh_from_db()
+        assert existing_badge.title == "New Bits Badge"
+        assert existing_badge.description == "New description"
+        assert existing_badge.web_url == "https://ttv-alerts.com/badges/bits-10000"
+        assert existing_badge.click_action == "visit_url"
+        assert existing_badge.click_url == "https://old.example.com/click"

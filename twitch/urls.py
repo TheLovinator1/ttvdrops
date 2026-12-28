@@ -170,6 +170,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
     ),
     # /twitch/stats/
     path("stats/", views.stats_view, name="stats"),
+    # /twitch/reward/<twitch_id>/
+    path(
+        "reward/<str:twitch_id>/",
+        views.reward_detail_view,
+        name="reward_detail",
+    ),
     # /twitch/rewards/no-game/
     path(
         "rewards/no-game/",

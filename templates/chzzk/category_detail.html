@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load image_tags %}
 {% block extra_head %}
     <link rel="alternate"
           type="application/rss+xml"
@@ -25,29 +26,41 @@
                 <li aria-current="page">{{ category_display }}</li>
             </ol>
         </nav>
-        <div class="detail-header">
+        <div class="detail-header category-hero">
             <div class="detail-media">
                 {% if latest_campaign.image_best_url %}
-                    <img class="chzzk-campaign-art"
-                         src="{{ latest_campaign.image_best_url }}"
-                         alt="{{ category_display }} artwork"
-                         width="180"
-                         loading="lazy" />
+                    {% picture latest_campaign.image_best_url alt="Artwork for "|add:category_display width=160 height=160 %}
                 {% else %}
                     <small>No image</small>
                 {% endif %}
             </div>
             <div class="detail-body">
                 <h1>{{ category_display }}</h1>
-                <p>
-                    <small>
-                        {{ category_type }}
-                        | {{ campaigns|length }} campaign{{ campaigns|length|pluralize }}
-                        | Active: <data value="{{ active_count }}">{{ active_count }}</data>
-                        | Upcoming: <data value="{{ upcoming_count }}">{{ upcoming_count }}</data>
-                        | Expired: <data value="{{ expired_count }}">{{ expired_count }}</data>
-                        | {{ reward_count }} reward{{ reward_count|pluralize }}
-                    </small>
+                <p>{{ category_summary }}</p>
+                <p class="campaign-hero-meta">
+                    <span>
+                        {% if category_type|lower == "game" %}
+                            Chzzk game
+                        {% else %}
+                            {{ category_type }} category
+                        {% endif %}
+                    </span>
+                    <span>·</span>
+                    <span>
+                        Active: <data value="{{ active_count }}">{{ active_count }}</data>
+                    </span>
+                    <span>·</span>
+                    <span>
+                        Upcoming: <data value="{{ upcoming_count }}">{{ upcoming_count }}</data>
+                    </span>
+                    <span>·</span>
+                    <span>
+                        Expired: <data value="{{ expired_count }}">{{ expired_count }}</data>
+                    </span>
+                    <span>·</span>
+                    <span>
+                        Rewards: <data value="{{ reward_count }}">{{ reward_count }}</data>
+                    </span>
                 </p>
                 <footer class="detail-links" aria-label="Links">
                     <div class="detail-links-grid">
@@ -65,6 +78,7 @@
                                    class="detail-links-help">(?)</a>
                             </div>
                             <div>
+                                Campaigns:
                                 <a href="{% url 'chzzk:campaign_feed' %}"
                                    title="RSS feed for all campaigns">[rss]</a>
                                 <a href="{% url 'chzzk:campaign_feed_atom' %}"
@@ -76,7 +90,9 @@
                         <div>
                             <div class="detail-links-title">Developer</div>
                             <div>
-                                <a href="{% url 'api-v1:chzzk-api-v1_list_campaigns' %}?category_type={{ category_type|urlencode }}&category_id={{ category_id|urlencode }}">[api]</a>
+                                <a class="bracket-link"
+                                   href="{% url 'api-v1:chzzk-api-v1_list_campaigns' %}?category_type={{ category_type|urlencode }}&category_id={{ category_id|urlencode }}"
+                                   title="Chzzk campaigns API">API</a>
                             </div>
                         </div>
                     </div>
@@ -84,6 +100,28 @@
             </div>
         </div>
     </header>
+    <div class="page-tabs" role="tablist" aria-label="Category sections">
+        <a class="page-tab"
+           id="campaign-tab"
+           role="tab"
+           aria-selected="{% if selected_tab == 'campaign' %}true{% else %}false{% endif %}"
+           aria-controls="campaign-panel"
+           href="{% querystring tab=None %}"
+           data-tab-target="campaign-panel"
+           data-tab-name="campaign">Campaigns</a>
+        <a class="page-tab"
+           id="images-tab"
+           role="tab"
+           aria-selected="{% if selected_tab == 'images' %}true{% else %}false{% endif %}"
+           aria-controls="images-panel"
+           href="{% querystring tab='images' %}"
+           data-tab-target="images-panel"
+           data-tab-name="images">Images{% if gallery_items %} ({{ gallery_items|length }}){% endif %}</a>
+    </div>
+    <div id="campaign-panel"
+         role="tabpanel"
+         aria-labelledby="campaign-tab"
+         {% if selected_tab != "campaign" %}hidden{% endif %}>
     <section aria-labelledby="campaign-history-heading">
         <h3 id="campaign-history-heading">Campaign history</h3>
         <p>
@@ -130,8 +168,8 @@
     {% if not selected_status or selected_status == "active" %}
         {% if active_campaigns %}
             <section aria-labelledby="active-campaigns-heading">
-                <h3 id="active-campaigns-heading">Active Campaigns (<data value="{{ active_campaigns|length }}">{{ active_campaigns|length }}</data>)</h3>
-                <div id="active-campaigns-list">
+                <h3 id="active-campaigns-heading">Active Campaigns</h3>
+                <div id="active-campaigns-list" class="game-campaign-list">
                     {% for campaign in active_campaigns_pagination.page %}
                         {% include "chzzk/includes/campaign_card.html" with campaign=campaign show_category=False %}
                     {% endfor %}
@@ -143,8 +181,8 @@
     {% if not selected_status or selected_status == "upcoming" %}
         {% if upcoming_campaigns %}
             <section aria-labelledby="upcoming-campaigns-heading">
-                <h3 id="upcoming-campaigns-heading">Upcoming Campaigns (<data value="{{ upcoming_campaigns|length }}">{{ upcoming_campaigns|length }}</data>)</h3>
-                <div id="upcoming-campaigns-list">
+                <h3 id="upcoming-campaigns-heading">Upcoming Campaigns</h3>
+                <div id="upcoming-campaigns-list" class="game-campaign-list">
                     {% for campaign in upcoming_campaigns_pagination.page %}
                         {% include "chzzk/includes/campaign_card.html" with campaign=campaign show_category=False %}
                     {% endfor %}
@@ -156,13 +194,13 @@
     {% if not selected_status or selected_status == "expired" %}
         {% if expired_campaigns %}
             <section aria-labelledby="expired-campaigns-heading">
-                <h3 id="expired-campaigns-heading">Expired Campaigns (<data value="{{ expired_campaigns|length }}">{{ expired_campaigns|length }}</data>)</h3>
-                <div id="expired-campaigns-list">
+                <h3 id="expired-campaigns-heading">Past Campaigns</h3>
+                <div id="expired-campaigns-list" class="game-campaign-list">
                     {% for campaign in expired_campaigns_pagination.page %}
                         {% include "chzzk/includes/campaign_card.html" with campaign=campaign show_category=False %}
                     {% endfor %}
                 </div>
-                {% include "includes/pagination_nav.html" with pagination=expired_campaigns_pagination infinite_target="expired-campaigns-list" aria_label="Expired campaigns pagination" %}
+                {% include "includes/pagination_nav.html" with pagination=expired_campaigns_pagination infinite_target="expired-campaigns-list" aria_label="Past campaigns pagination" %}
             </section>
         {% endif %}
     {% endif %}
@@ -173,4 +211,37 @@
     {% elif selected_status == "expired" and not expired_campaigns %}
         <p id="empty-status-message"><em>No past campaigns for this category.</em></p>
     {% endif %}
+    </div>
+    <div id="images-panel"
+         role="tabpanel"
+         aria-labelledby="images-tab"
+         {% if selected_tab != "images" %}hidden{% endif %}>
+        <section aria-labelledby="images-heading">
+            <header>
+                <h3 id="images-heading">Images</h3>
+                <p>Reward images from {{ category_display }} campaigns. Select one to see details.</p>
+            </header>
+            {% if gallery_items %}
+                <div class="image-gallery" id="chzzk-category-images-list">
+                    {% for item in gallery_items_pagination.page %}
+                        <a class="image-gallery-item"
+                           href="{{ item.url }}"
+                           title="{{ item.kind }}: {{ item.title }}">
+                            <div class="image-gallery-media">
+                                {% picture item.image_url alt=item.title width=200 height=200 %}
+                            </div>
+                            <div class="image-gallery-caption">
+                                <span class="image-gallery-kind">{{ item.kind }}</span>
+                                <span class="image-gallery-title">{{ item.title }}</span>
+                            </div>
+                        </a>
+                    {% endfor %}
+                </div>
+                {% include "includes/pagination_nav.html" with pagination=gallery_items_pagination infinite_target="chzzk-category-images-list" aria_label="Category images pagination" %}
+            {% else %}
+                <p>No reward images are available for this category yet.</p>
+            {% endif %}
+        </section>
+    </div>
+    {% include "includes/tab_script.html" %}
 {% endblock content %}

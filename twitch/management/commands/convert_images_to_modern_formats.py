@@ -53,7 +53,8 @@ class Command(BaseCommand):
             )
             return
 
-        # Find all JPG and PNG files
+        # GIFs are intentionally excluded. The RGB conversion below keeps only
+        # the first frame and would destroy animation.
         image_extensions = {".jpg", ".jpeg", ".png"}
         image_files = [
             f

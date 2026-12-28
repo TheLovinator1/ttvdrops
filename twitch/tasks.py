@@ -105,6 +105,7 @@ def _download_and_save(url: str, name: str, file_field: ImageFieldFile) -> bool:
 
 def _convert_to_modern_formats(source: Path) -> None:
     """Convert *source* image to WebP and AVIF alongside the original."""
+    # GIFs are intentionally excluded because this RGB path flattens animation.
     if not source.exists() or source.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
         return
 

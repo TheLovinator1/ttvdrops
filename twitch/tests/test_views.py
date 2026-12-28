@@ -33,6 +33,7 @@ from twitch.models import Game
 from twitch.models import Organization
 from twitch.models import Reward
 from twitch.models import RewardCampaign
+from twitch.models import RewardCampaignGroup
 from twitch.models import TimeBasedDrop
 from twitch.views import _build_breadcrumb_schema
 from twitch.views import _build_pagination_info
@@ -1753,6 +1754,62 @@ class TestChannelListView:
         assert "campaigns" in response.context
 
     @pytest.mark.django_db
+    def test_drop_campaign_list_renders_working_detail_links(
+        self,
+        client: Client,
+    ) -> None:
+        """Game, campaign, and benefit links should point to their detail pages."""
+        game: Game = Game.objects.create(
+            twitch_id="gamell",
+            name="Link Game",
+            display_name="Link Game",
+        )
+        now: datetime.datetime = timezone.now()
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="campll",
+            name="Link Campaign",
+            game=game,
+            start_at=now - timedelta(days=1),
+            end_at=now + timedelta(days=1),
+            operation_names=["DropCampaignDetails"],
+            is_fully_imported=True,
+        )
+        drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+            twitch_id="dropll",
+            campaign=campaign,
+            name="Link Drop",
+        )
+        benefit: DropBenefit = DropBenefit.objects.create(
+            twitch_id="benefitll",
+            name="Link Benefit",
+        )
+        DropBenefitEdge.objects.create(drop=drop, benefit=benefit)
+        campaign.allow_channels.add(
+            Channel.objects.create(twitch_id="channelll1", name="linkchannel1"),
+            Channel.objects.create(twitch_id="channelll2", name="linkchannel2"),
+        )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:campaign_list"),
+        )
+
+        assert response.status_code == 200
+        content: str = response.content.decode("utf-8")
+        campaign_url: str = reverse(
+            "twitch:campaign_detail",
+            args=[campaign.twitch_id],
+        )
+        assert (
+            f'href="{reverse("twitch:game_detail", args=[game.twitch_id])}"' in content
+        )
+        assert f'href="{campaign_url}"' in content
+        assert f'href="{campaign_url}#allowed-channels"' in content
+        assert (
+            f'href="{reverse("twitch:benefit_detail", args=[benefit.twitch_id])}"'
+            in content
+        )
+
+    @pytest.mark.django_db
     def test_drop_campaign_list_pagination(self, client: Client) -> None:
         """Test pagination works correctly with 100 items per page."""
         game: Game = Game.objects.create(
@@ -1788,6 +1845,7 @@ class TestChannelListView:
         assert len(response.context["campaigns"]) == 100
         assert response.context["page_obj"].number == 1
         assert response.context["page_obj"].has_next() is True
+        assert response.context["page_url"] == "https://ttvdrops.org/twitch/campaigns/"
 
         # Test second page
         response = client.get(reverse("twitch:campaign_list") + "?page=2")
@@ -1796,6 +1854,9 @@ class TestChannelListView:
         assert response.context["page_obj"].number == 2
         assert response.context["page_obj"].has_previous() is True
         assert response.context["page_obj"].has_next() is False
+        assert response.context["page_url"] == (
+            "https://ttvdrops.org/twitch/campaigns/?page=2"
+        )
 
     @pytest.mark.django_db
     def test_drop_campaign_list_status_filter_active(self, client: Client) -> None:
@@ -2397,11 +2458,11 @@ class TestChannelListView:
         assert "game" in response.context
 
     @pytest.mark.django_db
-    def test_game_detail_benefits_tab_shows_only_deduplicated_benefit_art(
+    def test_game_detail_images_tab_shows_campaign_rewards_without_campaign_art(
         self,
         client: Client,
     ) -> None:
-        """The images tab should show benefit art only, deduplicated by benefit."""
+        """The images tab should show earned rewards, deduplicated by benefit."""
         now: datetime.datetime = timezone.now()
         game: Game = Game.objects.create(
             twitch_id="game-gallery",
@@ -2433,37 +2494,46 @@ class TestChannelListView:
             twitch_id="game-gallery-reward-campaign",
             name="Gallery Reward Campaign",
             game=game,
-            image_url="https://example.com/reward.png",
+            image_url="https://example.com/reward-campaign.png",
             starts_at=now - timedelta(hours=1),
             ends_at=now + timedelta(hours=1),
+        )
+        reward: Reward = Reward.objects.create(
+            twitch_id="game-gallery-reward",
+            reward_campaign=reward_campaign,
+            name="Gallery Reward",
+            thumbnail_image_url="https://example.com/reward.png",
         )
 
         url: str = reverse("twitch:game_detail", args=[game.twitch_id])
         response: _MonkeyPatchedWSGIResponse = client.get(url)
         assert response.status_code == 200
         content: str = response.content.decode()
-        assert 'data-tab-name="benefits"' in content
-        benefits_panel: str = content.split('id="benefits-panel"', 1)[1].split(
+        assert 'data-tab-name="images"' in content
+        images_panel: str = content.split('id="images-panel"', 1)[1].split(
             'id="history-panel"',
             1,
         )[0]
 
         assert (
-            reverse("twitch:benefit_detail", args=[benefit.twitch_id]) in benefits_panel
+            reverse("twitch:benefit_detail", args=[benefit.twitch_id]) in images_panel
         )
+        assert reverse("twitch:reward_detail", args=[reward.twitch_id]) in images_panel
         assert (
             reverse("twitch:campaign_detail", args=[campaign.twitch_id])
-            not in benefits_panel
+            not in images_panel
         )
         assert (
             reverse("twitch:reward_campaign_detail", args=[reward_campaign.twitch_id])
-            not in benefits_panel
+            not in images_panel
         )
 
         gallery_items: list[dict[str, str]] = response.context["gallery_items"]
-        assert len(gallery_items) == 1
-        assert gallery_items[0]["kind"] == "Benefit"
-        assert gallery_items[0]["title"] == benefit.name
+        assert {item["kind"] for item in gallery_items} == {"Benefit", "Reward"}
+        assert {item["title"] for item in gallery_items} == {
+            benefit.name,
+            reward.name,
+        }
 
     @pytest.mark.django_db
     def test_game_detail_history_tab_loads_lazily(
@@ -3125,7 +3195,8 @@ class TestRewardCampaignViews:
 
         assert response.status_code == 200
         content: str = response.content.decode()
-        assert "Detail Brand: Detail Reward" in content
+        assert "Detail Brand" in content
+        assert "Detail Reward" in content
         assert "Detail Reward summary" in content
         assert "Detail Reward instructions" in content
         assert reverse("twitch:game_detail", args=[game.twitch_id]) in content
@@ -3236,6 +3307,7 @@ class TestRewardCampaignViews:
         assert item.redemption_url in content
         assert "https://example.com/thumbnail.png" in content
         assert 'id="redeem-button"' in content
+        assert reverse("twitch:reward_detail", args=[item.twitch_id]) in content
 
     def test_reward_campaign_detail_hides_common_redeem_when_urls_differ(
         self,
@@ -6752,5 +6824,481 @@ def test_benefit_list_pagination_preserves_sort(client: Client) -> None:
     assert response.status_code == 200
     assert response.context["selected_sort"] == "drops"
     assert response.context["benefits"].number == 2
+    assert response.context["page_url"] == (
+        "https://ttvdrops.org/twitch/benefits/?sort=drops&page=2"
+    )
     content: str = response.content.decode("utf-8")
     assert "sort=drops&page=1" in content
+
+
+@pytest.mark.django_db
+def test_drop_campaign_detail_shows_new_source_data(client: Client) -> None:
+    """Campaign detail should render new source metadata and drop/benefit fields."""
+    now: datetime.datetime = timezone.now()
+    game: Game = Game.objects.create(
+        twitch_id="new-data-game",
+        name="New Data Game",
+        display_name="New Data Game",
+    )
+    campaign: DropCampaign = DropCampaign.objects.create(
+        twitch_id="new-data-campaign",
+        name="New Data Campaign",
+        game=game,
+        changed_at=now,
+        first_seen_at=now - timedelta(days=1),
+        version=4,
+        web_url="https://example.com/source-campaign",
+        operation_names=["DropCampaignDetails"],
+    )
+    prereq = TimeBasedDrop.objects.create(
+        twitch_id="new-data-prereq",
+        campaign=campaign,
+        name="Prerequisite Drop",
+    )
+    drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+        twitch_id="new-data-drop",
+        campaign=campaign,
+        name="Event Drop",
+        event_triggered=True,
+        requires_drop_ids=[prereq.twitch_id],
+    )
+    benefit: DropBenefit = DropBenefit.objects.create(
+        twitch_id="new-data-benefit",
+        name="New Data Benefit",
+        kind="IN_GAME_ITEM",
+        distribution_type="DIRECT_ENTITLEMENT",
+    )
+    DropBenefitEdge.objects.create(drop=drop, benefit=benefit)
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:campaign_detail", args=[campaign.twitch_id]),
+    )
+
+    assert response.status_code == 200
+    content: str = response.content.decode()
+    assert "First seen" in content
+    assert "Last changed by source" in content
+    assert "Source version" in content
+    assert "4" in content
+    assert campaign.web_url in content
+    assert "Event-triggered" in content
+    assert "Prerequisite Drop" in content
+    assert "In game item" in content
+    technical = json.loads(response.context["technical_details_json"])
+    assert technical["version"] == 4
+    assert technical["web_url"] == campaign.web_url
+    drop_json = next(
+        item for item in technical["drops"] if item["twitch_id"] == drop.twitch_id
+    )
+    assert drop_json["event_triggered"] is True
+    assert drop_json["requires_drop_ids"] == [prereq.twitch_id]
+    assert drop_json["benefits"][0]["kind"] == "IN_GAME_ITEM"
+
+
+@pytest.mark.django_db
+def test_reward_campaign_detail_shows_new_source_data(client: Client) -> None:
+    """Reward detail should render groups, requirements, and source metadata."""
+    now: datetime.datetime = timezone.now()
+    game: Game = Game.objects.create(
+        twitch_id="reward-new-data-game",
+        name="Reward New Data Game",
+        display_name="Reward New Data Game",
+    )
+    campaign: RewardCampaign = RewardCampaign.objects.create(
+        twitch_id="reward-new-data",
+        name="Reward New Data",
+        brand="Brand",
+        status="ACTIVE",
+        game=game,
+        starts_at=now - timedelta(days=1),
+        ends_at=now + timedelta(days=1),
+        changed_at=now,
+        first_seen_at=now - timedelta(days=2),
+        version=2,
+        web_url="https://example.com/reward-source",
+        unlock_required_minutes=15,
+        unlock_required_subs=1,
+    )
+    reward = Reward.objects.create(
+        reward_campaign=campaign,
+        twitch_id="reward-1",
+        name="Reward Category",
+    )
+    group = RewardCampaignGroup.objects.create(
+        reward_campaign=campaign,
+        twitch_id="group-1",
+        required_minutes=15,
+        required_subs=0,
+    )
+    group.categories.add(game)
+    group.rewards.add(reward)
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:reward_campaign_detail", args=[campaign.twitch_id]),
+    )
+
+    assert response.status_code == 200
+    content: str = response.content.decode()
+    assert "First seen" in content
+    assert "Last changed by source" in content
+    assert "Source version" in content
+    assert campaign.web_url in content
+    assert "Unlock requirements" in content
+    assert "Watch time" in content
+    assert "15 minutes" in content
+    assert "Reward Category" in content
+    category_url = reverse("twitch:game_detail", args=[game.twitch_id])
+    assert f'href="{category_url}"' in content
+    assert response.context["reward_group_entries"][0]["categories"][0]["url"] == (
+        category_url
+    )
+    assert "—" not in content
+    assert reverse("twitch:reward_detail", args=[reward.twitch_id]) in content
+    technical = json.loads(response.context["technical_details_json"])
+    assert technical["version"] == 2
+    assert technical["web_url"] == campaign.web_url
+    assert technical["groups"] == [
+        {
+            "id": "group-1",
+            "position": 0,
+            "categories": [
+                {
+                    "twitch_id": game.twitch_id,
+                    "name": game.display_name,
+                },
+            ],
+            "required_minutes": 15,
+            "required_subs": 0,
+            "required_events": None,
+            "required_turbo_subs": None,
+            "repeat_every_hours": None,
+            "repeat_times": None,
+            "reward_ids": ["reward-1"],
+        },
+    ]
+    assert technical["unlock_requirements"] == {
+        "minute_watched_goal": 15,
+        "subs_goal": 1,
+        "event_trigger_goal": None,
+        "turbo_subs_goal": None,
+    }
+
+
+@pytest.mark.django_db
+class TestRewardDetailView:
+    """Tests for the individual Reward detail page."""
+
+    def test_reward_detail_shows_reward_campaign_and_groups(
+        self,
+        client: Client,
+    ) -> None:
+        """Reward detail should render images, campaign, and eligibility groups."""
+        game: Game = Game.objects.create(
+            twitch_id="reward-detail-game",
+            name="Reward Detail Game",
+            display_name="Reward Detail Game",
+        )
+        campaign: RewardCampaign = RewardCampaign.objects.create(
+            twitch_id="reward-detail-campaign",
+            name="Reward Detail Campaign",
+            brand="Brand",
+            game=game,
+            summary="Campaign summary",
+            about_url="https://example.com/about",
+            web_url="https://example.com/source",
+        )
+        reward: Reward = Reward.objects.create(
+            twitch_id="reward-detail-item",
+            reward_campaign=campaign,
+            name="Great Ball",
+            banner_image_url="https://example.com/great-ball-banner.png",
+            thumbnail_image_url="https://example.com/great-ball.png",
+            redemption_instructions="Redeem on the website.",
+            redemption_url="https://example.com/redeem",
+        )
+        group: RewardCampaignGroup = RewardCampaignGroup.objects.create(
+            reward_campaign=campaign,
+            twitch_id="reward-detail-group",
+            position=2,
+            required_minutes=20,
+            required_subs=3,
+            required_events=0,
+            required_turbo_subs=0,
+            repeat_every_hours=24,
+            repeat_times=3,
+        )
+        group.categories.add(game)
+        group.rewards.add(reward)
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:reward_detail", args=[reward.twitch_id]),
+        )
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert "Great Ball" in content
+        assert "Reward Detail Campaign" in content
+        assert "https://example.com/great-ball.png" in content
+        assert reward.redemption_url in content
+        assert reward.redemption_instructions in content
+        assert reward.twitch_id in content
+        assert (
+            reverse("twitch:reward_campaign_detail", args=[campaign.twitch_id])
+            in content
+        )
+        assert reverse("twitch:game_detail", args=[game.twitch_id]) in content
+        assert "Ways to earn (1)" in content
+        assert "Group 1" not in content
+        assert "Campaign" in content
+        assert "Position:" not in content
+        assert "Watch 20 minutes, every 24 hours, 3 times" in content
+        assert "subscribe to three streamers" in content
+        assert "—" not in content
+        assert response.context["page_image"] == "https://example.com/great-ball.png"
+
+    def test_missing_reward_returns_404(self, client: Client) -> None:
+        """Unknown reward IDs should return 404."""
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:reward_detail", args=["missing-reward-item"]),
+        )
+        assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_sitemap_contains_reward_detail_pages(client: Client) -> None:
+    """Sitemap should include individual reward detail pages."""
+    campaign: RewardCampaign = RewardCampaign.objects.create(
+        twitch_id="sitemap-reward-campaign",
+        name="Sitemap Reward Campaign",
+    )
+    reward: Reward = Reward.objects.create(
+        twitch_id="sitemap-reward-item",
+        reward_campaign=campaign,
+        name="Sitemap Reward Item",
+        thumbnail_image_url="https://example.com/sitemap-reward.png",
+    )
+    response: _MonkeyPatchedWSGIResponse = client.get("/sitemap-twitch-others.xml")
+    content: str = response.content.decode()
+    assert f"/twitch/reward/{reward.twitch_id}/" in content
+
+
+@pytest.mark.django_db
+def test_reward_campaign_list_shows_rewards_linked_through_groups(
+    client: Client,
+) -> None:
+    """List cards should show rewards even when only linked through reward groups."""
+    now: datetime.datetime = timezone.now()
+    game: Game = Game.objects.create(
+        twitch_id="group-reward-list-game",
+        name="Group Reward List Game",
+        display_name="Group Reward List Game",
+    )
+    campaign: RewardCampaign = RewardCampaign.objects.create(
+        twitch_id="group-reward-list-campaign",
+        name="Group Reward List Campaign",
+        game=game,
+        starts_at=now - timedelta(days=1),
+        ends_at=now + timedelta(days=1),
+        status="ACTIVE",
+    )
+    reward: Reward = Reward.objects.create(
+        twitch_id="group-reward-list-item",
+        reward_campaign=campaign,
+        name="Group Linked Reward",
+        thumbnail_image_url="https://example.com/group-reward.png",
+    )
+    group: RewardCampaignGroup = RewardCampaignGroup.objects.create(
+        reward_campaign=campaign,
+        twitch_id="group-reward-list-group",
+        position=0,
+    )
+    group.rewards.add(reward)
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:reward_campaign_list"),
+    )
+
+    assert response.status_code == 200
+    content: str = response.content.decode()
+    assert "Group Linked Reward" in content
+    assert "https://example.com/group-reward.png" in content
+    assert reverse("twitch:reward_detail", args=[reward.twitch_id]) in content
+
+
+@pytest.mark.django_db
+def test_reward_detail_shows_source_campaign_for_shared_reward_groups(
+    client: Client,
+) -> None:
+    """Shared rewards should show which campaign each eligibility group is from."""
+    reward_campaign_a: RewardCampaign = RewardCampaign.objects.create(
+        twitch_id="shared-reward-campaign-a",
+        name="Shared Reward Campaign A",
+        brand="Brand A",
+        status="ACTIVE",
+    )
+    reward_campaign_b: RewardCampaign = RewardCampaign.objects.create(
+        twitch_id="shared-reward-campaign-b",
+        name="Shared Reward Campaign B",
+        brand="Brand B",
+        status="ACTIVE",
+    )
+    reward: Reward = Reward.objects.create(
+        twitch_id="shared-reward-item",
+        reward_campaign=reward_campaign_a,
+        name="Shared Reward",
+        thumbnail_image_url="https://example.com/shared-reward.png",
+    )
+    for campaign, minutes, subs in (
+        (reward_campaign_a, 20, 0),
+        (reward_campaign_b, 0, 1),
+    ):
+        group = RewardCampaignGroup.objects.create(
+            reward_campaign=campaign,
+            twitch_id=f"shared-group-{campaign.twitch_id}",
+            required_minutes=minutes,
+            required_subs=subs,
+        )
+        group.rewards.add(reward)
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:reward_detail", args=[reward.twitch_id]),
+    )
+
+    assert response.status_code == 200
+    content: str = response.content.decode()
+    assert "Shared Reward Campaign A" in content
+    assert "Shared Reward Campaign B" in content
+    assert (
+        reverse(
+            "twitch:reward_campaign_detail",
+            args=[reward_campaign_b.twitch_id],
+        )
+        in content
+    )
+
+
+@pytest.mark.django_db
+def test_reward_campaign_discord_embed_includes_all_reward_images(
+    client: Client,
+) -> None:
+    """Discord embed gallery should include every reward image available."""
+    now: datetime.datetime = timezone.now()
+    campaign: RewardCampaign = RewardCampaign.objects.create(
+        twitch_id="reward-embed-all",
+        name="Reward Embed All",
+        starts_at=now - timedelta(days=1),
+        ends_at=now + timedelta(days=1),
+        status="ACTIVE",
+    )
+    for index in range(9):
+        Reward.objects.create(
+            twitch_id=f"reward-embed-item-{index}",
+            reward_campaign=campaign,
+            name=f"Embed Reward {index}",
+            thumbnail_image_url=f"https://example.com/embed-reward-{index}.png",
+        )
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:reward_campaign_detail", args=[campaign.twitch_id]),
+    )
+
+    assert response.status_code == 200
+    gallery = response.context["discord_embed_gallery"]
+    assert len(gallery) == 9
+    assert gallery[-1]["url"] == "https://example.com/embed-reward-8.png"
+
+
+@pytest.mark.django_db
+def test_reward_detail_short_campaign_description_is_not_collapsed(
+    client: Client,
+) -> None:
+    """Short campaign summaries should render directly, not as a disclosure."""
+    campaign: RewardCampaign = RewardCampaign.objects.create(
+        twitch_id="short-summary-campaign",
+        name="Short Summary Campaign",
+        summary="While supplies last! Watch 15 minutes to earn the reward!",
+    )
+    reward: Reward = Reward.objects.create(
+        twitch_id="short-summary-reward",
+        reward_campaign=campaign,
+        name="Short Summary Reward",
+    )
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:reward_detail", args=[reward.twitch_id]),
+    )
+
+    assert response.status_code == 200
+    content: str = response.content.decode()
+    assert "While supplies last!" in content
+    assert "<summary>Campaign description</summary>" not in content
+
+
+@pytest.mark.django_db
+def test_reward_detail_combines_same_external_urls_and_moves_source(
+    client: Client,
+) -> None:
+    """Same external URLs should share one link and source moves to Also on."""
+    campaign: RewardCampaign = RewardCampaign.objects.create(
+        twitch_id="combined-links-campaign",
+        name="Combined Links Campaign",
+        about_url="https://www.minecraft.net/redeem",
+        external_url="https://www.minecraft.net/redeem",
+        web_url="https://ttv-alerts.com/en/rewards/combined-links",
+    )
+    reward: Reward = Reward.objects.create(
+        twitch_id="combined-links-reward",
+        reward_campaign=campaign,
+        name="Combined Links Reward",
+        redemption_url="https://www.minecraft.net/redeem",
+    )
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:reward_detail", args=[reward.twitch_id]),
+    )
+
+    assert response.status_code == 200
+    content: str = response.content.decode()
+    assert "[redeem / about / more info]" in content
+    assert content.count('href="https://www.minecraft.net/redeem"') == 1
+    assert '<div class="detail-links-title">Also on</div>' in content
+    assert "[ttv-alerts]" in content
+    assert reward.redemption_url in content
+    assert campaign.web_url in content
+
+
+@pytest.mark.django_db
+def test_reward_campaign_detail_combines_links_and_shows_site_name(
+    client: Client,
+) -> None:
+    """Reward campaign links should combine matching URLs and name the source site."""
+    now: datetime.datetime = timezone.now()
+    campaign: RewardCampaign = RewardCampaign.objects.create(
+        twitch_id="campaign-combined-links",
+        name="Campaign Combined Links",
+        starts_at=now - timedelta(days=1),
+        ends_at=now + timedelta(days=1),
+        about_url="https://help.twitch.tv/s/article/pokemon-chat-badges",
+        external_url="https://help.twitch.tv/s/article/pokemon-chat-badges",
+        web_url="https://ttv-alerts.com/rewards/pokemon-evolutions",
+    )
+    Reward.objects.create(
+        twitch_id="campaign-combined-links-reward",
+        reward_campaign=campaign,
+        name="Combined Links Reward",
+        redemption_url="https://help.twitch.tv/s/article/pokemon-chat-badges",
+    )
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:reward_campaign_detail", args=[campaign.twitch_id]),
+    )
+
+    assert response.status_code == 200
+    content: str = response.content.decode()
+    assert "[redeem / about / more info]" in content
+    assert '<div class="detail-links-title">Also on</div>' in content
+    assert "[ttv-alerts]" in content
+    assert (
+        content.count('href="https://help.twitch.tv/s/article/pokemon-chat-badges"')
+        == 1
+    )

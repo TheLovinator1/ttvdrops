@@ -3,6 +3,7 @@ import logging
 from collections import OrderedDict
 from typing import TYPE_CHECKING
 from typing import Any
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.db.models import Count
@@ -22,9 +23,11 @@ from django.views import generic
 
 from chzzk import models
 from core.base_url import build_absolute_uri
+from core.campaign_timing import campaign_time_left_badge
 from core.campaign_timing import campaign_timing_stats
 from core.discord_embed import CHZZK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
+from core.pagination import build_canonical_url
 from core.pagination import paginate
 from core.seo import build_image_object
 from core.seo import build_meta_description
@@ -548,7 +551,7 @@ def _category_campaigns(
     return campaigns
 
 
-def _render_category_detail(  # ruff:ignore[too-many-locals]
+def _render_category_detail(  # ruff:ignore[too-many-locals, too-many-statements]
     request: HttpRequest,
     category_type: str,
     category_id: str,
@@ -584,7 +587,52 @@ def _render_category_detail(  # ruff:ignore[too-many-locals]
     expired_campaigns: list[models.ChzzkCampaign] = [
         campaign for campaign in campaigns if campaign.end_date < now
     ]
+    active_campaigns_pagination = paginate(
+        request,
+        active_campaigns,
+        param="active_page",
+        per_page=25,
+    )
+    upcoming_campaigns_pagination = paginate(
+        request,
+        upcoming_campaigns,
+        param="upcoming_page",
+        per_page=25,
+    )
+    expired_campaigns_pagination = paginate(
+        request,
+        expired_campaigns,
+        param="expired_page",
+        per_page=25,
+    )
     reward_count: int = sum(len(campaign.rewards.all()) for campaign in campaigns)
+    gallery_items: list[dict[str, str]] = []
+    seen_reward_keys: set[tuple[int, int]] = set()
+    for campaign in campaigns:
+        for reward in campaign.rewards.all():  # pyright: ignore[reportAttributeAccessIssue]
+            reward_key = (campaign.campaign_no, reward.reward_no)
+            if reward_key in seen_reward_keys:
+                continue
+            seen_reward_keys.add(reward_key)
+            reward_image: str = reward.image_best_url
+            if not reward_image:
+                continue
+            gallery_items.append({
+                "image_url": reward_image,
+                "title": reward.title,
+                "kind": reward.reward_type or "Reward",
+                "url": (
+                    reverse("chzzk:campaign_detail", args=[campaign.campaign_no])
+                    + f"#reward-{reward.reward_no}"
+                ),
+            })
+    gallery_items.sort(key=lambda item: item["title"].casefold())
+    gallery_items_pagination = paginate(
+        request,
+        gallery_items,
+        param="images_page",
+        per_page=48,
+    )
     last_campaign_end_at, average_gap_days = campaign_timing_stats(
         (campaign.start_date, campaign.end_date) for campaign in campaigns
     )
@@ -625,6 +673,15 @@ def _render_category_detail(  # ruff:ignore[too-many-locals]
         category_url = build_absolute_uri(
             reverse("chzzk:category_detail", args=[category_type, category_id]),
         )
+    canonical_url: str = build_canonical_url(
+        category_url,
+        {
+            "active_page": active_campaigns_pagination.page.number,
+            "upcoming_page": upcoming_campaigns_pagination.page.number,
+            "expired_page": expired_campaigns_pagination.page.number,
+            "images_page": gallery_items_pagination.page.number,
+        },
+    )
     category_image: str = (
         build_absolute_uri(latest_campaign.image_best_url)
         if latest_campaign.image_best_url
@@ -633,7 +690,7 @@ def _render_category_detail(  # ruff:ignore[too-many-locals]
     category_schema: dict[str, Any] = _collection_schema(
         name=f"{category_display} Chzzk drop campaigns",
         description=description,
-        url=category_url,
+        url=canonical_url,
         items=[
             (
                 " ".join((campaign.title or "").split()),
@@ -658,7 +715,7 @@ def _render_category_detail(  # ruff:ignore[too-many-locals]
         page_title=f"{category_display} - Chzzk Drops and Campaigns",
         page_description=description,
         seo_meta={
-            "page_url": category_url,
+            "page_url": canonical_url,
             "page_image": category_image,
             "schema_data": category_schema,
         },
@@ -669,32 +726,25 @@ def _render_category_detail(  # ruff:ignore[too-many-locals]
         template_name="chzzk/category_detail.html",
         context={
             "selected_status": request.GET.get("status", ""),
+            "selected_tab": get_selected_tab(
+                request,
+                default="campaign",
+                allowed=frozenset({"campaign", "images"}),
+            ),
             "category_type": category_type,
             "category_id": category_id,
             "category_value": category_value,
             "category_display": category_display,
+            "category_summary": description,
             "campaigns": campaigns,
             "active_campaigns": active_campaigns,
             "upcoming_campaigns": upcoming_campaigns,
             "expired_campaigns": expired_campaigns,
-            "active_campaigns_pagination": paginate(
-                request,
-                active_campaigns,
-                param="active_page",
-                per_page=25,
-            ),
-            "upcoming_campaigns_pagination": paginate(
-                request,
-                upcoming_campaigns,
-                param="upcoming_page",
-                per_page=25,
-            ),
-            "expired_campaigns_pagination": paginate(
-                request,
-                expired_campaigns,
-                param="expired_page",
-                per_page=25,
-            ),
+            "active_campaigns_pagination": active_campaigns_pagination,
+            "upcoming_campaigns_pagination": upcoming_campaigns_pagination,
+            "expired_campaigns_pagination": expired_campaigns_pagination,
+            "gallery_items": gallery_items,
+            "gallery_items_pagination": gallery_items_pagination,
             "latest_campaign": latest_campaign,
             "now": now,
             "active_count": len(active_campaigns),
@@ -783,6 +833,8 @@ class CampaignListView(generic.ListView):
         )
 
         paginator = context.get("paginator")
+        page_obj = context.get("page_obj")
+        page_number: int = page_obj.number if page_obj is not None else 1
         campaign_count: int = (
             paginator.count if paginator is not None else len(context["campaigns"])
         )
@@ -797,9 +849,17 @@ class CampaignListView(generic.ListView):
         if status_label:
             page_title += f" ({status_label.capitalize()})"
 
-        list_url: str = build_absolute_uri(reverse("chzzk:campaign_list"))
+        list_path: str = reverse("chzzk:campaign_list")
+        query_params: dict[str, str] = {}
         if status_label:
-            list_url += f"?status={status_label}"
+            query_params["status"] = status_label
+        if self._show_testing():
+            query_params["show_testing"] = "1"
+        if query_params:
+            list_path += f"?{urlencode(query_params)}"
+        list_url: str = build_absolute_uri(
+            build_canonical_url(list_path, {"page": page_number}),
+        )
 
         list_schema: dict[str, Any] = _collection_schema(
             name=page_title,
@@ -880,6 +940,11 @@ def campaign_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
         campaign_status = "expired"
 
     rewards: QuerySet[models.ChzzkReward, models.ChzzkReward] = campaign.rewards.all()  # pyright: ignore[reportAttributeAccessIssue]
+    time_left_badge, time_left_badge_class = campaign_time_left_badge(
+        campaign.start_date,
+        campaign.end_date,
+        now,
+    )
     campaign_progress_percent: int = 0
     if (
         campaign.start_date
@@ -1025,6 +1090,8 @@ def campaign_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
         context={
             "campaign": campaign,
             "campaign_status": campaign_status,
+            "time_left_badge": time_left_badge,
+            "time_left_badge_class": time_left_badge_class,
             "rewards": rewards,
             "now": now,
             "campaign_progress_percent": campaign_progress_percent,

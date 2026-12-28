@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load duration_tags %}
+{% load image_tags %}
 {% block extra_head %}
     <link rel="alternate"
           type="application/rss+xml"
@@ -16,82 +17,68 @@
 {% endblock extra_head %}
 {% block content %}
     <article>
-        <nav aria-label="Breadcrumb">
-            <ol>
-                <li><a href="{% url 'core:dashboard' %}">Home</a></li>
-                <li><a href="{% url 'chzzk:dashboard' %}">Chzzk</a></li>
-                <li><a href="{% url 'chzzk:campaign_list' %}">Campaigns</a></li>
-                <li><a href="{{ campaign.category_url }}">{{ campaign.category_display }}</a></li>
-                <li aria-current="page">{{ campaign.title }}</li>
-            </ol>
-        </nav>
         <header>
-            <div class="detail-header">
+            <nav aria-label="Breadcrumb">
+                <ol>
+                    <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                    <li><a href="{% url 'chzzk:dashboard' %}">Chzzk</a></li>
+                    <li><a href="{% url 'chzzk:campaign_list' %}">Campaigns</a></li>
+                    <li>
+                        <a href="{{ campaign.category_url }}">{{ campaign.category_display }}</a>
+                    </li>
+                    <li aria-current="page">{{ campaign.title }}</li>
+                </ol>
+            </nav>
+            <div class="detail-header campaign-hero">
                 <div class="detail-media">
                     {% if campaign.image_best_url %}
-                        <img class="chzzk-campaign-art"
-                             src="{{ campaign.image_best_url }}"
-                             alt="{{ campaign.title }}"
-                             width="200"
-                             loading="lazy" />
+                        {% picture campaign.image_best_url alt="Artwork for "|add:campaign.title width=160 height=160 %}
                     {% else %}
                         <small>No image</small>
                     {% endif %}
                 </div>
                 <div class="detail-body">
                     <h1>{{ campaign.title }}</h1>
-                    <p>
-                        {% if campaign_status == "active" %}
-                            <strong class="status-active">Active</strong>
-                        {% elif campaign_status == "upcoming" %}
-                            <strong>Upcoming</strong>
-                        {% else %}
-                            <strong class="status-expired">Expired</strong>
+                    <p class="campaign-hero-meta">
+                        <span>Chzzk drop campaign</span>
+                        {% if time_left_badge %}
+                            <span>·</span>
+                            <span class="time-left-badge{% if time_left_badge_class %} {{ time_left_badge_class }}{% endif %}">{{ time_left_badge }}</span>
                         {% endif %}
-                        {% if campaign_progress_percent < 100 %}
-                            | Campaign progress:
+                        <span>·</span>
+                        <span>
+                            Category:
+                            <a href="{{ campaign.category_url }}">{{ campaign.category_display }}</a>
+                        </span>
+                        {% if campaign.reward_type %}
+                            <span>·</span>
+                            <span>{{ campaign.reward_type }}</span>
+                        {% endif %}
+                        {% if campaign.campaign_reward_type and campaign.campaign_reward_type != campaign.reward_type %}
+                            <span>·</span>
+                            <span>{{ campaign.campaign_reward_type }}</span>
+                        {% endif %}
+                    </p>
+                    <div class="campaign-hero-when">
+                        <div>
+                            <p class="overview-dates">
+                                <time datetime="{{ campaign.start_date|date:'c' }}"
+                                      title="{{ campaign.start_date|date:'DATETIME_FORMAT' }}">{{ campaign.start_date|date:"D d M, Y, H:i" }}</time>
+                                <span>to</span>
+                                <time datetime="{{ campaign.end_date|date:'c' }}"
+                                      title="{{ campaign.end_date|date:'DATETIME_FORMAT' }}">{{ campaign.end_date|date:"D d M, Y, H:i" }}</time>
+                            </p>
+                            <p class="overview-muted overview-timezone">
+                                Timezone: <span data-local-timezone>local time</span>
+                            </p>
                             <progress id="campaign-progress"
                                       value="{{ campaign_progress_percent }}"
                                       max="100"></progress>
-                            {{ campaign_progress_percent }}%
-                        {% endif %}
-                    </p>
-                    <section aria-label="Campaign dates">
-                        <dl>
-                            <dt>Starts</dt>
-                            <dd>
-                                <time datetime="{{ campaign.start_date|date:'c' }}"
-                                      title="{{ campaign.start_date|date:'DATETIME_FORMAT' }}">{{ campaign.start_date|date:"M d, Y H:i" }}</time>
-                                <small>{% if campaign.start_date > now %}(in {{ campaign.start_date|timeuntil }}){% else %}({{ campaign.start_date|timesince }} ago){% endif %}</small>
-                            </dd>
-                            <dt>Ends</dt>
-                            <dd>
-                                <time datetime="{{ campaign.end_date|date:'c' }}"
-                                      title="{{ campaign.end_date|date:'DATETIME_FORMAT' }}">{{ campaign.end_date|date:"M d, Y H:i" }}</time>
-                                <small>{% if campaign.end_date < now %}({{ campaign.end_date|timesince }} ago){% else %}(in {{ campaign.end_date|timeuntil }}){% endif %}</small>
-                            </dd>
-                            <dt>Duration</dt>
-                            <dd>
-                                {{ campaign.end_date|timeuntil:campaign.start_date }}
-                            </dd>
-                        </dl>
-                    </section>
-                    <p>
-                        {% if campaign.category_display %}
-                            <a href="{{ campaign.category_url }}">{{ campaign.category_display }}</a>
-                        {% endif %}
-                        {% if campaign.reward_type %}| {{ campaign.reward_type }}{% endif %}
-                        {% if campaign.campaign_reward_type and campaign.campaign_reward_type != campaign.reward_type %}
-                            | {{ campaign.campaign_reward_type }}
-                        {% endif %}
-                        | {{ rewards|length }} reward{{ rewards|length|pluralize }}
-                    </p>
-                    {% if campaign.description %}
-                        <p>{{ campaign.description|linebreaksbr }}</p>
-                    {% endif %}
-                    {% with reward_summary=campaign.reward_summary %}
-                        {% if reward_summary %}<p>{{ reward_summary }}</p>{% endif %}
-                    {% endwith %}
+                            <p class="overview-muted overview-elapsed">
+                                {{ campaign_progress_percent }}% of the campaign elapsed
+                            </p>
+                        </div>
+                    </div>
                     <footer class="detail-links" aria-label="Links">
                         <div class="detail-links-grid">
                             <div>
@@ -136,6 +123,7 @@
                                        class="detail-links-help">(?)</a>
                                 </div>
                                 <div>
+                                    Campaigns:
                                     <a href="{% url 'chzzk:campaign_feed' %}"
                                        title="RSS feed for all campaigns">[rss]</a>
                                     <a href="{% url 'chzzk:campaign_feed_atom' %}"
@@ -147,7 +135,9 @@
                             <div>
                                 <div class="detail-links-title">Developer</div>
                                 <div>
-                                    <a href="{% url 'api-v1:chzzk-api-v1_get_campaign' campaign.campaign_no %}">[api]</a>
+                                    <a class="bracket-link"
+                                       href="{% url 'api-v1:chzzk-api-v1_get_campaign' campaign.campaign_no %}"
+                                       title="Chzzk campaign API">API</a>
                                 </div>
                             </div>
                         </div>
@@ -177,43 +167,31 @@
              role="tabpanel"
              aria-labelledby="campaign-tab"
              {% if selected_tab != "campaign" %}hidden{% endif %}>
-            <section aria-labelledby="rewards-heading">
-                <h3 id="rewards-heading">Rewards (<data value="{{ rewards|length }}">{{ rewards|length }}</data>)</h3>
-                {% if rewards %}
-                    {% for reward in rewards %}
-                        <article class="drop-card" id="reward-{{ reward.reward_no }}">
-                            <div class="drop-media">
-                                {% if reward.image_best_url %}
-                                    <img src="{{ reward.image_best_url }}"
-                                         alt="Artwork for {{ reward.title }}"
-                                         width="96"
-                                         height="96"
-                                         loading="lazy" />
-                                {% else %}
-                                    <small>No image</small>
-                                {% endif %}
+            <section class="campaign-overview" aria-label="Campaign overview">
+                <div class="overview-row">
+                    <div class="overview-label">Summary</div>
+                    <div class="overview-value">
+                        {% if campaign.description %}
+                            <p>{{ campaign.description|linebreaksbr }}</p>
+                        {% else %}
+                            <p><em>No summary.</em></p>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="overview-row">
+                    <div class="overview-label">Rewards</div>
+                    <div class="overview-value">
+                        {% if rewards %}
+                            <div class="overview-reward-grid">
+                                {% for reward in rewards %}
+                                    {% include "chzzk/includes/reward_card.html" with reward=reward %}
+                                {% endfor %}
                             </div>
-                            <div class="drop-main">
-                                <h4>{{ reward.title }}</h4>
-                                <p>
-                                    {% if reward.reward_type %}<span class="badge">{{ reward.reward_type }}</span>{% endif %}
-                                    {% if reward.campaign_reward_type %}<span class="badge">{{ reward.campaign_reward_type }}</span>{% endif %}
-                                    {% if reward.ios_based_reward %}<span class="badge">iOS</span>{% endif %}
-                                </p>
-                            </div>
-                            <p class="drop-requirement">
-                                {% if reward.condition_for_minutes %}
-                                    {{ reward.condition_for_minutes|watch_time }} watched
-                                {% else %}
-                                    No watch-time requirement
-                                {% endif %}
-                            </p>
-                        </article>
-                    {% endfor %}
-                {% else %}
-                    <h4>No Rewards</h4>
-                    <p>No rewards are available for this campaign.</p>
-                {% endif %}
+                        {% else %}
+                            <p>No rewards are available for this campaign.</p>
+                        {% endif %}
+                    </div>
+                </div>
             </section>
         </div>
         <div id="json-panel"
@@ -222,6 +200,19 @@
              {% if selected_tab != "json" %}hidden{% endif %}>
             <section aria-labelledby="technical-heading">
                 <h3 id="technical-heading">Technical details</h3>
+                <dl class="technical-meta">
+                    <dt>Campaign number</dt>
+                    <dd>{{ campaign.campaign_no }}</dd>
+                    {% if campaign.state %}
+                        <dt>State</dt>
+                        <dd>{{ campaign.state }}</dd>
+                    {% endif %}
+                    <dt>Last scraped</dt>
+                    <dd>
+                        <time datetime="{{ campaign.scraped_at|date:'c' }}"
+                              title="{{ campaign.scraped_at|date:'DATETIME_FORMAT' }}">{{ campaign.scraped_at|date:"M d, Y H:i" }}</time>
+                    </dd>
+                </dl>
                 <pre><code>{{ technical_details_json }}</code></pre>
             </section>
         </div>

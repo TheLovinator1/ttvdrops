@@ -167,13 +167,125 @@ def extract(
     return result
 
 
+def _normalize_drops_item(item: dict[str, Any]) -> dict[str, Any]:
+    """Convert a newer flat drops.json campaign into the legacy grouped shape.
+
+    Args:
+        item: A top-level item from either drops.json format.
+
+    Returns:
+        A legacy game-grouped item containing a single reward campaign.
+    """
+    if "gameId" in item and "rewards" in item:
+        return item
+
+    game = item.get("game") or {}
+    channels = item.get("channels") or {}
+    allowed = channels.get("allowed") or []
+    allow = {
+        "channels": [
+            {
+                "id": ch.get("id", ""),
+                "displayName": ch.get("displayName"),
+                "name": ch.get("login") or ch.get("name", ""),
+            }
+            for ch in allowed
+        ],
+        "isEnabled": bool(channels.get("isRestricted")),
+    }
+
+    time_based_drops: list[dict[str, Any]] = []
+    for drop in item.get("drops") or []:
+        benefit_edges: list[dict[str, Any]] = []
+        for reward in drop.get("rewards") or []:
+            game_ref = reward.get("game")
+            owner = reward.get("owner")
+            benefit_edges.append({
+                "benefit": {
+                    "id": reward.get("id", ""),
+                    "entitlementLimit": reward.get("claimLimit", 1),
+                    "game": (
+                        {
+                            "id": game_ref.get("id", ""),
+                            "name": game_ref.get("name", ""),
+                        }
+                        if game_ref
+                        else None
+                    ),
+                    "imageAssetURL": reward.get("imageUrl", ""),
+                    "isIosAvailable": reward.get("isIosAvailable", False),
+                    "name": reward.get("name", ""),
+                    "ownerOrganization": (
+                        {"id": owner.get("id", ""), "name": owner.get("name", "")}
+                        if owner
+                        else None
+                    ),
+                    "distributionType": {
+                        "BADGE": "BADGE",
+                        "IN_GAME_ITEM": "DIRECT_ENTITLEMENT",
+                    }.get(reward.get("kind") or "", ""),
+                },
+                "entitlementLimit": reward.get("claimLimit", 1),
+            })
+        time_based_drops.append({
+            "id": drop.get("id", ""),
+            "name": drop.get("name", ""),
+            "requiredSubs": drop.get("requiredSubs", 0),
+            "benefitEdges": benefit_edges,
+            "endAt": drop.get("endAt", ""),
+            "preconditionDrops": drop.get("requiresDropIds") or None,
+            "repeat": drop.get("repeat"),
+            "requiredMinutesWatched": drop.get("requiredMinutes"),
+            "startAt": drop.get("startAt", ""),
+        })
+
+    reward = {
+        "id": item.get("id", ""),
+        "allow": allow,
+        "accountLinkURL": item.get("accountLinkUrl", ""),
+        "changedAt": item.get("changedAt"),
+        "description": item.get("description", ""),
+        "detailsURL": item.get("detailsUrl", ""),
+        "endAt": item.get("endAt", ""),
+        "eventBasedDrops": [],
+        "firstSeenAt": item.get("firstSeenAt"),
+        "game": (
+            {
+                "id": game.get("id", ""),
+                "slug": game.get("slug") or "",
+                "displayName": game.get("name", ""),
+            }
+            if game
+            else None
+        ),
+        "imageURL": item.get("imageUrl", ""),
+        "name": item.get("name", ""),
+        "owner": item.get("owner"),
+        "startAt": item.get("startAt", ""),
+        "status": item.get("status", ""),
+        "timeBasedDrops": time_based_drops,
+        "version": item.get("version"),
+        "webUrl": item.get("webUrl"),
+    }
+
+    return {
+        "endAt": item.get("endAt", ""),
+        "gameBoxArtURL": game.get("boxArtUrl", ""),
+        "gameDisplayName": game.get("name", ""),
+        "gameId": game.get("id", ""),
+        "rewards": [reward],
+        "startAt": item.get("startAt", ""),
+    }
+
+
 def _merge_drops_version(
     data: list[dict[str, Any]],
     groups: dict[str, dict[str, Any]],
     campaigns: dict[str, dict[str, Any]],
 ) -> None:
     """Merge a single commit's drops.json data into the accumulators."""
-    for item in data:
+    for raw_item in data:
+        item = _normalize_drops_item(raw_item)
         game_id = item.get("gameId", "")
         if game_id not in groups:
             groups[game_id] = {k: v for k, v in item.items() if k != "rewards"}

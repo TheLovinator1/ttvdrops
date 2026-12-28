@@ -12,6 +12,16 @@
                 </div>
             </div>
         {% endif %}
+        {% if help_url or help_url_name %}
+            <div>
+                <div class="detail-links-title">{{ help_title|default:"Help" }}</div>
+                <div>
+                    <a href="{% if help_url %}{{ help_url }}{% else %}{% url help_url_name %}{% endif %}"
+                       {% if help_url %}target="_blank" rel="noopener"{% endif %}
+                       title="{% firstof help_link_title help_label 'Help' %}">[{% firstof help_label "learn more" %}]</a>
+                </div>
+            </div>
+        {% endif %}
         {% if rss_url_name or atom_url_name or discord_url_name %}
             <div>
                 <div class="detail-links-title">

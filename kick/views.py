@@ -21,10 +21,12 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from core.base_url import build_absolute_uri
+from core.campaign_timing import campaign_time_left_badge
 from core.campaign_timing import campaign_timing_stats
 from core.campaign_timing import format_minutes_range
 from core.discord_embed import KICK_ACCENT_COLOR
 from core.discord_embed import embed_buttons
+from core.pagination import build_canonical_url
 from core.pagination import paginate
 from core.seo import build_image_object
 from core.seo import build_meta_description
@@ -705,7 +707,9 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too
         " ".join(description_parts) + " with rewards, watch requirements and dates."
     )
 
-    list_url: str = build_absolute_uri(base_url)
+    list_url: str = build_absolute_uri(
+        build_canonical_url(base_url, {"page": campaigns.number}),
+    )
     campaign_list_schema: dict[str, Any] = _collection_schema(
         name=title,
         description=campaign_description,
@@ -771,7 +775,7 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too
 
 
 # MARK: /kick/campaigns/<kick_id>/
-def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  # ruff:ignore[too-many-locals]
+def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  # ruff:ignore[too-many-locals, too-many-statements]
     """Detail view for a single Kick drop campaign.
 
     Args:
@@ -800,6 +804,12 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         campaign.rewards.order_by("required_units").select_related("category"),  # type: ignore[union-attr]
     )
     channels: list[KickChannel] = list(campaign.channels.select_related("user"))
+    channels_pagination = paginate(
+        request,
+        channels,
+        param="channels_page",
+        per_page=50,
+    )
 
     campaign_progress_percent: int = 0
     if (
@@ -814,6 +824,12 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
             total: float = (campaign.ends_at - campaign.starts_at).total_seconds()
             campaign_progress_percent = round(elapsed / total * 100)
 
+    time_left_badge, time_left_badge_class = campaign_time_left_badge(
+        campaign.starts_at,
+        campaign.ends_at,
+        now,
+    )
+
     campaign_name: str = " ".join((campaign.name or "").split()) or campaign.kick_id
     category_name: str = (
         " ".join(campaign.category.name.split())
@@ -822,6 +838,10 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
     )
     campaign_url: str = build_absolute_uri(
         reverse("kick:campaign_detail", args=[campaign.kick_id]),
+    )
+    canonical_url: str = build_canonical_url(
+        campaign_url,
+        {"channels_page": channels_pagination.page.number},
     )
     breadcrumb_schema: str = _build_breadcrumb_schema([
         {"name": "Home", "url": build_absolute_uri("/")},
@@ -886,7 +906,7 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
 
     webpage_node: dict[str, Any] = {
         "@type": "WebPage",
-        "url": campaign_url,
+        "url": canonical_url,
         "datePublished": campaign.added_at.isoformat(),
         "dateModified": campaign.updated_at.isoformat(),
     }
@@ -928,7 +948,7 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         page_title=page_title,
         page_description=campaign_description,
         seo_meta={
-            "page_url": campaign_url,
+            "page_url": canonical_url,
             "page_image": campaign_image,
             "schema_data": campaign_schema,
             "feed_links": feed_links,
@@ -1026,14 +1046,11 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
             "campaign": campaign,
             "rewards": rewards,
             "channels": channels,
-            "channels_pagination": paginate(
-                request,
-                channels,
-                param="channels_page",
-                per_page=50,
-            ),
+            "channels_pagination": channels_pagination,
             "now": now,
             "campaign_progress_percent": campaign_progress_percent,
+            "time_left_badge": time_left_badge,
+            "time_left_badge_class": time_left_badge_class,
             "selected_tab": get_selected_tab(
                 request,
                 default="campaign",
@@ -1233,8 +1250,52 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
     expired_campaigns: list[KickDropCampaign] = [
         c for c in all_campaigns if c.ends_at and c.ends_at < now
     ]
+    active_campaigns_pagination = paginate(
+        request,
+        active_campaigns,
+        param="active_page",
+        per_page=25,
+    )
+    upcoming_campaigns_pagination = paginate(
+        request,
+        upcoming_campaigns,
+        param="upcoming_page",
+        per_page=25,
+    )
+    expired_campaigns_pagination = paginate(
+        request,
+        expired_campaigns,
+        param="expired_page",
+        per_page=25,
+    )
     last_campaign_end_at, average_gap_days = campaign_timing_stats(
         (campaign.starts_at, campaign.ends_at) for campaign in all_campaigns
+    )
+    gallery_items: list[dict[str, str]] = []
+    seen_reward_ids: set[str] = set()
+    for campaign in all_campaigns:
+        for reward in campaign.merged_rewards:
+            if reward.kick_id in seen_reward_ids:
+                continue
+            seen_reward_ids.add(reward.kick_id)
+            reward_image: str = reward.image_best_url
+            if not reward_image:
+                continue
+            gallery_items.append({
+                "image_url": reward_image,
+                "title": reward.name,
+                "kind": reward.in_app_reward_type_label or "Reward",
+                "url": (
+                    reverse("kick:campaign_detail", args=[campaign.kick_id])
+                    + f"#reward-{reward.kick_id}"
+                ),
+            })
+    gallery_items.sort(key=lambda item: item["title"].casefold())
+    gallery_items_pagination = paginate(
+        request,
+        gallery_items,
+        param="images_page",
+        per_page=48,
     )
 
     breadcrumb_schema: str = _build_breadcrumb_schema([
@@ -1258,9 +1319,27 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
     category_url: str = build_absolute_uri(
         reverse("kick:game_detail", args=[category.kick_id]),
     )
+    canonical_url: str = build_canonical_url(
+        category_url,
+        {
+            "active_page": active_campaigns_pagination.page.number,
+            "upcoming_page": upcoming_campaigns_pagination.page.number,
+            "expired_page": expired_campaigns_pagination.page.number,
+            "images_page": gallery_items_pagination.page.number,
+        },
+    )
     category_name: str = " ".join((category.name or "").split()) or str(
         category.kick_id,
     )
+    if all_campaigns:
+        category_summary: str = (
+            f"{category_name} has {len(all_campaigns)} archived Kick drop "
+            f"campaign{'' if len(all_campaigns) == 1 else 's'}."
+        )
+    else:
+        category_summary = (
+            f"{category_name} has no Kick drop campaigns in the TTVDrops archive yet."
+        )
     category_description: str = _category_meta_description(
         category,
         all_campaigns,
@@ -1274,7 +1353,7 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
     category_schema: dict[str, Any] = _collection_schema(
         name=f"{category_name} Kick drop campaigns",
         description=category_description,
-        url=category_url,
+        url=canonical_url,
         items=[
             (
                 " ".join((campaign.name or "").split()),
@@ -1301,7 +1380,7 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
         page_title=f"{category_name} - Kick Drops and Campaigns",
         page_description=category_description,
         seo_meta={
-            "page_url": category_url,
+            "page_url": canonical_url,
             "page_image": category_image,
             "schema_data": category_schema,
             "published_date": category.added_at.isoformat(),
@@ -1346,28 +1425,16 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
         "kick/category_detail.html",
         {
             "category": category,
+            "category_summary": category_summary,
             "selected_status": request.GET.get("status", ""),
             "active_campaigns": active_campaigns,
             "upcoming_campaigns": upcoming_campaigns,
             "expired_campaigns": expired_campaigns,
-            "active_campaigns_pagination": paginate(
-                request,
-                active_campaigns,
-                param="active_page",
-                per_page=25,
-            ),
-            "upcoming_campaigns_pagination": paginate(
-                request,
-                upcoming_campaigns,
-                param="upcoming_page",
-                per_page=25,
-            ),
-            "expired_campaigns_pagination": paginate(
-                request,
-                expired_campaigns,
-                param="expired_page",
-                per_page=25,
-            ),
+            "active_campaigns_pagination": active_campaigns_pagination,
+            "upcoming_campaigns_pagination": upcoming_campaigns_pagination,
+            "expired_campaigns_pagination": expired_campaigns_pagination,
+            "gallery_items": gallery_items,
+            "gallery_items_pagination": gallery_items_pagination,
             "total_campaigns": len(all_campaigns),
             "last_campaign_end_at": last_campaign_end_at,
             "average_gap_days": average_gap_days,
@@ -1375,7 +1442,7 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
             "selected_tab": get_selected_tab(
                 request,
                 default="campaign",
-                allowed=frozenset({"campaign", "json"}),
+                allowed=frozenset({"campaign", "images", "json"}),
             ),
             "breadcrumb_schema": breadcrumb_schema,
             "technical_details_json": json.dumps(
@@ -1473,7 +1540,7 @@ def organization_list_view(request: HttpRequest) -> HttpResponse:
 
 
 # MARK: /kick/organizations/<kick_id>/
-def organization_detail_view(
+def organization_detail_view(  # ruff:ignore[too-many-locals]
     request: HttpRequest,
     kick_id: str,
 ) -> HttpResponse:
@@ -1503,10 +1570,46 @@ def organization_detail_view(
         .prefetch_related("rewards", "channels__user")
         .order_by("-starts_at"),
     )
+    campaigns_pagination = paginate(
+        request,
+        campaigns,
+        param="page",
+        per_page=25,
+    )
 
     org_name: str = " ".join((org.name or "").split()) or org.kick_id
+    if campaigns:
+        org_summary: str = (
+            f"{org_name} has {len(campaigns)} archived Kick drop "
+            f"campaign{'' if len(campaigns) == 1 else 's'}."
+        )
+    else:
+        org_summary = (
+            f"{org_name} has no Kick drop campaigns in the TTVDrops archive yet."
+        )
+    campaign_stats: dict[str, int] = {
+        "active": sum(
+            1
+            for campaign in campaigns
+            if campaign.starts_at
+            and campaign.ends_at
+            and campaign.starts_at <= now <= campaign.ends_at
+        ),
+        "upcoming": sum(
+            1
+            for campaign in campaigns
+            if campaign.starts_at and campaign.starts_at > now
+        ),
+        "expired": sum(
+            1 for campaign in campaigns if campaign.ends_at and campaign.ends_at < now
+        ),
+    }
     org_url: str = build_absolute_uri(
         reverse("kick:organization_detail", args=[org.kick_id]),
+    )
+    canonical_url: str = build_canonical_url(
+        org_url,
+        {"page": campaigns_pagination.page.number},
     )
     breadcrumb_schema: str = _build_breadcrumb_schema([
         {"name": "Home", "url": build_absolute_uri("/")},
@@ -1540,7 +1643,7 @@ def organization_detail_view(
 
     webpage_node: dict[str, Any] = {
         "@type": "WebPage",
-        "url": org_url,
+        "url": canonical_url,
         "datePublished": org.added_at.isoformat(),
         "dateModified": org.updated_at.isoformat(),
     }
@@ -1583,7 +1686,7 @@ def organization_detail_view(
         page_title=f"{org_name} - Kick Drop Campaigns and Rewards",
         page_description=org_description,
         seo_meta={
-            "page_url": org_url,
+            "page_url": canonical_url,
             "page_image": org_image,
             "schema_data": org_schema,
             "published_date": org.added_at.isoformat(),
@@ -1635,13 +1738,10 @@ def organization_detail_view(
         "kick/organization_detail.html",
         {
             "org": org,
+            "org_summary": org_summary,
+            "campaign_stats": campaign_stats,
             "campaigns": campaigns,
-            "campaigns_pagination": paginate(
-                request,
-                campaigns,
-                param="page",
-                per_page=25,
-            ),
+            "campaigns_pagination": campaigns_pagination,
             "now": now,
             "selected_tab": get_selected_tab(
                 request,

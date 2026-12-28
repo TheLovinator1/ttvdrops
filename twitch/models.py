@@ -979,6 +979,31 @@ class DropCampaign(auto_prefetch.Model):
         db_index=True,
     )
 
+    changed_at = models.DateTimeField(
+        help_text="Timestamp when the source last reported this campaign as changed.",
+        blank=True,
+        null=True,
+    )
+
+    first_seen_at = models.DateTimeField(
+        help_text="Timestamp when the source first observed this campaign.",
+        blank=True,
+        null=True,
+    )
+
+    version = models.PositiveIntegerField(
+        help_text="Source-reported version number for this campaign.",
+        blank=True,
+        null=True,
+    )
+
+    web_url = models.URLField(
+        max_length=2000,
+        help_text="Source-provided web URL for this campaign.",
+        blank=True,
+        default="",
+    )
+
     api_status = models.TextField(
         help_text="Raw campaign status returned by Twitch (ACTIVE, EXPIRED, UPCOMING).",
         max_length=20,
@@ -1171,10 +1196,15 @@ class DropCampaign(auto_prefetch.Model):
             .only(
                 "twitch_id",
                 "name",
+                "description",
                 "start_at",
                 "end_at",
                 "details_url",
                 "account_link_url",
+                "image_url",
+                "image_file",
+                "image_width",
+                "image_height",
                 "game",
                 "game__twitch_id",
                 "game__name",
@@ -1230,6 +1260,10 @@ class DropCampaign(auto_prefetch.Model):
                 "start_at",
                 "end_at",
                 "allow_is_enabled",
+                "changed_at",
+                "first_seen_at",
+                "version",
+                "web_url",
                 "operation_names",
                 "added_at",
                 "updated_at",
@@ -1269,6 +1303,8 @@ class DropCampaign(auto_prefetch.Model):
                         "name",
                         "required_minutes_watched",
                         "required_subs",
+                        "event_triggered",
+                        "requires_drop_ids",
                         "start_at",
                         "end_at",
                         "campaign_id",
@@ -1279,6 +1315,7 @@ class DropCampaign(auto_prefetch.Model):
                             queryset=DropBenefit.objects.only(
                                 "twitch_id",
                                 "name",
+                                "kind",
                                 "distribution_type",
                                 "created_at",
                                 "entitlement_limit",
@@ -1479,6 +1516,9 @@ class DropCampaign(auto_prefetch.Model):
             minutes, _seconds = divmod(remainder, 60)
             return f"{days}d {hours}h {minutes}m"
 
+        drops_by_twitch_id: dict[str, TimeBasedDrop] = {
+            drop.twitch_id: drop for drop in drops
+        }
         return [
             {
                 "drop": drop,
@@ -1488,6 +1528,18 @@ class DropCampaign(auto_prefetch.Model):
                 "countdown_text": self._countdown_text_for_drop(drop, now),
                 "duration_text": _duration_text(drop),
                 "awarded_badge": awarded_badges.get(drop.twitch_id),
+                "required_drops": [
+                    {
+                        "twitch_id": required_id,
+                        "name": (
+                            drops_by_twitch_id[required_id].name
+                            if required_id in drops_by_twitch_id
+                            else required_id
+                        ),
+                    }
+                    for required_id in (drop.requires_drop_ids or [])
+                    if isinstance(required_id, str)
+                ],
             }
             for drop in drops
         ]
@@ -2499,6 +2551,13 @@ class DropBenefit(auto_prefetch.Model):
         default="",
     )
 
+    kind = models.TextField(
+        help_text="Raw reward kind reported by the source API.",
+        max_length=50,
+        blank=True,
+        default="",
+    )
+
     game = auto_prefetch.ForeignKey(
         help_text="Game associated with this benefit.",
         related_name="drop_benefits",
@@ -2702,6 +2761,17 @@ class TimeBasedDrop(auto_prefetch.Model):
         null=True,
     )
 
+    event_triggered = models.BooleanField(
+        help_text="Whether this drop is triggered by an event.",
+        default=False,
+    )
+
+    requires_drop_ids = models.JSONField(
+        help_text="Drop IDs that must be earned before this drop unlocks.",
+        default=list,
+        blank=True,
+    )
+
     repeat = models.BooleanField(
         help_text="Whether this drop repeats, when reported by the source API.",
         blank=True,
@@ -2890,6 +2960,55 @@ class RewardCampaign(auto_prefetch.Model):
         db_index=True,
     )
 
+    changed_at = models.DateTimeField(
+        help_text="Timestamp when the source last reported this reward campaign as changed.",
+        blank=True,
+        null=True,
+    )
+
+    first_seen_at = models.DateTimeField(
+        help_text="Timestamp when the source first observed this reward campaign.",
+        blank=True,
+        null=True,
+    )
+
+    version = models.PositiveIntegerField(
+        help_text="Source-reported version number for this reward campaign.",
+        blank=True,
+        null=True,
+    )
+
+    web_url = models.URLField(
+        max_length=2000,
+        help_text="Source-provided web URL for this reward campaign.",
+        blank=True,
+        default="",
+    )
+
+    unlock_required_minutes = models.PositiveIntegerField(
+        help_text="Minutes watched required to unlock this reward campaign.",
+        blank=True,
+        null=True,
+    )
+
+    unlock_required_subs = models.PositiveIntegerField(
+        help_text="Subscriptions required to unlock this reward campaign.",
+        blank=True,
+        null=True,
+    )
+
+    unlock_required_events = models.PositiveIntegerField(
+        help_text="Events required to unlock this reward campaign.",
+        blank=True,
+        null=True,
+    )
+
+    unlock_required_turbo_subs = models.PositiveIntegerField(
+        help_text="Turbo subscriptions required to unlock this reward campaign.",
+        blank=True,
+        null=True,
+    )
+
     game = auto_prefetch.ForeignKey(
         help_text="Game associated with this reward campaign (if any).",
         related_name="reward_campaigns",
@@ -2965,9 +3084,25 @@ class RewardCampaign(auto_prefetch.Model):
                 "game__display_name",
             )
             .select_related("game")
-            .prefetch_related("rewards")
+            .prefetch_related("rewards", "reward_groups__rewards")
             .order_by("-starts_at")
         )
+
+    @property
+    def display_rewards(self) -> list[Reward]:
+        """Direct rewards plus rewards linked through reward groups.
+
+        Returns:
+            Unique Reward instances belonging directly to the campaign or
+            referenced by one of its reward groups.
+        """
+        rewards_by_id: dict[str, Reward] = {}
+        for reward in self.rewards.all():  # pyright: ignore[reportAttributeAccessIssue]
+            rewards_by_id.setdefault(reward.twitch_id, reward)
+        for group in self.reward_groups.all():  # pyright: ignore[reportAttributeAccessIssue]
+            for reward in group.rewards.all():  # pyright: ignore[reportAttributeAccessIssue]
+                rewards_by_id.setdefault(reward.twitch_id, reward)
+        return list(rewards_by_id.values())
 
     @property
     def is_active(self) -> bool:
@@ -3103,6 +3238,90 @@ class Reward(auto_prefetch.Model):
         )
 
 
+# MARK: RewardCampaignGroup
+@_track_history()
+class RewardCampaignGroup(auto_prefetch.Model):
+    """A reward group within a Twitch reward campaign."""
+
+    reward_campaign = auto_prefetch.ForeignKey(
+        help_text="The reward campaign this group belongs to.",
+        related_name="reward_groups",
+        on_delete=models.CASCADE,
+        to=RewardCampaign,
+    )
+    twitch_id = models.TextField(
+        help_text="Source-provided ID for this reward group.",
+        unique=True,
+        editable=False,
+    )
+    position = models.PositiveIntegerField(
+        help_text="Order of this group within the reward campaign.",
+        default=0,
+    )
+    required_minutes = models.PositiveIntegerField(
+        help_text="Minutes watched required for this group.",
+        blank=True,
+        null=True,
+    )
+    required_subs = models.PositiveIntegerField(
+        help_text="Subscriptions required for this group.",
+        blank=True,
+        null=True,
+    )
+    required_events = models.PositiveIntegerField(
+        help_text="Events required for this group.",
+        blank=True,
+        null=True,
+    )
+    required_turbo_subs = models.PositiveIntegerField(
+        help_text="Turbo subscriptions required for this group.",
+        blank=True,
+        null=True,
+    )
+    repeat_every_hours = models.PositiveIntegerField(
+        help_text="Repeat interval in hours for this group.",
+        blank=True,
+        null=True,
+    )
+    repeat_times = models.PositiveIntegerField(
+        help_text="Number of repeats for this group.",
+        blank=True,
+        null=True,
+    )
+    categories = models.ManyToManyField(
+        help_text="Twitch categories/games eligible for this group.",
+        related_name="reward_campaign_groups",
+        to=Game,
+        blank=True,
+    )
+    rewards = models.ManyToManyField(
+        help_text="Individual rewards included in this group.",
+        related_name="reward_groups",
+        to="twitch.Reward",
+        blank=True,
+    )
+    added_at = models.DateTimeField(
+        help_text="Timestamp when this reward group record was created.",
+        auto_now_add=True,
+    )
+    updated_at = models.DateTimeField(
+        help_text="Timestamp when this reward group record was last updated.",
+        auto_now=True,
+    )
+
+    class Meta(auto_prefetch.Model.Meta):
+        ordering = ["position", "twitch_id"]
+        indexes = [
+            models.Index(fields=["reward_campaign"]),
+            models.Index(fields=["twitch_id"]),
+            models.Index(fields=["reward_campaign", "position"]),
+        ]
+
+    def __str__(self) -> str:
+        """Return a string representation of the reward group."""
+        return f"{self.reward_campaign}: group {self.twitch_id}"
+
+
 # MARK: ChatBadgeSet
 class ChatBadgeSet(auto_prefetch.Model):
     """Represents a set of Twitch global chat badges (e.g., VIP, Subscriber, Bits)."""
@@ -3210,6 +3429,221 @@ class ChatBadge(auto_prefetch.Model):
         help_text="The URL to navigate to when clicking on the badge.",
         verbose_name="Click URL",
         max_length=500,
+        blank=True,
+        null=True,
+    )
+
+    first_seen_at = models.DateTimeField(
+        help_text="Timestamp when the source first observed this badge.",
+        blank=True,
+        null=True,
+    )
+
+    changed_at = models.DateTimeField(
+        help_text="Timestamp when the source last reported this badge as changed.",
+        blank=True,
+        null=True,
+    )
+
+    version = models.PositiveIntegerField(
+        help_text="Source-reported version number for this badge.",
+        blank=True,
+        null=True,
+    )
+
+    web_url = models.URLField(
+        help_text="Source-provided web URL for this badge.",
+        max_length=2000,
+        blank=True,
+        default="",
+    )
+
+    availability_cost = models.TextField(
+        help_text="Availability cost reported by the source (FREE/PAID).",
+        max_length=50,
+        blank=True,
+        default="",
+    )
+
+    availability_status = models.TextField(
+        help_text="Availability status reported by the source.",
+        max_length=50,
+        blank=True,
+        default="",
+    )
+
+    availability_start_at = models.DateTimeField(
+        help_text="Availability start timestamp.",
+        blank=True,
+        null=True,
+    )
+
+    availability_end_at = models.DateTimeField(
+        help_text="Availability end timestamp.",
+        blank=True,
+        null=True,
+    )
+
+    availability_removed_at = models.DateTimeField(
+        help_text="Availability removed timestamp.",
+        blank=True,
+        null=True,
+    )
+
+    availability_event_title = models.TextField(
+        help_text="Event title associated with availability.",
+        blank=True,
+        default="",
+    )
+
+    availability_objectives = models.JSONField(
+        help_text="Availability objective descriptions.",
+        default=list,
+        blank=True,
+    )
+
+    availability_watch_days = models.PositiveIntegerField(
+        help_text="Number of days in the availability watch window.",
+        blank=True,
+        null=True,
+    )
+
+    availability_watch_minutes = models.PositiveIntegerField(
+        help_text="Number of minutes in the availability watch window.",
+        blank=True,
+        null=True,
+    )
+
+    availability_evolves_from_set_id = models.TextField(
+        help_text="Badge set ID this availability evolves from.",
+        blank=True,
+        default="",
+    )
+
+    availability_evolves_from_version_id = models.TextField(
+        help_text="Badge version ID this availability evolves from.",
+        blank=True,
+        default="",
+    )
+
+    requirement_campaign_id = models.TextField(
+        help_text="Campaign ID associated with earning this badge.",
+        blank=True,
+        default="",
+    )
+
+    requirement_campaign_image_url = models.URLField(
+        help_text="Campaign image URL associated with earning this badge.",
+        max_length=2000,
+        blank=True,
+        default="",
+    )
+
+    requirement_campaign_name = models.TextField(
+        help_text="Campaign name associated with earning this badge.",
+        blank=True,
+        default="",
+    )
+
+    requirement_categories = models.JSONField(
+        help_text="Category objects associated with earning this badge.",
+        default=list,
+        blank=True,
+    )
+
+    requirement_channel_count = models.PositiveIntegerField(
+        help_text="Number of eligible channels in the badge requirement.",
+        blank=True,
+        null=True,
+    )
+
+    requirement_channels = models.JSONField(
+        help_text="Eligible channel logins in the badge requirement.",
+        default=list,
+        blank=True,
+    )
+
+    requirement_collection_chest_size = models.PositiveIntegerField(
+        help_text="Collection chest size for this badge.",
+        blank=True,
+        null=True,
+    )
+
+    requirement_collection_complete_all = models.BooleanField(
+        help_text="Whether the badge collection requires completing all items.",
+        blank=True,
+        null=True,
+    )
+
+    requirement_end_at = models.DateTimeField(
+        help_text="Requirement end timestamp.",
+        blank=True,
+        null=True,
+    )
+
+    requirement_start_at = models.DateTimeField(
+        help_text="Requirement start timestamp.",
+        blank=True,
+        null=True,
+    )
+
+    requirement_evolves_from_set_id = models.TextField(
+        help_text="Badge set ID this requirement evolves from.",
+        blank=True,
+        default="",
+    )
+
+    requirement_evolves_from_version_id = models.TextField(
+        help_text="Badge version ID this requirement evolves from.",
+        blank=True,
+        default="",
+    )
+
+    requirement_game_id = models.TextField(
+        help_text="Twitch game/category ID associated with this badge requirement.",
+        blank=True,
+        default="",
+    )
+
+    requirement_game_name = models.TextField(
+        help_text="Twitch game/category name associated with this badge requirement.",
+        blank=True,
+        default="",
+    )
+
+    requirement_repeat_every_hours = models.PositiveIntegerField(
+        help_text="Repeat interval in hours for this badge requirement.",
+        blank=True,
+        null=True,
+    )
+
+    requirement_repeat_times = models.PositiveIntegerField(
+        help_text="Number of repeats for this badge requirement.",
+        blank=True,
+        null=True,
+    )
+
+    requirement_required_minutes = models.PositiveIntegerField(
+        help_text="Minutes of watch time required for this badge.",
+        blank=True,
+        null=True,
+    )
+
+    requirement_required_subs = models.PositiveIntegerField(
+        help_text="Subscriptions required for this badge.",
+        blank=True,
+        null=True,
+    )
+
+    requirement_source = models.TextField(
+        help_text="Source of the badge requirement data.",
+        max_length=50,
+        blank=True,
+        default="",
+    )
+
+    requirement_watch_time_only = models.BooleanField(
+        help_text="Whether this badge requirement is watch-time only.",
         blank=True,
         null=True,
     )

@@ -27,6 +27,9 @@
             {% if benefit.distribution_type and benefit.distribution_type != "DIRECT_ENTITLEMENT" %}
                 <span class="badge">{{ benefit.distribution_type|humanize_code }}</span>
             {% endif %}
+            {% if benefit.kind and benefit.kind != benefit.distribution_type %}
+                <span class="badge">{{ benefit.kind|humanize_code }}</span>
+            {% endif %}
         </p>
         {% if benefit.distribution_type == "BADGE" and drop.awarded_badge %}
             <p>

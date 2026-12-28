@@ -19,94 +19,85 @@
 {% endblock extra_head %}
 {% block content %}
     <article>
-        <nav aria-label="Breadcrumb">
-            <ol>
-                <li><a href="{% url 'core:dashboard' %}">Home</a></li>
-                <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
-                <li><a href="{% url 'twitch:campaign_list' %}">Campaigns</a></li>
-                <li><a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name }}</a></li>
-                <li aria-current="page">{{ campaign.clean_name }}</li>
-            </ol>
-        </nav>
         <header>
-            <div class="detail-header">
+            <nav aria-label="Breadcrumb">
+                <ol>
+                    <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                    <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
+                    <li><a href="{% url 'twitch:campaign_list' %}">Campaigns</a></li>
+                    <li>
+                        <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name }}</a>
+                    </li>
+                    <li aria-current="page">{{ campaign.clean_name }}</li>
+                </ol>
+            </nav>
+            <div class="detail-header campaign-hero">
                 <div class="detail-media">
                     {% if campaign.image_best_url %}
-                        {% picture campaign.image_best_url alt=campaign.name width=160 %}
+                        {% picture campaign.image_best_url alt="Artwork for "|add:campaign.clean_name width=160 %}
                     {% else %}
                         <small>No image</small>
                     {% endif %}
                 </div>
                 <div class="detail-body">
                     <h1>{{ campaign.clean_name }}</h1>
+                    <p class="campaign-hero-meta">
+                        <span>Drop campaign</span>
+                        {% if time_left_badge %}
+                            <span>·</span>
+                            <span class="time-left-badge{% if time_left_badge_class %} {{ time_left_badge_class }}{% endif %}">{{ time_left_badge }}</span>
+                        {% endif %}
+                        <span>·</span>
+                        <span>
+                            Game:
+                            <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.display_name }}</a>
+                        </span>
+                        {% if owners %}
+                            <span>·</span>
+                            <span>
+                                Owned by
+                                {% for owner in owners %}
+                                    <a href="{% url 'twitch:organization_detail' owner.twitch_id %}">{{ owner.name }}</a>{% if not forloop.last %}, {% endif %}
+                                {% endfor %}
+                            </span>
+                        {% endif %}
+                    </p>
                     {% if campaign.start_at and campaign.end_at %}
-                        <p>
-                            {% if campaign.end_at < now %}
-                                <strong class="status-expired">Expired</strong>
-                            {% elif campaign.start_at > now %}
-                                <strong>Upcoming</strong>
-                            {% else %}
-                                <strong class="status-active">Active</strong>
-                            {% endif %}
-                            {% if campaign_progress_percent < 100 %}
-                                | Campaign progress:
+                        <div class="campaign-hero-when">
+                            <div>
+                                <p class="overview-dates">
+                                    <time datetime="{{ campaign.start_at|date:'c' }}"
+                                          title="{{ campaign.start_at|date:'DATETIME_FORMAT' }}">{{ campaign.start_at|date:"D d M, Y, H:i" }}</time>
+                                    <span>to</span>
+                                    <time datetime="{{ campaign.end_at|date:'c' }}"
+                                          title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|date:"D d M, Y, H:i" }}</time>
+                                </p>
+                                <p class="overview-muted overview-timezone">
+                                    Timezone: <span data-local-timezone>local time</span>
+                                </p>
                                 <progress id="campaign-progress"
                                           value="{{ campaign_progress_percent }}"
                                           max="100"></progress>
-                                {{ campaign_progress_percent }}%
-                            {% endif %}
-                        </p>
-                        <section aria-label="Campaign dates">
-                            <dl>
-                                <dt>Starts</dt>
-                                <dd>
-                                    <time datetime="{{ campaign.start_at|date:'c' }}"
-                                          title="{{ campaign.start_at|date:'DATETIME_FORMAT' }}">{{ campaign.start_at|date:"M d, Y H:i" }}</time>
-                                    <small>{% if campaign.start_at > now %}(in {{ campaign.start_at|timeuntil }}){% else %}({{ campaign.start_at|timesince }} ago){% endif %}</small>
-                                </dd>
-                                <dt>Ends</dt>
-                                <dd>
-                                    <time datetime="{{ campaign.end_at|date:'c' }}"
-                                          title="{{ campaign.end_at|date:'DATETIME_FORMAT' }}">{{ campaign.end_at|date:"M d, Y H:i" }}</time>
-                                    <small>{% if campaign.end_at < now %}({{ campaign.end_at|timesince }} ago){% else %}(in {{ campaign.end_at|timeuntil }}){% endif %}</small>
-                                </dd>
-                                <dt>Duration</dt>
-                                <dd>
-                                    {{ campaign.end_at|timeuntil:campaign.start_at }}
-                                </dd>
-                            </dl>
-                        </section>
+                                <p class="overview-muted overview-elapsed">
+                                    {{ campaign_progress_percent }}% of the campaign elapsed
+                                </p>
+                            </div>
+                        </div>
                     {% endif %}
-                    {% if owners %}
-                        <p>
-                            Owned by
-                            {% for owner in owners %}
-                                <a href="{% url 'twitch:organization_detail' owner.twitch_id %}">{{ owner.name }}</a>{% if not forloop.last %} - {% endif %}
-                            {% endfor %}
-                        </p>
-                    {% endif %}
-                    {% if campaign.description %}
-                        <p>{{ campaign.description_with_links|linebreaksbr }}</p>
-                    {% else %}
-                        <p><em>No description.</em></p>
-                    {% endif %}
-                    {% with reward_summary=campaign.reward_summary %}
-                        {% if reward_summary %}<p>{{ reward_summary }}</p>{% endif %}
-                    {% endwith %}
                     <footer class="detail-links" aria-label="Links">
-                        <div class="detail-links-grid detail-links-grid-end">
+                        <div class="detail-links-grid">
                             <div>
                                 <div class="detail-links-title">External</div>
                                 <div>
-                                    {% if campaign.details_url and campaign.details_url == campaign.account_link_url %}
-                                        <a href="{{ campaign.details_url }}">[details / connect]</a>
-                                    {% else %}
-                                        {% if campaign.details_url %}<a href="{{ campaign.details_url }}">[details]</a>{% endif %}
-                                        {% if campaign.account_link_url %}<a href="{{ campaign.account_link_url }}">[connect]</a>{% endif %}
-                                    {% endif %}
+                                    {% for link in external_link_groups %}
+                                        <a href="{{ link.url }}"
+                                           target="_blank"
+                                           rel="noopener"
+                                           title="{{ link.label }} for {{ campaign.clean_name }}">[{{ link.label }}]</a>
+                                    {% endfor %}
                                 </div>
                             </div>
-                            {% if campaign.external_site_links %}
+                            {% if campaign.external_site_links or campaign.web_url %}
                                 <div>
                                     <div class="detail-links-title">Also on</div>
                                     <div class="detail-links-grid-links">
@@ -117,6 +108,13 @@
                                                referrerpolicy="origin"
                                                title="View on {{ link.name }}">[{{ link.name|lower }}]</a>
                                         {% endfor %}
+                                        {% if campaign.web_url %}
+                                            <a href="{{ campaign.web_url }}"
+                                               target="_blank"
+                                               rel="noopener"
+                                               referrerpolicy="origin"
+                                               title="View on {{ source_site_name }}">[{{ source_site_name }}]</a>
+                                        {% endif %}
                                     </div>
                                 </div>
                             {% endif %}
@@ -124,7 +122,7 @@
                                 <div class="detail-links-title">
                                     Subscribe
                                     <a href="{% url 'core:docs_rss' %}"
-                                       title="RSS feed documentation"
+                                       title="Feed documentation"
                                        class="detail-links-help">(?)</a>
                                 </div>
                                 <div>
@@ -143,8 +141,6 @@
                                     <a class="bracket-link"
                                        href="{% url 'api-v1:twitch-api-v1_get_campaign' campaign.twitch_id %}"
                                        title="Twitch campaign API">API</a>
-                                    <a href="{% url 'twitch:campaign_history' campaign.twitch_id %}"
-                                       title="Campaign history">[history]</a>
                                 </div>
                             </div>
                         </div>
@@ -191,18 +187,35 @@
              role="tabpanel"
              aria-labelledby="campaign-tab"
              {% if selected_tab != "campaign" %}hidden{% endif %}>
-            <section aria-labelledby="drops-heading">
-                <h3 id="drops-heading">Drops (<data value="{{ drops|length }}">{{ drops|length }}</data>)</h3>
-                {% if drops %}
-                    {% for drop in drops %}
-                        {% include "twitch/includes/drop_card.html" with drop=drop %}
-                    {% endfor %}
-                {% else %}
-                    <h4>No Drops</h4>
-                    <p>No drops are available for this campaign.</p>
-                {% endif %}
+            <section class="campaign-overview" aria-label="Campaign overview">
+                <div class="overview-row">
+                    <div class="overview-label">Summary</div>
+                    <div class="overview-value">
+                        {% if campaign.description %}
+                            <p class="overview-campaign-summary">{{ campaign.description_with_links|linebreaksbr }}</p>
+                        {% else %}
+                            <p><em>No summary.</em></p>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="overview-row">
+                    <div class="overview-label">Drops</div>
+                    <div class="overview-value">
+                        {% if drops %}
+                            <div class="drop-card-list">
+                                {% for drop in drops %}
+                                    {% include "twitch/includes/drop_card.html" with drop=drop %}
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <p>No drops are available for this campaign.</p>
+                        {% endif %}
+                    </div>
+                </div>
             </section>
-            <section id="allowed-channels" aria-labelledby="allowed-channels-heading">
+            <section id="allowed-channels"
+                     class="campaign-allowed-channels"
+                     aria-labelledby="allowed-channels-heading">
                 <h3 id="allowed-channels-heading">Allowed Channels{% if allowed_channels %} (<data value="{{ allowed_channels|length }}">{{ allowed_channels|length }}</data>){% endif %}</h3>
                 {% if allowed_channels %}
                     <ul class="channel-list" id="allowed-channels-list">
@@ -216,8 +229,12 @@
                     {% include "includes/pagination_nav.html" with pagination=allowed_channels_pagination infinite_target="allowed-channels-list" aria_label="Allowed channels pagination" %}
                 {% else %}
                     <p>
-                        <a href="{{ campaign.game.twitch_directory_url }}"
-                           title="Find streamers playing {{ campaign.game.display_name }} with drops enabled">Go to a participating live channel</a>
+                        {% if campaign.game.twitch_directory_url %}
+                            <a href="{{ campaign.game.twitch_directory_url }}"
+                               title="Find streamers playing {{ campaign.game.display_name }} with drops enabled">Go to a participating live channel</a>
+                        {% else %}
+                            Go to a participating live channel
+                        {% endif %}
                     </p>
                 {% endif %}
             </section>
@@ -275,6 +292,28 @@
              {% if selected_tab != "json" %}hidden{% endif %}>
             <section aria-labelledby="technical-heading">
                 <h3 id="technical-heading">Technical details</h3>
+                {% if campaign.first_seen_at or campaign.changed_at or campaign.version %}
+                    <dl class="technical-meta">
+                        {% if campaign.first_seen_at %}
+                            <dt>First seen</dt>
+                            <dd>
+                                <time datetime="{{ campaign.first_seen_at|date:'c' }}"
+                                      title="{{ campaign.first_seen_at|date:'DATETIME_FORMAT' }}">{{ campaign.first_seen_at|date:"M d, Y H:i" }}</time>
+                            </dd>
+                        {% endif %}
+                        {% if campaign.changed_at %}
+                            <dt>Last changed by source</dt>
+                            <dd>
+                                <time datetime="{{ campaign.changed_at|date:'c' }}"
+                                      title="{{ campaign.changed_at|date:'DATETIME_FORMAT' }}">{{ campaign.changed_at|date:"M d, Y H:i" }}</time>
+                            </dd>
+                        {% endif %}
+                        {% if campaign.version %}
+                            <dt>Source version</dt>
+                            <dd>{{ campaign.version }}</dd>
+                        {% endif %}
+                    </dl>
+                {% endif %}
                 <pre><code>{{ technical_details_json }}</code></pre>
             </section>
         </div>

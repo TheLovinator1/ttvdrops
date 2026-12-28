@@ -579,8 +579,8 @@ def sitemap_twitch_drops_view(request: HttpRequest) -> HttpResponse:
 
 
 # MARK: /sitemap-twitch-others.xml
-def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
-    """Sitemap containing other Twitch pages (games, organizations, benefits, badges, emotes).
+def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-locals]
+    """Sitemap containing other Twitch pages (games, organizations, benefits, rewards, badges, emotes).
 
     Args:
         request: The HTTP request.
@@ -593,6 +593,7 @@ def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
     organization_detail_prefix: str = reverse("twitch:org_list")
     badge_set_detail_prefix: str = reverse("twitch:badge_list")
     benefit_detail_prefix: str = f"{base_url}/twitch/benefits/"
+    reward_detail_prefix: str = f"{base_url}/twitch/reward/"
     sitemap_urls: list[SitemapUrlEntry] = []
 
     games: QuerySet[Game] = Game.objects.only(
@@ -654,6 +655,29 @@ def sitemap_twitch_others_view(request: HttpRequest) -> HttpResponse:
             benefit.image_best_url,
             title=f"Artwork for {benefit.name}",
             caption=f"{benefit.name} Twitch drop reward",
+        )
+        sitemap_urls.append(entry)
+
+    rewards: QuerySet[Reward] = Reward.objects.only(
+        "twitch_id",
+        "name",
+        "updated_at",
+        "banner_image_url",
+        "thumbnail_image_url",
+        "image_file",
+        "image_width",
+        "image_height",
+    ).order_by()
+    for reward in rewards:
+        full_url = f"{reward_detail_prefix}{reward.twitch_id}/"
+        entry = {"loc": full_url}
+        if reward.updated_at:
+            entry["lastmod"] = reward.updated_at.isoformat()
+        _add_sitemap_image(
+            entry,
+            reward.image_best_url,
+            title=f"Artwork for {reward.name}",
+            caption=f"{reward.name} Twitch reward",
         )
         sitemap_urls.append(entry)
 
@@ -2048,18 +2072,19 @@ def dataset_backups_view(request: HttpRequest) -> HttpResponse:
     dataset_schema: dict[str, Any] = {
         "@context": "https://schema.org",
         "@type": "Dataset",
-        "name": "Historical archive of Twitch and Kick drop data",
+        "name": "Historical archive of Twitch, Kick, and Chzzk drop data",
         "identifier": build_absolute_uri(reverse("core:dataset_backups")),
         "temporalCoverage": "2024-07-17/..",
         "url": build_absolute_uri(reverse("core:dataset_backups")),
         "license": "https://creativecommons.org/publicdomain/zero/1.0/",
         "isAccessibleForFree": True,
         "description": (
-            "Historical data on Twitch and Kick drops, campaigns, rewards, and more, available for download as compressed SQL files or JSON."
+            "Historical data on Twitch, Kick, and Chzzk drops, campaigns, rewards, and more, available for download as compressed SQL files or JSON."
         ),
         "keywords": [
             "Twitch drops",
             "Kick drops",
+            "Chzzk drops",
         ],
         "creator": {
             "@type": "Person",
@@ -2078,8 +2103,8 @@ def dataset_backups_view(request: HttpRequest) -> HttpResponse:
         dataset_schema["distribution"] = dataset_distributions
 
     seo_context: dict[str, Any] = _build_seo_context(
-        page_title="Download Twitch and Kick Drops Datasets (JSON, SQL)",
-        page_description="Twitch/Kick datasets available for download, including historical drop campaign data and more.",
+        page_title="Download Twitch, Kick, and Chzzk Drops Datasets (JSON, SQL)",
+        page_description="Twitch/Kick/Chzzk datasets available for download, including historical drop campaign data and more.",
         page_url=build_absolute_uri(reverse("core:dataset_backups")),
         schema_data=dataset_schema,
     )
@@ -2638,7 +2663,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         RewardCampaign.objects
         .filter(starts_at__lte=now, ends_at__gte=now)
         .select_related("game")
-        .prefetch_related("rewards")
+        .prefetch_related("rewards", "reward_groups__rewards")
         .order_by("-starts_at")
     )
 

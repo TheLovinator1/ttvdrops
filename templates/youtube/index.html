@@ -15,26 +15,28 @@
         </p>
     </header>
     {% if organization_groups %}
-        {% for group in organization_groups %}
-            <section class="dashboard-game"
-                     aria-labelledby="org-{{ forloop.counter }}-heading">
-                <header class="dashboard-game-header">
-                    <div>
+        <section class="campaign-overview youtube-organization-list"
+                 aria-label="YouTube reward channels">
+            {% for group in organization_groups %}
+                <div class="overview-row">
+                    <div class="overview-label">
                         <h3 id="org-{{ forloop.counter }}-heading">{{ group.organization }}</h3>
                     </div>
-                </header>
-                <ul class="channel-list">
-                    {% for item in group.channels %}
-                        <li>
-                            <a href="{{ item.url }}"
-                               target="_blank"
-                               rel="noopener"
-                               title="Open {{ item.channel }} on YouTube">{{ item.channel }}</a>
-                        </li>
-                    {% endfor %}
-                </ul>
-            </section>
-        {% endfor %}
+                    <div class="overview-value">
+                        <ul class="channel-list">
+                            {% for item in group.channels %}
+                                <li>
+                                    <a href="{{ item.url }}"
+                                       target="_blank"
+                                       rel="noopener"
+                                       title="Open {{ item.channel }} on YouTube">{{ item.channel }}</a>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            {% endfor %}
+        </section>
     {% else %}
         <h3>No Channels Found</h3>
         <p>No YouTube reward channels are currently listed.</p>

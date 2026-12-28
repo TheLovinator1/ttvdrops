@@ -36,10 +36,6 @@
         </p>
         <p>
             <small>
-                Learn more about
-                <a href="https://help.twitch.tv/s/article/mission-based-drops"
-                   target="_blank"
-                   rel="noopener">Drops</a>.
                 {% if latest_campaign_added_at %}
                     Last updated
                     <time datetime="{{ latest_campaign_added_at|date:'c' }}"
@@ -109,7 +105,7 @@
             <section id="twitch-campaigns-section">
                     <header>
                         <h2>Twitch Campaigns</h2>
-                        {% include "includes/link_footer.html" with rss_url_name="core:campaign_feed" atom_url_name="core:campaign_feed_atom" discord_url_name="core:campaign_feed_discord" api_url_name="api-v1:twitch-api-v1_list_campaigns" docs_url_name="core:docs_rss" link_context="Twitch campaigns" %}
+                        {% include "includes/link_footer.html" with rss_url_name="core:campaign_feed" atom_url_name="core:campaign_feed_atom" discord_url_name="core:campaign_feed_discord" api_url_name="api-v1:twitch-api-v1_list_campaigns" docs_url_name="core:docs_rss" link_context="Twitch campaigns" help_url="https://help.twitch.tv/s/article/mission-based-drops" help_link_title="Learn more about Twitch Drops" %}
                     </header>
                     {% if campaigns_by_game %}
                         <div id="twitch-campaigns-list" data-dashboard-twitch-list>

@@ -59,12 +59,20 @@
                                     Channels:
                                     {% if campaign_data.channels|length == 1 %}
                                         {% with channel=campaign_data.channels.0 %}
-                                            <a href="{{ channel.channel_url }}">{{ channel.user.username|default:channel.slug }}</a>
+                                            {% if channel.channel_url %}
+                                                <a href="{{ channel.channel_url }}">{{ channel.user.username|default:channel.slug }}</a>
+                                            {% else %}
+                                                {{ channel.user.username|default:channel.slug }}
+                                            {% endif %}
                                         {% endwith %}
                                     {% elif campaign_data.channels %}
                                         <a href="{% url 'kick:campaign_detail' campaign.kick_id %}#allowed-channels">{{ campaign_data.channels|length }} channel{{ campaign_data.channels|length|pluralize }}</a>
                                     {% else %}
-                                        <a href="{{ campaign.url }}">Category-wide</a>
+                                        {% if campaign.url %}
+                                            <a href="{{ campaign.url }}">Category-wide</a>
+                                        {% else %}
+                                            Category-wide
+                                        {% endif %}
                                     {% endif %}
                                 </span>
                                 <span>Started:

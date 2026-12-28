@@ -7,6 +7,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
+from core.campaign_timing import campaign_time_left_badge
+
 logger: logging.Logger = logging.getLogger("ttvdrops")
 
 
@@ -105,6 +107,11 @@ class ChzzkCampaign(models.Model):
         return (
             f"https://api.chzzk.naver.com/service/v2/drops/campaigns/{self.campaign_no}"
         )
+
+    @property
+    def time_left_badge_class(self) -> str:
+        """CSS class for the campaign time-left badge."""
+        return campaign_time_left_badge(self.start_date, self.end_date)[1]
 
     @property
     def category_id_display(self) -> str:

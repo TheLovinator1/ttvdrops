@@ -240,6 +240,7 @@ class Command(BaseCommand):
     def _perform_image_conversion(self, image_path: str) -> None:
         """Perform the actual image conversion to WebP and AVIF."""
         source_path = Path(image_path)
+        # GIFs are intentionally excluded because this RGB path flattens animation.
         if not source_path.exists() or source_path.suffix.lower() not in {
             ".jpg",
             ".jpeg",

@@ -24,6 +24,7 @@ from twitch.models import GameOwner
 from twitch.models import Organization
 from twitch.models import Reward
 from twitch.models import RewardCampaign
+from twitch.models import RewardCampaignGroup
 from twitch.models import TimeBasedDrop
 from twitch.utils import normalize_twitch_image_url
 
@@ -43,6 +44,7 @@ TRACKED_MODELS: tuple[type[Model], ...] = (
     DropBenefit,
     DropBenefitEdge,
     RewardCampaign,
+    RewardCampaignGroup,
     Reward,
     DropCampaignAllowedChannel,
     GameOwner,
@@ -61,6 +63,10 @@ MODEL_INFO: dict[str, dict[str, str]] = {
         "kind": "reward_campaign",
     },
     "twitch.RewardEvent": {"label": "Reward", "kind": "reward"},
+    "twitch.RewardCampaignGroupEvent": {
+        "label": "Reward group",
+        "kind": "reward_group",
+    },
     "twitch.DropCampaignAllowedChannelEvent": {
         "label": "Channel access",
         "kind": "channel_access",
@@ -77,6 +83,7 @@ MODEL_FILTER_LABELS: dict[str, str] = {
     "organizations": "Organizations",
     "channels": "Channels",
     "reward_campaigns": "Reward campaigns",
+    "reward_groups": "Reward groups",
     "rewards": "Rewards",
     "memberships": "Memberships",
 }
@@ -100,6 +107,7 @@ KIND_THEMES: dict[str, str] = {
     "organization": "info",
     "channel": "secondary",
     "reward_campaign": "accent",
+    "reward_group": "accent",
     "reward": "accent",
     "channel_access": "secondary",
     "game_owner": "secondary",
@@ -150,6 +158,7 @@ def event_models_for_filter(model_filter: str) -> list[type[Model]]:
         "organizations": (Organization,),
         "channels": (Channel,),
         "reward_campaigns": (RewardCampaign,),
+        "reward_groups": (RewardCampaignGroup,),
         "rewards": (Reward,),
         "memberships": (DropCampaignAllowedChannel, GameOwner),
     }
@@ -644,6 +653,9 @@ def reward_campaign_history_querysets(
         Reward.pgh_event_model.objects.filter(
             reward_campaign_id=reward_campaign.pk,
         ),
+        RewardCampaignGroup.pgh_event_model.objects.filter(
+            reward_campaign_id=reward_campaign.pk,
+        ),
     ]
 
 
@@ -980,6 +992,17 @@ class HistoryResolver:
         elif kind == "edge":
             url = self.drop_campaign_url(data.get("drop_id"))
             name = f"{self.value('benefit_id', data.get('benefit_id')).text} on {self.drop_name(data.get('drop_id'))}"
+        elif kind == "reward_group":
+            reward_campaign_pk: Any = data.get("reward_campaign_id")
+            row: dict[str, Any] | None = self.reward_campaigns.get(
+                reward_campaign_pk or 0,
+            )
+            if row:
+                url = reverse(
+                    "twitch:reward_campaign_detail",
+                    args=[row["twitch_id"]],
+                )
+            name = f"Group {data.get('twitch_id') or ''}".strip()
         elif kind == "channel_access":
             campaign_pk: Any = data.get("dropcampaign_id")
             channel_pk: Any = data.get("channel_id")

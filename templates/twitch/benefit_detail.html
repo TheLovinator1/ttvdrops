@@ -36,6 +36,12 @@
                                   title="{{ benefit.created_at|date:'DATETIME_FORMAT' }}">{{ benefit.created_at|date:"M j, Y H:i" }}</time>
                         </dd>
                     {% endif %}
+                    {% if benefit.kind %}
+                        <dt>Source kind</dt>
+                        <dd>
+                            {{ benefit.kind|humanize_code }}
+                        </dd>
+                    {% endif %}
                     <dt>Entitlement limit</dt>
                     <dd>
                         {{ benefit.entitlement_limit }}

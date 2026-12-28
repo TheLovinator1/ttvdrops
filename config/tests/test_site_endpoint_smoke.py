@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -195,6 +196,79 @@ class SiteEndpointSmokeTest(TestCase):
         dataset_path: Path = self.dataset_dir / self.dataset_name
         if dataset_path.exists():
             dataset_path.unlink()
+
+    def test_html_pages_do_not_render_empty_links_or_images(self) -> None:
+        """Templates must not silently render empty href/src attributes."""
+        endpoints: list[tuple[str, dict[str, str | int]]] = [
+            ("core:dashboard", {}),
+            ("core:search", {}),
+            ("twitch:dashboard", {}),
+            ("twitch:campaign_list", {}),
+            (
+                "twitch:campaign_detail",
+                {"twitch_id": self.twitch_campaign.twitch_id},
+            ),
+            ("twitch:channel_list", {}),
+            (
+                "twitch:channel_detail",
+                {"twitch_id": self.twitch_channel.twitch_id},
+            ),
+            ("twitch:games_grid", {}),
+            ("twitch:game_detail", {"twitch_id": self.twitch_game.twitch_id}),
+            ("twitch:org_list", {}),
+            (
+                "twitch:organization_detail",
+                {"twitch_id": self.twitch_org.twitch_id},
+            ),
+            ("twitch:reward_campaign_list", {}),
+            (
+                "twitch:reward_campaign_detail",
+                {"twitch_id": self.twitch_reward_campaign.twitch_id},
+            ),
+            ("kick:dashboard", {}),
+            ("kick:campaign_list", {}),
+            ("kick:campaign_detail", {"kick_id": self.kick_campaign.kick_id}),
+            ("kick:game_list", {}),
+            ("kick:game_detail", {"kick_id": self.kick_category.kick_id}),
+            ("kick:organization_list", {}),
+            ("kick:organization_detail", {"kick_id": self.kick_org.kick_id}),
+            ("chzzk:dashboard", {}),
+            ("chzzk:campaign_list", {}),
+            (
+                "chzzk:campaign_detail",
+                {"campaign_no": self.chzzk_campaign.campaign_no},
+            ),
+            ("chzzk:game_list", {}),
+            (
+                "chzzk:game_detail",
+                {"category_id": self.chzzk_campaign.category_id},
+            ),
+            ("youtube:index", {}),
+        ]
+        script_pattern: re.Pattern[str] = re.compile(
+            r"<script\b[^>]*>.*?</script>",
+            re.IGNORECASE | re.DOTALL,
+        )
+        empty_href_pattern: re.Pattern[str] = re.compile(
+            r'<a\b[^>]*\bhref=""',
+            re.IGNORECASE,
+        )
+        empty_src_pattern: re.Pattern[str] = re.compile(
+            r'<(?:img|source)\b[^>]*\bsrc=""',
+            re.IGNORECASE,
+        )
+
+        for route_name, kwargs in endpoints:
+            response: _MonkeyPatchedWSGIResponse = self.client.get(
+                reverse(route_name, kwargs=kwargs),
+            )
+            assert response.status_code == 200, route_name
+            html: str = script_pattern.sub(
+                "",
+                response.content.decode("utf-8", errors="replace"),
+            )
+            assert empty_href_pattern.search(html) is None, route_name
+            assert empty_src_pattern.search(html) is None, route_name
 
     def test_all_site_endpoints_return_success(self) -> None:
         """Test that all named site endpoints return a successful response with representative data."""

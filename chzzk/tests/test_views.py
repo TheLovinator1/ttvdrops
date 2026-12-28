@@ -523,6 +523,35 @@ class ChzzkCategoryViewTests(TestCase):
             not in content
         )
 
+    def test_category_detail_images_tab_shows_campaign_reward_images(self) -> None:
+        """Images tab should show rewards earned from campaigns."""
+        campaign = self._make_campaign(8250, title="Images Tab Campaign")
+        reward = campaign.rewards.create(  # pyright: ignore[reportAttributeAccessIssue]
+            reward_no=9501,
+            title="Images Tab Reward",
+            reward_type="ITEM",
+            campaign_reward_type="",
+            condition_type="watch",
+            condition_for_minutes=30,
+            ios_based_reward=False,
+            code_remaining_count=10,
+            image_url="https://example.com/chzzk-reward.png",
+        )
+        url = reverse("chzzk:game_detail", args=[campaign.category_id])
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(f"{url}?tab=images")
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert 'data-tab-name="images"' in content
+        images_panel: str = content.split('id="images-panel"', 1)[1]
+        reward_url: str = (
+            reverse("chzzk:campaign_detail", args=[campaign.campaign_no])
+            + f"#reward-{reward.reward_no}"
+        )
+        assert reward_url in images_panel
+        assert "Images Tab Reward" in images_panel
+
     def test_category_detail_lists_non_game_campaigns(self) -> None:
         """Non-game categories should render through the generic route."""
         campaign = self._make_campaign(
@@ -748,6 +777,9 @@ class ChzzkCampaignListFilterTests(TestCase):
 
         assert response.status_code == 200
         assert 'name="page" value="2"' in content
+        assert response.context["page_url"] == (
+            "https://ttvdrops.org/chzzk/campaigns/?show_testing=1&page=2"
+        )
 
 
 class ChzzkGameListViewTests(TestCase):

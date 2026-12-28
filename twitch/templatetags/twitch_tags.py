@@ -1,8 +1,29 @@
 """Template helpers for Twitch pages."""
 
+import datetime  # ruff: ignore[typing-only-standard-library-import]
+
 from django import template
 
+from core.campaign_timing import is_ending_soon as is_in_ending_soon_window
+
 register = template.Library()
+
+
+@register.filter
+def is_ending_soon(
+    value: datetime.datetime | None,
+    start_at: datetime.datetime | None = None,
+) -> bool:
+    """Return True when a campaign end timestamp is in its warning window.
+
+    Args:
+        value: Campaign end timestamp.
+        start_at: Optional campaign start timestamp.
+
+    Returns:
+        True when the campaign is in the last 20% of its duration.
+    """
+    return is_in_ending_soon_window(start_at, value)
 
 
 @register.filter

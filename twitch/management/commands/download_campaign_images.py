@@ -441,6 +441,7 @@ class Command(BaseCommand):
             image_path: Absolute path to the downloaded image file
         """
         source_path = Path(image_path)
+        # GIFs are intentionally excluded because this RGB path flattens animation.
         if not source_path.exists() or source_path.suffix.lower() not in {
             ".jpg",
             ".jpeg",

@@ -7,6 +7,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
+from core.campaign_timing import campaign_time_left_badge
+
 if TYPE_CHECKING:
     import datetime
 
@@ -300,7 +302,15 @@ class KickDropCampaign(auto_prefetch.Model):
                 rewards_prefetched[0] if rewards_prefetched else None
             )
         else:
-            first_reward = self.rewards.first()  # pyright: ignore[reportAttributeAccessIssue]
+            cached_rewards: list[KickReward] | None = getattr(
+                self,
+                "_prefetched_objects_cache",
+                {},
+            ).get("rewards")
+            if cached_rewards is not None:
+                first_reward = cached_rewards[0] if cached_rewards else None
+            else:
+                first_reward = self.rewards.first()  # pyright: ignore[reportAttributeAccessIssue]
         if first_reward and first_reward.image_url:
             return first_reward.image_best_url
 
@@ -335,6 +345,23 @@ class KickDropCampaign(auto_prefetch.Model):
 
             return ", ".join(parts) if parts else "0 minutes"
         return None
+
+    @property
+    def time_left_badge_class(self) -> str:
+        """CSS class for the campaign time-left badge."""
+        return campaign_time_left_badge(self.starts_at, self.ends_at)[1]
+
+    @property
+    def date_status(self) -> str:
+        """Whether the campaign is active, upcoming, or expired."""
+        if self.starts_at is None or self.ends_at is None:
+            return "unknown"
+        now = timezone.now()
+        if self.starts_at > now:
+            return "upcoming"
+        if self.ends_at < now:
+            return "expired"
+        return "active"
 
     @staticmethod
     def _normalized_reward_name(name: str) -> str:

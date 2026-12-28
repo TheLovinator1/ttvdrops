@@ -1,5 +1,6 @@
 from typing import Literal
 
+from pydantic import AliasChoices
 from pydantic import BaseModel
 from pydantic import Field
 from pydantic import field_validator
@@ -669,7 +670,7 @@ class SunkwiBotChannelInfoSchema(BaseModel):
 
     twitch_id: str = Field(alias="id")
     display_name: str | None = Field(default=None, alias="displayName")
-    name: str
+    name: str = Field(validation_alias=AliasChoices("name", "login"))
 
     model_config = {
         "extra": "forbid",
@@ -723,10 +724,11 @@ class SunkwiBotBenefitSchema(BaseModel):
 
     twitch_id: str = Field(alias="id")
     created_at: str | None = Field(default=None, alias="createdAt")
-    entitlement_limit: int = Field(alias="entitlementLimit")
+    entitlement_limit: int | None = Field(default=None, alias="entitlementLimit")
     game: dict | None = None
     image_asset_url: str = Field(alias="imageAssetURL")
-    is_ios_available: bool = Field(alias="isIosAvailable")
+    is_ios_available: bool | None = Field(default=None, alias="isIosAvailable")
+    kind: str | None = None
     name: str
     owner_organization: dict | None = Field(default=None, alias="ownerOrganization")
     distribution_type: str | None = Field(default=None, alias="distributionType")
@@ -742,7 +744,7 @@ class SunkwiBotBenefitEdgeSchema(BaseModel):
     """Schema for a benefitEdge within a timeBasedDrop from the SunkwiBOT API."""
 
     benefit: SunkwiBotBenefitSchema
-    entitlement_limit: int = Field(alias="entitlementLimit")
+    entitlement_limit: int | None = Field(default=None, alias="entitlementLimit")
 
     model_config = {
         "extra": "forbid",
@@ -755,19 +757,24 @@ class SunkwiBotTimeBasedDropSchema(BaseModel):
     """Schema for a timeBasedDrop within a SunkwiBOT reward (drop campaign)."""
 
     twitch_id: str = Field(alias="id")
-    required_subs: int = Field(alias="requiredSubs")
+    required_subs: int | None = Field(default=None, alias="requiredSubs")
     benefit_edges: list[SunkwiBotBenefitEdgeSchema] = Field(
         default=[],
         alias="benefitEdges",
     )
     end_at: str = Field(alias="endAt")
+    event_triggered: bool | None = Field(default=None, alias="eventTriggered")
     name: str
-    precondition_drops: None = Field(default=None, alias="preconditionDrops")
+    precondition_drops: list | dict | None = Field(
+        default=None,
+        alias="preconditionDrops",
+    )
     repeat: bool | None = None
     required_minutes_watched: int | None = Field(
         default=None,
         alias="requiredMinutesWatched",
     )
+    requires_drop_ids: list[str] = Field(default=[], alias="requiresDropIds")
     start_at: str = Field(alias="startAt")
 
     model_config = {
@@ -861,6 +868,134 @@ class SunkwiBotDropGroupSchema(BaseModel):
     }
 
 
+class SunkwiBotDropChannelsSchema(BaseModel):
+    """Schema for the channels ACL inside a newer drops.json campaign."""
+
+    allowed: list[SunkwiBotChannelInfoSchema] = Field(default=[])
+    is_restricted: bool = Field(default=False, alias="isRestricted")
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotDropGameSchema(BaseModel):
+    """Schema for a game object inside a newer drops.json campaign."""
+
+    twitch_id: str = Field(alias="id")
+    name: str
+    slug: str | None = None
+    box_art_url: str | None = Field(default=None, alias="boxArtUrl")
+
+    @field_validator("box_art_url", mode="before")
+    @classmethod
+    def normalize_box_art_url(cls, v: str | None) -> str | None:
+        """Normalize Twitch box art URLs to the largest available variant.
+
+        Args:
+            v: The raw box_art_url value (str or None).
+
+        Returns:
+            The normalized URL, or None if the input was None.
+        """
+        if v:
+            return normalize_twitch_image_url(v)
+        return v
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotDropRewardSchema(BaseModel):
+    """Schema for an individual reward inside a newer drops.json drop."""
+
+    twitch_id: str = Field(alias="id")
+    name: str
+    image_url: str = Field(alias="imageUrl")
+    claim_limit: int | None = Field(default=None, alias="claimLimit")
+    is_ios_available: bool | None = Field(default=None, alias="isIosAvailable")
+    kind: str | None = None
+    game: SunkwiBotDropGameSchema | None = None
+    owner: SunkwiBotOrganizationSchema | None = None
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotDropItemSchema(BaseModel):
+    """Schema for a drop entry inside a newer drops.json campaign."""
+
+    twitch_id: str = Field(alias="id")
+    name: str
+    start_at: str = Field(alias="startAt")
+    end_at: str = Field(alias="endAt")
+    event_triggered: bool = Field(default=False, alias="eventTriggered")
+    repeat: bool | None = None
+    required_minutes: int | None = Field(default=None, alias="requiredMinutes")
+    required_subs: int | None = Field(default=None, alias="requiredSubs")
+    requires_drop_ids: list[str] = Field(default=[], alias="requiresDropIds")
+    rewards: list[SunkwiBotDropRewardSchema] = Field(default=[])
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotDropCampaignSchema(BaseModel):
+    """Schema for a flat top-level campaign in the newer drops.json format.
+
+    Older drops.json snapshots grouped campaigns by game under
+    ``SunkwiBotDropGroupSchema``. The newer format stores each campaign
+    directly with nested ``drops`` and ``channels`` objects.
+    """
+
+    twitch_id: str = Field(alias="id")
+    name: str
+    account_link_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("accountLinkUrl", "accountLinkURL"),
+    )
+    channels: SunkwiBotDropChannelsSchema | None = None
+    changed_at: str | None = Field(default=None, alias="changedAt")
+    description: str = ""
+    details_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("detailsUrl", "detailsURL"),
+    )
+    drops: list[SunkwiBotDropItemSchema] = Field(default=[])
+    end_at: str = Field(
+        validation_alias=AliasChoices("endAt", "endsAt"),
+    )
+    first_seen_at: str | None = Field(default=None, alias="firstSeenAt")
+    game: SunkwiBotDropGameSchema
+    image_url: str = Field(
+        validation_alias=AliasChoices("imageUrl", "imageURL"),
+    )
+    owner: SunkwiBotOrganizationSchema | None = None
+    start_at: str = Field(
+        validation_alias=AliasChoices("startAt", "startsAt"),
+    )
+    status: str
+    version: int | None = None
+    web_url: str | None = Field(default=None, alias="webUrl")
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
 class SunkwiBotRewardImageSetSchema(BaseModel):
     """Schema for an image set inside a rewards.json reward."""
 
@@ -874,21 +1009,44 @@ class SunkwiBotRewardImageSetSchema(BaseModel):
 
 
 class SunkwiBotIndividualRewardSchema(BaseModel):
-    """Schema for a single reward inside a rewards.json reward campaign."""
+    """Schema for a single reward inside a rewards.json reward campaign.
+
+    Supports both the older nested image fields (``bannerImage``,
+    ``thumbnailImage``, ``redemptionURL``) and the newer flat fields
+    (``bannerUrl``, ``thumbnailUrl``, ``redemptionUrl``).
+    """
 
     twitch_id: str = Field(alias="id")
     name: str
     banner_image: SunkwiBotRewardImageSetSchema | None = Field(
         default=None,
-        alias="bannerImage",
+        validation_alias=AliasChoices("bannerImage", "bannerUrl"),
     )
     thumbnail_image: SunkwiBotRewardImageSetSchema | None = Field(
         default=None,
-        alias="thumbnailImage",
+        validation_alias=AliasChoices("thumbnailImage", "thumbnailUrl"),
     )
     earnable_until: str | None = Field(default=None, alias="earnableUntil")
     redemption_instructions: str = Field(default="", alias="redemptionInstructions")
-    redemption_url: str = Field(default="", alias="redemptionURL")
+    redemption_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("redemptionURL", "redemptionUrl"),
+    )
+
+    @field_validator("banner_image", "thumbnail_image", mode="before")
+    @classmethod
+    def normalize_image(cls, v: object) -> object:
+        """Wrap a flat image URL string in the legacy image-set shape.
+
+        Args:
+            v: Raw value, either an image set dict, a URL string, or None.
+
+        Returns:
+            A dict with ``image1xURL`` for string inputs, otherwise v unchanged.
+        """
+        if isinstance(v, str):
+            return {"image1xURL": v} if v else None
+        return v
 
     model_config = {
         "extra": "forbid",
@@ -898,12 +1056,29 @@ class SunkwiBotIndividualRewardSchema(BaseModel):
 
 
 class SunkwiBotRewardUnlockRequirementsSchema(BaseModel):
-    """Schema for the unlockRequirements inside a rewards.json campaign."""
+    """Schema for the unlock requirements inside a rewards.json campaign.
 
-    minute_watched_goal: int = Field(alias="minuteWatchedGoal")
-    subs_goal: int = Field(alias="subsGoal")
-    event_trigger_goal: int | None = Field(default=None, alias="eventTriggerGoal")
-    turbo_subs_goal: int | None = Field(default=None, alias="turboSubsGoal")
+    Older snapshots use ``unlockRequirements`` with ``minuteWatchedGoal`` /
+    ``subsGoal``; newer snapshots use ``requirement`` with ``requiredMinutes``
+    / ``requiredSubs`` / ``requiredEvents`` / ``requiredTurboSubs``.
+    """
+
+    minute_watched_goal: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices("minuteWatchedGoal", "requiredMinutes"),
+    )
+    subs_goal: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices("subsGoal", "requiredSubs"),
+    )
+    event_trigger_goal: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices("eventTriggerGoal", "requiredEvents"),
+    )
+    turbo_subs_goal: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices("turboSubsGoal", "requiredTurboSubs"),
+    )
 
     model_config = {
         "extra": "forbid",
@@ -932,21 +1107,78 @@ class SunkwiBotLiveChannelSchema(BaseModel):
     }
 
 
+class SunkwiBotRewardGroupCategorySchema(BaseModel):
+    """Schema for a category inside a reward group."""
+
+    twitch_id: str = Field(alias="id")
+    name: str = Field(validation_alias=AliasChoices("name", "displayName"))
+    slug: str | None = None
+    box_art_url: str | None = Field(default=None, alias="boxArtUrl")
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotRewardGroupRepeatSchema(BaseModel):
+    """Schema for the repeat config inside a reward group."""
+
+    every_hours: int | None = Field(default=None, alias="everyHours")
+    times: int | None = None
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotRewardGroupSchema(BaseModel):
+    """Schema for a reward group inside a rewards.json campaign."""
+
+    categories: list[SunkwiBotRewardGroupCategorySchema] = Field(default=[])
+    twitch_id: str = Field(alias="id")
+    repeat: SunkwiBotRewardGroupRepeatSchema | None = None
+    requirement: SunkwiBotRewardUnlockRequirementsSchema | None = Field(
+        default=None,
+        validation_alias=AliasChoices("requirement", "unlockRequirements"),
+    )
+    reward_ids: list[str] = Field(default=[], alias="rewardIds")
+    rewards: list[dict] = Field(default=[])
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
 class SunkwiBotRewardCampaignSchema(BaseModel):
     """Schema for a single top-level item in the rewards.json array.
 
     This maps to a RewardCampaign in our database.
     """
 
-    about_url: str = Field(alias="aboutURL")
+    about_url: str = Field(
+        validation_alias=AliasChoices("aboutURL", "aboutUrl"),
+    )
     brand: str
     changed_at: str | None = Field(default=None, alias="changedAt")
-    ends_at: str = Field(alias="endsAt")
-    external_url: str = Field(alias="externalURL")
+    ends_at: str = Field(
+        validation_alias=AliasChoices("endsAt", "endAt"),
+    )
+    external_url: str = Field(
+        validation_alias=AliasChoices("externalURL", "externalUrl"),
+    )
     first_seen_at: str | None = Field(default=None, alias="firstSeenAt")
     game: dict | None = None
     twitch_id: str = Field(alias="id")
-    image: SunkwiBotRewardImageSetSchema | None = None
+    image: SunkwiBotRewardImageSetSchema | None = Field(
+        default=None,
+        validation_alias=AliasChoices("image", "imageUrl"),
+    )
     instructions: str
     is_sitewide: bool = Field(alias="isSitewide")
     live_channels: list[SunkwiBotLiveChannelSchema] = Field(
@@ -958,17 +1190,205 @@ class SunkwiBotRewardCampaignSchema(BaseModel):
         alias="liveChannelsReadAt",
     )
     name: str
-    reward_groups: list | None = Field(default=None, alias="rewardGroups")
+    reward_groups: list[SunkwiBotRewardGroupSchema] | None = Field(
+        default=None,
+        validation_alias=AliasChoices("rewardGroups", "groups"),
+    )
     rewards: list[SunkwiBotIndividualRewardSchema] = Field(default=[])
-    reward_value_url_param: str = Field(default="", alias="rewardValueURLParam")
-    starts_at: str = Field(alias="startsAt")
+    reward_value_url_param: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "rewardValueURLParam",
+            "redemptionUrlParam",
+        ),
+    )
+    starts_at: str = Field(
+        validation_alias=AliasChoices("startsAt", "startAt"),
+    )
     status: str
     summary: str
     unlock_requirements: SunkwiBotRewardUnlockRequirementsSchema | None = Field(
         default=None,
-        alias="unlockRequirements",
+        validation_alias=AliasChoices("unlockRequirements", "requirement"),
     )
     version: int | None = None
+    web_url: str | None = Field(default=None, alias="webUrl")
+
+    @field_validator("image", mode="before")
+    @classmethod
+    def normalize_image(cls, v: object) -> object:
+        """Wrap a flat ``imageUrl`` string in the legacy image-set shape.
+
+        Args:
+            v: Raw value, either an image set dict, a URL string, or None.
+
+        Returns:
+            A dict with ``image1xURL`` for string inputs, otherwise v unchanged.
+        """
+        if isinstance(v, str):
+            return {"image1xURL": v} if v else None
+        return v
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotBadgeWatchSchema(BaseModel):
+    """Schema for the watch window inside a badge availability object."""
+
+    days: int | None = None
+    minutes: int | None = None
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotBadgeEvolvesFromSchema(BaseModel):
+    """Schema for an evolvesFrom badge reference."""
+
+    set_id: str = Field(alias="setId")
+    version_id: str = Field(alias="versionId")
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotBadgeEventSchema(BaseModel):
+    """Schema for the event object inside badge availability."""
+
+    title: str | None = None
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotBadgeAvailabilitySchema(BaseModel):
+    """Schema for the availability object on a badges.json badge."""
+
+    cost: str | None = None
+    end_at: str | None = Field(default=None, alias="endAt")
+    event: SunkwiBotBadgeEventSchema | None = None
+    evolves_from: SunkwiBotBadgeEvolvesFromSchema | None = Field(
+        default=None,
+        alias="evolvesFrom",
+    )
+    objectives: list[str] = Field(default=[])
+    removed_at: str | None = Field(default=None, alias="removedAt")
+    start_at: str | None = Field(default=None, alias="startAt")
+    status: str | None = None
+    watch: SunkwiBotBadgeWatchSchema | None = None
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotBadgeCollectionSchema(BaseModel):
+    """Schema for the collection object inside a badge requirement."""
+
+    chest_size: int | None = Field(default=None, alias="chestSize")
+    complete_all: bool | None = Field(default=None, alias="completeAll")
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotBadgeRepeatSchema(BaseModel):
+    """Schema for the repeat object inside a badge requirement."""
+
+    every_hours: int | None = Field(default=None, alias="everyHours")
+    times: int | None = None
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotBadgeCategorySchema(BaseModel):
+    """Schema for a category object inside a badge requirement."""
+
+    twitch_id: str = Field(alias="id")
+    name: str
+    box_art_url: str | None = Field(default=None, alias="boxArtUrl")
+    slug: str | None = None
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotBadgeRequirementSchema(BaseModel):
+    """Schema for the requirement object on a badges.json badge."""
+
+    campaign_id: str | None = Field(default=None, alias="campaignId")
+    campaign_image_url: str | None = Field(
+        default=None,
+        alias="campaignImageUrl",
+    )
+    campaign_name: str | None = Field(default=None, alias="campaignName")
+    categories: list[SunkwiBotBadgeCategorySchema] = Field(default=[])
+    channel_count: int | None = Field(default=None, alias="channelCount")
+    channels: list[str] = Field(default=[])
+    collection: SunkwiBotBadgeCollectionSchema | None = None
+    end_at: str | None = Field(default=None, alias="endAt")
+    evolves_from: SunkwiBotBadgeEvolvesFromSchema | None = Field(
+        default=None,
+        alias="evolvesFrom",
+    )
+    game_id: str | None = Field(default=None, alias="gameId")
+    game_name: str | None = Field(default=None, alias="gameName")
+    repeat: SunkwiBotBadgeRepeatSchema | None = None
+    required_minutes: int | None = Field(default=None, alias="requiredMinutes")
+    required_subs: int | None = Field(default=None, alias="requiredSubs")
+    source: str | None = None
+    start_at: str | None = Field(default=None, alias="startAt")
+    watch_time_only: bool | None = Field(default=None, alias="watchTimeOnly")
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
+class SunkwiBotBadgeSchema(BaseModel):
+    """Schema for a single badge entry in badges.json."""
+
+    availability: SunkwiBotBadgeAvailabilitySchema | None = None
+    changed_at: str | None = Field(default=None, alias="changedAt")
+    click_action: str | None = Field(default=None, alias="clickAction")
+    click_url: str | None = Field(default=None, alias="clickUrl")
+    description: str = ""
+    first_seen_at: str | None = Field(default=None, alias="firstSeenAt")
+    image_url_1x: str = Field(alias="imageUrl1x")
+    image_url_2x: str = Field(alias="imageUrl2x")
+    image_url_4x: str = Field(alias="imageUrl4x")
+    requirement: SunkwiBotBadgeRequirementSchema | None = None
+    set_id: str = Field(alias="setId")
+    title: str
+    version: int | None = None
+    version_id: str = Field(alias="versionId")
     web_url: str | None = Field(default=None, alias="webUrl")
 
     model_config = {

@@ -1,53 +1,72 @@
-<article>
-    <h3>
-        <a href="{% url 'chzzk:campaign_detail' campaign.campaign_no %}">{{ campaign.title }}</a>
-    </h3>
-    <p>
+{% load image_tags %}
+<article class="game-campaign-card" id="campaign-{{ campaign.campaign_no }}">
+    <div class="game-campaign-header">
         {% if campaign.image_best_url %}
-            <a href="{% url 'chzzk:campaign_detail' campaign.campaign_no %}">
-                <img class="chzzk-campaign-art"
-                     src="{{ campaign.image_best_url }}"
-                     alt="Artwork for {{ campaign.title }}"
-                     width="240"
-                     height="240"
-                     loading="lazy" />
+            <a class="game-campaign-image"
+               href="{% url 'chzzk:campaign_detail' campaign.campaign_no %}">
+                {% picture campaign.image_best_url alt="Artwork for "|add:campaign.title width=120 height=120 %}
             </a>
-        {% else %}
-            <small>No artwork.</small>
         {% endif %}
-    </p>
-    <p>
-        {% if campaign.start_date <= now and campaign.end_date >= now %}
-            <strong>Active</strong>
-        {% elif campaign.start_date > now %}
-            <strong>Upcoming</strong>
-        {% else %}
-            <strong class="status-expired">Expired</strong>
-        {% endif %}
-    </p>
-    {% if show_category %}
-        <p>
-            {% if campaign.category_display %}
-                <a href="{{ campaign.category_url }}">{{ campaign.category_display }}</a> |
-            {% endif %}
-            #{{ campaign.campaign_no }}
-        </p>
-    {% endif %}
+        <div class="game-campaign-heading">
+            <h4>
+                <a href="{% url 'chzzk:campaign_detail' campaign.campaign_no %}">{{ campaign.title }}</a>
+            </h4>
+            <p class="campaign-hero-meta">
+                {% if campaign.start_date <= now and campaign.end_date >= now %}
+                    <span class="time-left-badge{% if campaign.time_left_badge_class %} {{ campaign.time_left_badge_class }}{% endif %}">Ends in {{ campaign.end_date|timeuntil }}</span>
+                    <span>·</span>
+                    <span>
+                        Ends
+                        <time datetime="{{ campaign.end_date|date:'c' }}"
+                              title="{{ campaign.end_date|date:'DATETIME_FORMAT' }}"
+                              data-inline-timezone>{{ campaign.end_date|date:"M j, Y H:i" }}</time>
+                    </span>
+                {% elif campaign.start_date > now %}
+                    <span class="time-left-badge">Starts in {{ campaign.start_date|timeuntil }}</span>
+                    <span>·</span>
+                    <span>
+                        Starts
+                        <time datetime="{{ campaign.start_date|date:'c' }}"
+                              title="{{ campaign.start_date|date:'DATETIME_FORMAT' }}"
+                              data-inline-timezone>{{ campaign.start_date|date:"M j, Y H:i" }}</time>
+                    </span>
+                {% else %}
+                    <span class="time-left-badge status-expired">Ended {{ campaign.end_date|timesince }} ago</span>
+                    <span>·</span>
+                    <span>
+                        Ended
+                        <time datetime="{{ campaign.end_date|date:'c' }}"
+                              title="{{ campaign.end_date|date:'DATETIME_FORMAT' }}"
+                              data-inline-timezone>{{ campaign.end_date|date:"M j, Y H:i" }}</time>
+                    </span>
+                {% endif %}
+                {% if show_category and campaign.category_display %}
+                    <span>·</span>
+                    <span>
+                        Category:
+                        <a href="{{ campaign.category_url }}">{{ campaign.category_display }}</a>
+                    </span>
+                {% endif %}
+                {% if campaign.reward_type %}
+                    <span>·</span>
+                    <span>{{ campaign.reward_type }}</span>
+                {% endif %}
+            </p>
+        </div>
+    </div>
     {% if campaign.description %}
-        <p>{{ campaign.description|truncatewords:18 }}</p>
+        <p class="overview-summary game-campaign-summary">{{ campaign.description|truncatewords:18 }}</p>
     {% endif %}
-    <p>
-        <time datetime="{{ campaign.start_date|date:'c' }}"
-              title="{{ campaign.start_date|date:'DATETIME_FORMAT' }} to {{ campaign.end_date|date:'DATETIME_FORMAT' }}">
-            {% if campaign.start_date <= now and campaign.end_date >= now %}
-                Ends in {{ campaign.end_date|timeuntil }}
-            {% elif campaign.start_date > now %}
-                Starts in {{ campaign.start_date|timeuntil }}
-            {% else %}
-                Ended {{ campaign.end_date|timesince }} ago
-            {% endif %}
-        </time>
-        | {{ campaign.rewards.all|length }} reward{{ campaign.rewards.all|length|pluralize }}
-        {% if campaign.reward_type %}| {{ campaign.reward_type }}{% endif %}
+    {% with rewards=campaign.rewards.all %}
+        {% if rewards %}
+            <div class="overview-reward-grid">
+                {% for reward in rewards %}
+                    {% include "chzzk/includes/reward_card.html" with reward=reward %}
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+    <p class="game-campaign-link">
+        <a href="{% url 'chzzk:campaign_detail' campaign.campaign_no %}">View campaign details →</a>
     </p>
 </article>

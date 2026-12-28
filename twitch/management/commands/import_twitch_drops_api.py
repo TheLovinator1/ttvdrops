@@ -1,6 +1,6 @@
-"""Import drop and reward campaign data from the SunkwiBOT/twitch-drops-api repo.
+"""Import drop, reward, and badge data from the SunkwiBOT/twitch-drops-api repo.
 
-This command fetches ``drops.json`` and ``rewards.json`` from the
+This command fetches ``drops.json``, ``rewards.json``, and ``badges.json`` from the
 `SunkwiBOT/twitch-drops-api <https://github.com/SunkwiBOT/twitch-drops-api>`_
 GitHub repository and imports the data into the local database.
 
@@ -25,7 +25,6 @@ The ``--source`` argument controls the value stored in the
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
@@ -39,6 +38,7 @@ from typing import Any
 
 import httpx
 import pghistory
+import sentry_sdk
 from colorama import Fore
 from colorama import Style
 from django.core.management.base import BaseCommand
@@ -48,6 +48,8 @@ from pydantic import ValidationError
 
 from twitch.history_timestamps import backdate_context_events
 from twitch.models import Channel
+from twitch.models import ChatBadge
+from twitch.models import ChatBadgeSet
 from twitch.models import DropBenefit
 from twitch.models import DropBenefitEdge
 from twitch.models import DropCampaign
@@ -55,9 +57,13 @@ from twitch.models import Game
 from twitch.models import Organization
 from twitch.models import Reward
 from twitch.models import RewardCampaign
+from twitch.models import RewardCampaignGroup
 from twitch.models import TimeBasedDrop
+from twitch.schemas import SunkwiBotBadgeSchema
+from twitch.schemas import SunkwiBotDropCampaignSchema
 from twitch.schemas import SunkwiBotDropGroupSchema
 from twitch.schemas import SunkwiBotRewardCampaignSchema
+from twitch.schemas import SunkwiBotRewardGroupSchema
 from twitch.utils import merge_channel_names
 from twitch.utils import normalize_twitch_image_url
 from twitch.utils import parse_date
@@ -77,10 +83,10 @@ if TYPE_CHECKING:
 
 
 class Command(BaseCommand):
-    """Import drop and reward campaigns from the SunkwiBOT twitch-drops-api repo."""
+    """Import drops, rewards, and badges from the SunkwiBOT twitch-drops-api repo."""
 
     help = (
-        "Import drop and reward campaigns from "
+        "Import drops, rewards, and badges from "
         "SunkwiBOT/twitch-drops-api (GitHub raw JSON)."
     )
     requires_migrations_checks = True
@@ -89,6 +95,7 @@ class Command(BaseCommand):
         """Populate the command with arguments."""
         default_drops_url = "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/drops.json"
         default_rewards_url = "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/rewards.json"
+        default_badges_url = "https://raw.githubusercontent.com/SunkwiBOT/twitch-drops-api/main/badges.json"
         parser.add_argument(
             "--source",
             type=str,
@@ -111,14 +118,25 @@ class Command(BaseCommand):
             help=f"URL to fetch rewards.json from. Default: {default_rewards_url}",
         )
         parser.add_argument(
+            "--badges-url",
+            type=str,
+            default=default_badges_url,
+            help=f"URL to fetch badges.json from. Default: {default_badges_url}",
+        )
+        parser.add_argument(
             "--drops-only",
             action="store_true",
-            help="Only import drops.json (skip rewards.json).",
+            help="Only import drops.json (skip rewards.json and badges.json).",
         )
         parser.add_argument(
             "--rewards-only",
             action="store_true",
-            help="Only import rewards.json (skip drops.json).",
+            help="Only import rewards.json (skip drops.json and badges.json).",
+        )
+        parser.add_argument(
+            "--badges-only",
+            action="store_true",
+            help="Only import badges.json (skip drops.json and rewards.json).",
         )
         parser.add_argument(
             "--crash-on-error",
@@ -240,6 +258,7 @@ class Command(BaseCommand):
 
         drops_count = 0
         rewards_count = 0
+        badges_count = 0
         errors: list[str] = []
 
         if report_mode:
@@ -265,10 +284,27 @@ class Command(BaseCommand):
 
             raw_data = self._extract_json_items(raw_data, source=from_file)
 
-            # Detect file type by content structure
-            is_drops = any("gameId" in item for item in raw_data)
+            # Detect file type by content structure (old grouped format or
+            # newer flat campaigns with nested drops).
+            is_badges = any(
+                "setId" in item and "versionId" in item for item in raw_data
+            )
+            is_drops = not is_badges and any(
+                "gameId" in item or "drops" in item for item in raw_data
+            )
 
-            if is_drops:
+            if is_badges:
+                self.stdout.write(
+                    f"Importing badges from {from_file} ({len(raw_data)} badges) …",
+                )
+                badges_count = self._parse_and_import_badges(
+                    raw_data=raw_data,
+                    source=source,
+                    verbose=verbose,
+                    crash_on_error=crash_on_error,
+                    label=from_file_path.name,
+                )
+            elif is_drops:
                 self.stdout.write(
                     f"Importing drops from {from_file} ({len(raw_data)} groups) …",
                 )
@@ -294,7 +330,7 @@ class Command(BaseCommand):
                 )
         elif historical:
             # Historical mode: clone repo and iterate commits
-            hist_drops, hist_rewards, hist_errors = self._process_historical(
+            historical_result = self._process_historical(
                 source=source,
                 verbose=verbose,
                 crash_on_error=crash_on_error,
@@ -304,12 +340,20 @@ class Command(BaseCommand):
                 git_dir=options["git_dir"],
                 start_from=options.get("start_from", ""),
             )
+            if len(historical_result) == 3:
+                hist_drops, hist_rewards, hist_errors = historical_result
+                hist_badges = 0
+            else:
+                hist_drops, hist_rewards, hist_badges, hist_errors = historical_result
             drops_count += hist_drops
             rewards_count += hist_rewards
+            badges_count += hist_badges
             errors.extend(hist_errors)
         else:
             # Normal mode: fetch latest from URLs
-            if not options["rewards_only"]:
+            badges_url: str = options.get("badges_url", "") or ""
+            badges_only: bool = options.get("badges_only", False)
+            if not options["rewards_only"] and not badges_only and options["drops_url"]:
                 try:
                     drops_count += self._import_drops(
                         url=options["drops_url"],
@@ -323,7 +367,7 @@ class Command(BaseCommand):
                     self.stderr.write(self.style.ERROR(msg))
                     errors.append(msg)
 
-            if not options["drops_only"]:
+            if not options["drops_only"] and not badges_only and options["rewards_url"]:
                 try:
                     rewards_count += self._import_rewards(
                         url=options["rewards_url"],
@@ -334,6 +378,19 @@ class Command(BaseCommand):
                     )
                 except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
                     msg = f"Failed to import rewards.json: {exc}"
+                    self.stderr.write(self.style.ERROR(msg))
+                    errors.append(msg)
+
+            if badges_url and not options["drops_only"] and not options["rewards_only"]:
+                try:
+                    badges_count += self._import_badges(
+                        url=badges_url,
+                        source=source,
+                        verbose=verbose,
+                        crash_on_error=crash_on_error,
+                    )
+                except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
+                    msg = f"Failed to import badges.json: {exc}"
                     self.stderr.write(self.style.ERROR(msg))
                     errors.append(msg)
 
@@ -350,6 +407,11 @@ class Command(BaseCommand):
                     f"✓ Historical rewards imported/updated: {rewards_count}",
                 ),
             )
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"✓ Historical badges imported/updated: {badges_count}",
+                ),
+            )
         else:
             self.stdout.write(
                 self.style.SUCCESS(
@@ -359,6 +421,11 @@ class Command(BaseCommand):
             self.stdout.write(
                 self.style.SUCCESS(
                     f"✓ Reward campaigns imported/updated: {rewards_count}",
+                ),
+            )
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"✓ Badges imported/updated: {badges_count}",
                 ),
             )
         if errors:
@@ -400,7 +467,7 @@ class Command(BaseCommand):
                 importing from it (inclusive).
 
         Returns:
-            Tuple of (drops_count, rewards_count, error_messages).
+            Tuple of (drops_count, rewards_count, badges_count, error_messages).
         """
         own_clone = not git_dir
         if own_clone:
@@ -421,6 +488,7 @@ class Command(BaseCommand):
 
         drops_count = 0
         rewards_count = 0
+        badges_count = 0
         errors: list[str] = []
 
         try:
@@ -446,13 +514,24 @@ class Command(BaseCommand):
                 skip_existing=skip_existing,
                 start_from=start_from,
             )
+            badges_count += self._import_historical_file(
+                git_dir=git_dir,
+                file_path="badges.json",
+                source=source,
+                verbose=verbose,
+                crash_on_error=crash_on_error,
+                skip_latest=skip_latest,
+                max_commits=max_commits,
+                skip_existing=skip_existing,
+                start_from=start_from,
+            )
         except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
             errors.append(str(exc))
         finally:
             if own_clone:
                 self._rmtree(git_dir)
 
-        return drops_count, rewards_count, errors
+        return drops_count, rewards_count, badges_count, errors
 
     def _import_historical_file(  # ruff:ignore[too-many-locals, too-many-statements]
         self,
@@ -602,6 +681,14 @@ class Command(BaseCommand):
                             crash_on_error=crash_on_error,
                             label=f"{label}@{short_sha}",
                             skip_existing=skip_existing,
+                        )
+                    elif file_path == "badges.json":
+                        count = self._parse_and_import_badges(
+                            raw_data=data,
+                            source=source,
+                            verbose=verbose,
+                            crash_on_error=crash_on_error,
+                            label=f"{label}@{short_sha}",
                         )
                     else:
                         count = self._parse_and_import_rewards(
@@ -787,13 +874,18 @@ class Command(BaseCommand):
         if isinstance(data, list):
             return data
         if isinstance(data, dict):
+            if isinstance(data.get("badges"), list):
+                return [
+                    *data["badges"],
+                    *(data.get("upcoming") or []),
+                ]
             for key in ("games", "campaigns", "drops", "rewards", "items", "data"):
                 items = data.get(key)
                 if isinstance(items, list):
                     return items
         msg = (
-            "Expected a JSON array, or an object containing a 'games' or "
-            f"'campaigns' array, in {source}; got {type(data).__name__}"
+            "Expected a JSON array, or an object containing a 'games', "
+            f"'campaigns', or 'badges' array, in {source}; got {type(data).__name__}"
         )
         raise TypeError(msg)
 
@@ -916,11 +1008,12 @@ class Command(BaseCommand):
                     try:
                         stripped_item = self._strip_typename(raw_item)
                         groups.append(
-                            SunkwiBotDropGroupSchema.model_validate(stripped_item),
+                            self._normalize_drop_group(stripped_item),
                         )
-                    except ValidationError:
+                    except ValidationError as exc:
                         if crash_on_error:
                             raise
+                        sentry_sdk.capture_exception(exc)
                         self.stdout.write(
                             f"  {Fore.YELLOW}⚠{Style.RESET_ALL} "
                             f"item [{i}] failed validation, skipping",
@@ -934,9 +1027,10 @@ class Command(BaseCommand):
                         validated.append(
                             SunkwiBotRewardCampaignSchema.model_validate(stripped_item),
                         )
-                    except ValidationError:
+                    except ValidationError as exc:
                         if crash_on_error:
                             raise
+                        sentry_sdk.capture_exception(exc)
                         self.stdout.write(
                             f"  {Fore.YELLOW}⚠{Style.RESET_ALL} "
                             f"item [{i}] failed validation, skipping",
@@ -1099,12 +1193,13 @@ class Command(BaseCommand):
         drop_groups: list[SunkwiBotDropGroupSchema] = []
         for i, item in enumerate(raw_data):
             try:
-                group = SunkwiBotDropGroupSchema.model_validate(item)
+                group = self._normalize_drop_group(item)
                 drop_groups.append(group)
             except ValidationError as e:
                 msg = f"{label} item [{i}] failed validation: {e}"
                 if crash_on_error:
                     raise
+                sentry_sdk.capture_exception(e)
                 self.stderr.write(self.style.ERROR(msg))
                 continue
 
@@ -1151,6 +1246,142 @@ class Command(BaseCommand):
 
         return total_campaigns
 
+    @staticmethod
+    def _normalize_drop_group(item: dict[str, Any]) -> SunkwiBotDropGroupSchema:
+        """Validate an old grouped or newer flat drops.json item as a group.
+
+        Args:
+            item: A single top-level item from drops.json.
+
+        Returns:
+            A ``SunkwiBotDropGroupSchema`` compatible with the importer.
+        """
+        if "gameId" in item and "rewards" in item:
+            return SunkwiBotDropGroupSchema.model_validate(item)
+
+        campaign = SunkwiBotDropCampaignSchema.model_validate(item)
+        return Command._drop_campaign_to_group(campaign)
+
+    @staticmethod
+    def _drop_campaign_to_group(
+        campaign: SunkwiBotDropCampaignSchema,
+    ) -> SunkwiBotDropGroupSchema:
+        """Convert a newer flat drops.json campaign to the legacy group shape.
+
+        Args:
+            campaign: Validated flat drop campaign.
+
+        Returns:
+            A ``SunkwiBotDropGroupSchema`` wrapping the campaign as its reward.
+        """
+        game = campaign.game
+        time_based_drops: list[dict[str, Any]] = []
+        for drop in campaign.drops:
+            benefit_edges: list[dict[str, Any]] = []
+            for reward in drop.rewards:
+                benefit: dict[str, Any] = {
+                    "id": reward.twitch_id,
+                    "entitlementLimit": reward.claim_limit,
+                    "game": (
+                        {
+                            "id": reward.game.twitch_id,
+                            "name": reward.game.name,
+                        }
+                        if reward.game
+                        else None
+                    ),
+                    "imageAssetURL": reward.image_url,
+                    "isIosAvailable": reward.is_ios_available,
+                    "kind": reward.kind,
+                    "name": reward.name,
+                    "ownerOrganization": (
+                        {
+                            "id": reward.owner.twitch_id,
+                            "name": reward.owner.name,
+                        }
+                        if reward.owner
+                        else None
+                    ),
+                    "distributionType": {
+                        "BADGE": "BADGE",
+                        "IN_GAME_ITEM": "DIRECT_ENTITLEMENT",
+                    }.get(reward.kind or "", ""),
+                }
+                benefit_edges.append({
+                    "benefit": benefit,
+                    "entitlementLimit": reward.claim_limit,
+                })
+            time_based_drops.append({
+                "id": drop.twitch_id,
+                "name": drop.name,
+                "requiredSubs": drop.required_subs,
+                "benefitEdges": benefit_edges,
+                "endAt": drop.end_at,
+                "eventTriggered": drop.event_triggered,
+                "preconditionDrops": None,
+                "repeat": drop.repeat,
+                "requiredMinutesWatched": drop.required_minutes,
+                "requiresDropIds": drop.requires_drop_ids,
+                "startAt": drop.start_at,
+            })
+
+        allow: dict[str, Any] | None = None
+        if campaign.channels is not None:
+            allow = {
+                "channels": [
+                    {
+                        "id": channel.twitch_id,
+                        "displayName": channel.display_name,
+                        "name": channel.name,
+                    }
+                    for channel in campaign.channels.allowed
+                ],
+                # Older snapshots set isEnabled exactly when the campaign had
+                # a non-empty restricted channel list.
+                "isEnabled": campaign.channels.is_restricted,
+            }
+
+        return SunkwiBotDropGroupSchema.model_validate({
+            "endAt": campaign.end_at,
+            "gameBoxArtURL": game.box_art_url or "",
+            "gameDisplayName": game.name,
+            "gameId": game.twitch_id,
+            "rewards": [
+                {
+                    "id": campaign.twitch_id,
+                    "allow": allow,
+                    "accountLinkURL": campaign.account_link_url,
+                    "changedAt": campaign.changed_at,
+                    "description": campaign.description,
+                    "detailsURL": campaign.details_url,
+                    "endAt": campaign.end_at,
+                    "eventBasedDrops": [],
+                    "firstSeenAt": campaign.first_seen_at,
+                    "game": {
+                        "id": game.twitch_id,
+                        "slug": game.slug or "",
+                        "displayName": game.name,
+                    },
+                    "imageURL": campaign.image_url,
+                    "name": campaign.name,
+                    "owner": (
+                        {
+                            "id": campaign.owner.twitch_id,
+                            "name": campaign.owner.name,
+                        }
+                        if campaign.owner
+                        else None
+                    ),
+                    "startAt": campaign.start_at,
+                    "status": campaign.status,
+                    "timeBasedDrops": time_based_drops,
+                    "version": campaign.version,
+                    "webUrl": campaign.web_url,
+                },
+            ],
+            "startAt": campaign.start_at,
+        })
+
     def _process_sunkwibot_reward(  # ruff:ignore[too-many-statements]
         self,
         reward: SunkwiBotRewardSchema,
@@ -1178,10 +1409,24 @@ class Command(BaseCommand):
                 verbose=verbose,
             )
 
+        if reward.game and reward.game.slug:
+            slug_updates = self._drop_empty_updates(
+                game_obj,
+                {"slug": reward.game.slug},
+                ("slug",),
+            )
+            if getattr(self, "_merge_mode", False):
+                slug_updates = self._fill_empty_updates(game_obj, slug_updates)
+            self._save_if_changed(game_obj, slug_updates)
+
         # Parse dates
         start_at_dt = parse_date(reward.start_at)
         end_at_dt = parse_date(reward.end_at)
 
+        changed_at_dt = parse_date(reward.changed_at) if reward.changed_at else None
+        first_seen_at_dt = (
+            parse_date(reward.first_seen_at) if reward.first_seen_at else None
+        )
         defaults: dict[str, Any] = {
             "name": reward.name,
             "description": reward.description,
@@ -1193,6 +1438,10 @@ class Command(BaseCommand):
             "account_link_url": reward.account_link_url,
             "api_status": reward.status,
             "event_based_drops": reward.event_based_drops or [],
+            "changed_at": changed_at_dt,
+            "first_seen_at": first_seen_at_dt,
+            "version": reward.version,
+            "web_url": reward.web_url or "",
             "last_seen_at": self._get_observation_timestamp(),
             "data_source": source,
         }
@@ -1218,6 +1467,10 @@ class Command(BaseCommand):
                 "details_url": reward.details_url,
                 "api_status": reward.status,
                 "event_based_drops": reward.event_based_drops or [],
+                "changed_at": changed_at_dt,
+                "first_seen_at": first_seen_at_dt,
+                "version": reward.version,
+                "web_url": reward.web_url or "",
                 "owner": owner_org_obj,
             }
             for field, new_value in merge_fields.items():
@@ -1248,6 +1501,7 @@ class Command(BaseCommand):
                     allow_schema=reward.allow,
                     campaign_obj=existing,
                     verbose=verbose,
+                    merge_existing=True,
                 )
             if not existing.is_fully_imported:
                 existing.is_fully_imported = True
@@ -1342,14 +1596,19 @@ class Command(BaseCommand):
         drop_defaults: dict[str, Any] = {
             "campaign": campaign_obj,
             "name": tbd_schema.name,
-            "required_subs": tbd_schema.required_subs,
         }
+        if tbd_schema.required_subs is not None:
+            drop_defaults["required_subs"] = tbd_schema.required_subs
         if tbd_schema.required_minutes_watched is not None:
             drop_defaults["required_minutes_watched"] = (
                 tbd_schema.required_minutes_watched
             )
         if tbd_schema.precondition_drops is not None:
             drop_defaults["precondition_drops"] = tbd_schema.precondition_drops
+        if tbd_schema.event_triggered is not None:
+            drop_defaults["event_triggered"] = tbd_schema.event_triggered
+        if tbd_schema.requires_drop_ids:
+            drop_defaults["requires_drop_ids"] = tbd_schema.requires_drop_ids
         if tbd_schema.repeat is not None:
             drop_defaults["repeat"] = tbd_schema.repeat
         if start_at_dt is not None:
@@ -1362,7 +1621,13 @@ class Command(BaseCommand):
             defaults=drop_defaults,
         )
         if not created:
-            self._save_time_based_drop_if_changed(drop_obj, drop_defaults)
+            if getattr(self, "_merge_mode", False):
+                self._save_if_changed(
+                    drop_obj,
+                    self._fill_empty_updates(drop_obj, drop_defaults),
+                )
+            else:
+                self._save_time_based_drop_if_changed(drop_obj, drop_defaults)
 
         if verbose and created:
             self.stdout.write(
@@ -1415,11 +1680,14 @@ class Command(BaseCommand):
                 "image_asset_url": normalize_twitch_image_url(
                     benefit_schema.image_asset_url,
                 ),
-                "entitlement_limit": benefit_schema.entitlement_limit,
-                "is_ios_available": benefit_schema.is_ios_available,
                 "distribution_type": benefit_schema.distribution_type or "",
+                "kind": benefit_schema.kind or "",
                 "created_at": created_at_dt,
             }
+            if benefit_schema.entitlement_limit is not None:
+                benefit_defaults["entitlement_limit"] = benefit_schema.entitlement_limit
+            if benefit_schema.is_ios_available is not None:
+                benefit_defaults["is_ios_available"] = benefit_schema.is_ios_available
             benefit_defaults.update(
                 self._benefit_relationship_defaults(
                     benefit_schema=benefit_schema,
@@ -1441,10 +1709,14 @@ class Command(BaseCommand):
                 "image_asset_url": normalize_twitch_image_url(
                     benefit_schema.image_asset_url,
                 ),
-                "entitlement_limit": benefit_schema.entitlement_limit,
-                "is_ios_available": benefit_schema.is_ios_available,
                 "distribution_type": benefit_schema.distribution_type or "",
             }
+            if benefit_schema.kind is not None:
+                defaults["kind"] = benefit_schema.kind
+            if benefit_schema.entitlement_limit is not None:
+                defaults["entitlement_limit"] = benefit_schema.entitlement_limit
+            if benefit_schema.is_ios_available is not None:
+                defaults["is_ios_available"] = benefit_schema.is_ios_available
             if benefit_schema.created_at:
                 created_at_dt = parse_date(benefit_schema.created_at)
                 if created_at_dt:
@@ -1455,20 +1727,28 @@ class Command(BaseCommand):
                     verbose=verbose,
                 ),
             )
-            self._save_benefit_if_changed(benefit_obj, defaults)
+            if getattr(self, "_merge_mode", False):
+                self._save_if_changed(
+                    benefit_obj,
+                    self._fill_empty_updates(benefit_obj, defaults),
+                )
+            else:
+                self._save_benefit_if_changed(benefit_obj, defaults)
 
         self._benefit_cache[cache_key] = benefit_obj
 
         # Create or update the edge
-        edge_defaults: dict[str, Any] = {
-            "entitlement_limit": edge_schema.entitlement_limit,
-        }
+        edge_defaults: dict[str, Any] = {}
+        if edge_schema.entitlement_limit is not None:
+            edge_defaults["entitlement_limit"] = edge_schema.entitlement_limit
         edge_obj, edge_created = DropBenefitEdge.objects.get_or_create(
             drop=drop_obj,
             benefit=benefit_obj,
             defaults=edge_defaults,
         )
         if not edge_created:
+            if getattr(self, "_merge_mode", False):
+                edge_defaults = self._fill_empty_updates(edge_obj, edge_defaults)
             self._save_if_changed(edge_obj, edge_defaults)
 
     def _benefit_relationship_defaults(
@@ -1515,6 +1795,7 @@ class Command(BaseCommand):
         campaign_obj: DropCampaign,
         *,
         verbose: bool,
+        merge_existing: bool = False,
     ) -> None:
         """Add allow.channels to the campaign without removing existing ones.
 
@@ -1527,9 +1808,13 @@ class Command(BaseCommand):
             allow_schema: A SunkwiBotDropCampaignACLSchema instance.
             campaign_obj: The DropCampaign to update.
             verbose: Print per-record messages.
+            merge_existing: Preserve allow_is_enabled on existing campaigns.
         """
-        # Update allow_is_enabled
-        if campaign_obj.allow_is_enabled != allow_schema.is_enabled:
+        # Update allow_is_enabled unless merging into an existing campaign.
+        if (
+            not merge_existing
+            and campaign_obj.allow_is_enabled != allow_schema.is_enabled
+        ):
             campaign_obj.allow_is_enabled = allow_schema.is_enabled
             campaign_obj.save(update_fields=["allow_is_enabled"])
 
@@ -1575,6 +1860,296 @@ class Command(BaseCommand):
             channel_objects.append(channel_obj)
 
         campaign_obj.allow_channels.add(*channel_objects)
+
+    # ------------------------------------------------------------------
+    # badges.json import
+    # ------------------------------------------------------------------
+
+    def _import_badges(
+        self,
+        url: str,
+        source: str,
+        *,
+        verbose: bool,
+        crash_on_error: bool,
+    ) -> int:
+        """Import badges from a badges.json URL.
+
+        Args:
+            url: Raw GitHub URL for badges.json.
+            source: Data source label to store on records.
+            verbose: Print per-record messages.
+            crash_on_error: Raise on first error instead of continuing.
+
+        Returns:
+            Number of badges imported/updated.
+        """
+        raw_data = self._fetch_json(url, "badges.json")
+        with pghistory.context(
+            command="import_twitch_drops_api",
+            data_source=source,
+            label="badges.json",
+        ):
+            return self._parse_and_import_badges(
+                raw_data=raw_data,
+                source=source,
+                verbose=verbose,
+                crash_on_error=crash_on_error,
+                label="badges.json",
+            )
+
+    def _parse_and_import_badges(
+        self,
+        raw_data: list[dict[str, Any]],
+        source: str,
+        *,
+        verbose: bool,
+        crash_on_error: bool,
+        label: str = "badges.json",
+    ) -> int:
+        """Validate and import raw badges.json data.
+
+        Args:
+            raw_data: Parsed badges.json array.
+            source: Data source label.
+            verbose: Print per-record messages.
+            crash_on_error: Raise on first error.
+            label: Human label for error messages.
+
+        Returns:
+            Number of badges imported/updated.
+
+        Raises:
+            ValidationError: If crash_on_error is True and validation fails.
+        """
+        raw_data = self._strip_typename(raw_data)
+        total = 0
+        for i, item in enumerate(raw_data):
+            try:
+                badge = SunkwiBotBadgeSchema.model_validate(item)
+            except ValidationError as e:
+                msg = f"{label} item [{i}] failed validation: {e}"
+                if crash_on_error:
+                    raise
+                sentry_sdk.capture_exception(e)
+                self.stderr.write(self.style.ERROR(msg))
+                continue
+            try:
+                self._process_badge(badge=badge, source=source, verbose=verbose)
+                total += 1
+            except Exception as exc:
+                msg = (
+                    f"Failed to import badge {badge.set_id}/{badge.version_id} "
+                    f"({badge.title}): {exc}"
+                )
+                if crash_on_error:
+                    raise
+                sentry_sdk.capture_exception(exc)
+                self.stderr.write(self.style.ERROR(msg))
+        return total
+
+    def _process_badge(  # ruff:ignore[too-many-statements]
+        self,
+        badge: SunkwiBotBadgeSchema,
+        source: str,
+        *,
+        verbose: bool,
+    ) -> None:
+        """Process a single badge from badges.json.
+
+        Args:
+            badge: Validated SunkwiBotBadgeSchema.
+            source: Data source label.
+            verbose: Print per-record messages.
+        """
+        badge_set_obj, _ = ChatBadgeSet.objects.get_or_create(set_id=badge.set_id)
+        requirement = badge.requirement
+        if requirement is not None:
+            if requirement.game_id:
+                self._get_or_create_game(
+                    twitch_id=requirement.game_id,
+                    display_name=requirement.game_name or requirement.game_id,
+                    box_art_url="",
+                    source=source,
+                    verbose=verbose,
+                )
+            for category in requirement.categories:
+                self._get_or_create_game(
+                    twitch_id=category.twitch_id,
+                    display_name=category.name,
+                    box_art_url=category.box_art_url or "",
+                    source=source,
+                    verbose=verbose,
+                    slug=category.slug or "",
+                )
+
+        defaults: dict[str, Any] = {
+            "image_url_1x": normalize_twitch_image_url(badge.image_url_1x),
+            "image_url_2x": normalize_twitch_image_url(badge.image_url_2x),
+            "image_url_4x": normalize_twitch_image_url(badge.image_url_4x),
+            "title": badge.title,
+            "description": badge.description,
+            "first_seen_at": (
+                parse_date(badge.first_seen_at) if badge.first_seen_at else None
+            ),
+            "changed_at": parse_date(badge.changed_at) if badge.changed_at else None,
+            "version": badge.version,
+            "web_url": badge.web_url or "",
+        }
+        if badge.click_action is not None:
+            defaults["click_action"] = badge.click_action
+        if badge.click_url is not None:
+            defaults["click_url"] = badge.click_url
+
+        availability = badge.availability
+        if availability is not None:
+            defaults.update({
+                "availability_cost": availability.cost or "",
+                "availability_status": availability.status or "",
+                "availability_start_at": (
+                    parse_date(availability.start_at) if availability.start_at else None
+                ),
+                "availability_end_at": (
+                    parse_date(availability.end_at) if availability.end_at else None
+                ),
+                "availability_removed_at": (
+                    parse_date(availability.removed_at)
+                    if availability.removed_at
+                    else None
+                ),
+                "availability_event_title": (
+                    availability.event.title
+                    if availability.event is not None and availability.event.title
+                    else ""
+                ),
+                "availability_objectives": availability.objectives or [],
+                "availability_evolves_from_set_id": (
+                    availability.evolves_from.set_id
+                    if availability.evolves_from is not None
+                    else ""
+                ),
+                "availability_evolves_from_version_id": (
+                    availability.evolves_from.version_id
+                    if availability.evolves_from is not None
+                    else ""
+                ),
+            })
+            if availability.watch is not None:
+                if availability.watch.days is not None:
+                    defaults["availability_watch_days"] = availability.watch.days
+                if availability.watch.minutes is not None:
+                    defaults["availability_watch_minutes"] = availability.watch.minutes
+
+        if requirement is not None:
+            defaults.update({
+                "requirement_campaign_id": requirement.campaign_id or "",
+                "requirement_campaign_image_url": (
+                    normalize_twitch_image_url(requirement.campaign_image_url)
+                    if requirement.campaign_image_url
+                    else ""
+                ),
+                "requirement_campaign_name": requirement.campaign_name or "",
+                "requirement_categories": [
+                    category.model_dump(by_alias=True, exclude_none=True)
+                    for category in requirement.categories
+                ],
+                "requirement_channels": requirement.channels or [],
+                "requirement_evolves_from_set_id": (
+                    requirement.evolves_from.set_id
+                    if requirement.evolves_from is not None
+                    else ""
+                ),
+                "requirement_evolves_from_version_id": (
+                    requirement.evolves_from.version_id
+                    if requirement.evolves_from is not None
+                    else ""
+                ),
+                "requirement_game_id": requirement.game_id or "",
+                "requirement_game_name": requirement.game_name or "",
+                "requirement_source": requirement.source or "",
+            })
+            if requirement.channel_count is not None:
+                defaults["requirement_channel_count"] = requirement.channel_count
+            if requirement.collection is not None:
+                if requirement.collection.chest_size is not None:
+                    defaults["requirement_collection_chest_size"] = (
+                        requirement.collection.chest_size
+                    )
+                if requirement.collection.complete_all is not None:
+                    defaults["requirement_collection_complete_all"] = (
+                        requirement.collection.complete_all
+                    )
+            if requirement.start_at:
+                defaults["requirement_start_at"] = parse_date(requirement.start_at)
+            if requirement.end_at:
+                defaults["requirement_end_at"] = parse_date(requirement.end_at)
+            if requirement.repeat is not None:
+                if requirement.repeat.every_hours is not None:
+                    defaults["requirement_repeat_every_hours"] = (
+                        requirement.repeat.every_hours
+                    )
+                if requirement.repeat.times is not None:
+                    defaults["requirement_repeat_times"] = requirement.repeat.times
+            if requirement.required_minutes is not None:
+                defaults["requirement_required_minutes"] = requirement.required_minutes
+            if requirement.required_subs is not None:
+                defaults["requirement_required_subs"] = requirement.required_subs
+            if requirement.watch_time_only is not None:
+                defaults["requirement_watch_time_only"] = requirement.watch_time_only
+
+        protected_fields = (
+            "image_url_1x",
+            "image_url_2x",
+            "image_url_4x",
+            "title",
+            "description",
+            "click_action",
+            "click_url",
+            "web_url",
+            "first_seen_at",
+            "changed_at",
+            "availability_cost",
+            "availability_status",
+            "availability_start_at",
+            "availability_end_at",
+            "availability_removed_at",
+            "availability_event_title",
+            "availability_objectives",
+            "availability_evolves_from_set_id",
+            "availability_evolves_from_version_id",
+            "requirement_campaign_id",
+            "requirement_campaign_image_url",
+            "requirement_campaign_name",
+            "requirement_categories",
+            "requirement_channels",
+            "requirement_evolves_from_set_id",
+            "requirement_evolves_from_version_id",
+            "requirement_game_id",
+            "requirement_game_name",
+            "requirement_source",
+            "requirement_start_at",
+            "requirement_end_at",
+        )
+        badge_obj, created = ChatBadge.objects.get_or_create(
+            badge_set=badge_set_obj,
+            badge_id=badge.version_id,
+            defaults=defaults,
+        )
+        if not created:
+            updates = self._drop_empty_updates(
+                badge_obj,
+                defaults,
+                protected_fields,
+            )
+            if getattr(self, "_merge_mode", False):
+                updates = self._fill_empty_updates(badge_obj, updates)
+            self._save_if_changed(badge_obj, updates)
+        if verbose:
+            action = "Created" if created else "Updated"
+            self.stdout.write(
+                f"{Fore.GREEN}✓{Style.RESET_ALL} {action} badge: "
+                f"{badge.set_id}/{badge.version_id} ({badge.title})",
+            )
 
     # ------------------------------------------------------------------
     # rewards.json import
@@ -1652,6 +2227,7 @@ class Command(BaseCommand):
                 msg = f"{label} item [{i}] failed validation: {e}"
                 if crash_on_error:
                     raise
+                sentry_sdk.capture_exception(e)
                 self.stderr.write(self.style.ERROR(msg))
                 continue
 
@@ -1676,7 +2252,7 @@ class Command(BaseCommand):
 
         return total
 
-    def _process_reward_campaign(
+    def _process_reward_campaign(  # ruff:ignore[too-many-locals, too-many-statements]
         self,
         campaign: SunkwiBotRewardCampaignSchema,
         source: str,
@@ -1694,20 +2270,74 @@ class Command(BaseCommand):
         """
         starts_at_dt = parse_date(campaign.starts_at)
         ends_at_dt = parse_date(campaign.ends_at)
+        changed_at_dt = parse_date(campaign.changed_at) if campaign.changed_at else None
+        first_seen_at_dt = (
+            parse_date(campaign.first_seen_at) if campaign.first_seen_at else None
+        )
+        unlock_defaults: dict[str, Any] = {}
+        if campaign.unlock_requirements is not None:
+            requirement = campaign.unlock_requirements
+            if requirement.minute_watched_goal is not None:
+                unlock_defaults["unlock_required_minutes"] = (
+                    requirement.minute_watched_goal
+                )
+            if requirement.subs_goal is not None:
+                unlock_defaults["unlock_required_subs"] = requirement.subs_goal
+            if requirement.event_trigger_goal is not None:
+                unlock_defaults["unlock_required_events"] = (
+                    requirement.event_trigger_goal
+                )
+            if requirement.turbo_subs_goal is not None:
+                unlock_defaults["unlock_required_turbo_subs"] = (
+                    requirement.turbo_subs_goal
+                )
 
         # Resolve game if present
         game_obj: Game | None = None
         if campaign.game and isinstance(campaign.game, dict):
             game_id = campaign.game.get("id")
             if game_id:
-                with contextlib.suppress(Game.DoesNotExist):
-                    game_obj = Game.objects.get(twitch_id=game_id)
+                game_name = str(
+                    campaign.game.get("name") or campaign.game.get("displayName") or "",
+                )
+                game_box_art = str(
+                    campaign.game.get("boxArtUrl")
+                    or campaign.game.get("boxArtURL")
+                    or "",
+                )
+                game_slug = str(campaign.game.get("slug") or "")
+                game_obj = self._get_or_create_game(
+                    twitch_id=str(game_id),
+                    display_name=game_name,
+                    box_art_url=game_box_art,
+                    source=source,
+                    verbose=verbose,
+                    slug=game_slug,
+                )
+
+        # Reward groups carry category objects with the same IDs as Twitch
+        # games/categories, so create/update Game rows for them too.
+        for group in campaign.reward_groups or []:
+            for category in group.categories:
+                self._get_or_create_game(
+                    twitch_id=category.twitch_id,
+                    display_name=category.name,
+                    box_art_url=category.box_art_url or "",
+                    source=source,
+                    verbose=verbose,
+                    slug=category.slug or "",
+                )
 
         defaults: dict[str, Any] = {
             "name": campaign.name,
             "brand": campaign.brand,
             "starts_at": starts_at_dt,
             "ends_at": ends_at_dt,
+            "changed_at": changed_at_dt,
+            "first_seen_at": first_seen_at_dt,
+            "version": campaign.version,
+            "web_url": campaign.web_url or "",
+            **unlock_defaults,
             "status": campaign.status,
             "summary": campaign.summary,
             "instructions": campaign.instructions,
@@ -1744,6 +2374,12 @@ class Command(BaseCommand):
                 ),
                 "about_url": campaign.about_url,
                 "external_url": campaign.external_url,
+                "game": game_obj,
+                "changed_at": changed_at_dt,
+                "first_seen_at": first_seen_at_dt,
+                "version": campaign.version,
+                "web_url": campaign.web_url or "",
+                **unlock_defaults,
             }
             for field, new_value in merge_fields.items():
                 old_value = getattr(existing_reward, field, None)
@@ -1773,6 +2409,12 @@ class Command(BaseCommand):
                 verbose=verbose,
                 merge=True,
             )
+            self._sync_reward_campaign_groups(
+                campaign_obj=existing_reward,
+                group_schemas=campaign.reward_groups or [],
+                verbose=verbose,
+                merge=True,
+            )
             return
 
         if skip_existing and existing_reward is not None:
@@ -1787,6 +2429,12 @@ class Command(BaseCommand):
             self._sync_reward_campaign_rewards(
                 campaign_obj=existing_reward,
                 reward_schemas=campaign.rewards,
+                verbose=verbose,
+                merge=False,
+            )
+            self._sync_reward_campaign_groups(
+                campaign_obj=existing_reward,
+                group_schemas=campaign.reward_groups or [],
                 verbose=verbose,
                 merge=False,
             )
@@ -1823,6 +2471,116 @@ class Command(BaseCommand):
             merge=False,
             delete_stale=not created,
         )
+        self._sync_reward_campaign_groups(
+            campaign_obj=reward_obj,
+            group_schemas=campaign.reward_groups or [],
+            verbose=verbose,
+            merge=False,
+            delete_stale=not created,
+        )
+
+    def _sync_reward_campaign_groups(  # ruff:ignore[too-many-statements]
+        self,
+        campaign_obj: RewardCampaign,
+        group_schemas: list[SunkwiBotRewardGroupSchema],
+        *,
+        verbose: bool,
+        merge: bool = False,
+        delete_stale: bool = False,
+    ) -> None:
+        """Create/update reward groups, categories, and reward links.
+
+        Args:
+            campaign_obj: Parent reward campaign.
+            group_schemas: Validated reward group schemas.
+            verbose: Print per-record messages.
+            merge: Only fill empty fields on existing groups.
+            delete_stale: Delete groups no longer present in the incoming list.
+        """
+        incoming_ids: list[str] = []
+        for position, group in enumerate(group_schemas):
+            defaults: dict[str, Any] = {
+                "reward_campaign": campaign_obj,
+                "position": position,
+            }
+            requirement = group.requirement
+            if requirement is not None:
+                if requirement.minute_watched_goal is not None:
+                    defaults["required_minutes"] = requirement.minute_watched_goal
+                if requirement.subs_goal is not None:
+                    defaults["required_subs"] = requirement.subs_goal
+                if requirement.event_trigger_goal is not None:
+                    defaults["required_events"] = requirement.event_trigger_goal
+                if requirement.turbo_subs_goal is not None:
+                    defaults["required_turbo_subs"] = requirement.turbo_subs_goal
+            if group.repeat is not None:
+                if group.repeat.every_hours is not None:
+                    defaults["repeat_every_hours"] = group.repeat.every_hours
+                if group.repeat.times is not None:
+                    defaults["repeat_times"] = group.repeat.times
+
+            group_obj, created = RewardCampaignGroup.objects.get_or_create(
+                twitch_id=group.twitch_id,
+                defaults=defaults,
+            )
+            if not created:
+                if group_obj.reward_campaign_id != campaign_obj.pk:
+                    continue
+                if merge:
+                    updates = self._fill_empty_updates(group_obj, defaults)
+                else:
+                    updates = self._drop_empty_updates(
+                        group_obj,
+                        defaults,
+                        (
+                            "required_minutes",
+                            "required_subs",
+                            "required_events",
+                            "required_turbo_subs",
+                            "repeat_every_hours",
+                            "repeat_times",
+                        ),
+                    )
+                self._save_if_changed(group_obj, updates)
+
+            category_games: list[Game] = []
+            for category in group.categories:
+                game_obj = Game.objects.filter(twitch_id=category.twitch_id).first()
+                if game_obj is not None:
+                    category_games.append(game_obj)
+            if category_games:
+                if merge:
+                    group_obj.categories.add(*category_games)
+                else:
+                    group_obj.categories.set(category_games)
+
+            reward_ids = list(group.reward_ids)
+            if not reward_ids:
+                reward_ids = [
+                    str(reward.get("id"))
+                    for reward in group.rewards
+                    if isinstance(reward, dict) and reward.get("id")
+                ]
+            if reward_ids:
+                group_rewards = list(
+                    Reward.objects.filter(twitch_id__in=reward_ids),
+                )
+                if group_rewards:
+                    if merge:
+                        group_obj.rewards.add(*group_rewards)
+                    else:
+                        group_obj.rewards.set(group_rewards)
+
+            incoming_ids.append(group.twitch_id)
+            if verbose:
+                action = "Created" if created else "Updated"
+                self.stdout.write(
+                    f"{Fore.GREEN}✓{Style.RESET_ALL} {action} reward group: "
+                    f"{group.twitch_id}",
+                )
+
+        if delete_stale and incoming_ids:
+            campaign_obj.reward_groups.exclude(twitch_id__in=incoming_ids).delete()  # pyright: ignore[reportAttributeAccessIssue]
 
     def _sync_reward_campaign_rewards(
         self,
@@ -1963,13 +2721,17 @@ class Command(BaseCommand):
                 (
                     "account_link_url",
                     "api_status",
+                    "changed_at",
                     "description",
                     "details_url",
                     "end_at",
                     "event_based_drops",
+                    "first_seen_at",
                     "image_url",
                     "name",
                     "start_at",
+                    "version",
+                    "web_url",
                 ),
             ),
         )
@@ -1990,7 +2752,15 @@ class Command(BaseCommand):
         """
         return self._save_if_changed(
             drop_obj,
-            self._drop_empty_updates(drop_obj, defaults, ("name",)),
+            self._drop_empty_updates(
+                drop_obj,
+                defaults,
+                (
+                    "name",
+                    "precondition_drops",
+                    "requires_drop_ids",
+                ),
+            ),
         )
 
     def _save_benefit_if_changed(
@@ -2013,6 +2783,7 @@ class Command(BaseCommand):
             (
                 "distribution_type",
                 "image_asset_url",
+                "kind",
                 "name",
             ),
         )
@@ -2046,8 +2817,10 @@ class Command(BaseCommand):
                 (
                     "about_url",
                     "brand",
+                    "changed_at",
                     "ends_at",
                     "external_url",
+                    "first_seen_at",
                     "game",
                     "image_url",
                     "instructions",
@@ -2056,6 +2829,12 @@ class Command(BaseCommand):
                     "starts_at",
                     "status",
                     "summary",
+                    "unlock_required_events",
+                    "unlock_required_minutes",
+                    "unlock_required_subs",
+                    "unlock_required_turbo_subs",
+                    "version",
+                    "web_url",
                 ),
             ),
         )
@@ -2111,6 +2890,26 @@ class Command(BaseCommand):
             if not filtered.get(field_name) and getattr(obj, field_name, None):
                 filtered.pop(field_name, None)
         return filtered
+
+    @staticmethod
+    def _fill_empty_updates(
+        obj: Model,  # type: ignore[valid-type]
+        defaults: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Keep only incoming values for fields currently empty on ``obj``.
+
+        Args:
+            obj: Existing model instance.
+            defaults: Incoming field values.
+
+        Returns:
+            Mapping containing only fields whose current value is empty.
+        """
+        return {
+            field: new_value
+            for field, new_value in defaults.items()
+            if not getattr(obj, field, None) and new_value
+        }
 
     def _save_if_changed(self, obj: Model, defaults: dict[str, Any]) -> bool:  # type: ignore[valid-type]
         """Save the model instance only when data actually changed.
@@ -2176,7 +2975,10 @@ class Command(BaseCommand):
         """
         cached = self._org_cache.get(twitch_id)
         if cached is not None:
-            self._save_if_changed(cached, {"name": name})
+            updates = self._drop_empty_updates(cached, {"name": name}, ("name",))
+            if getattr(self, "_merge_mode", False):
+                updates = self._fill_empty_updates(cached, updates)
+            self._save_if_changed(cached, updates)
             return cached
 
         org_obj, created = Organization.objects.get_or_create(
@@ -2184,7 +2986,14 @@ class Command(BaseCommand):
             defaults={"name": name},
         )
         if not created:
-            self._save_if_changed(org_obj, {"name": name})
+            updates = self._drop_empty_updates(
+                org_obj,
+                {"name": name},
+                ("name",),
+            )
+            if getattr(self, "_merge_mode", False):
+                updates = self._fill_empty_updates(org_obj, updates)
+            self._save_if_changed(org_obj, updates)
         if verbose and created:
             self.stdout.write(
                 f"{Fore.GREEN}✓{Style.RESET_ALL} Created organization: {name}",
@@ -2202,6 +3011,7 @@ class Command(BaseCommand):
         *,
         verbose: bool,
         org_obj: Organization | None = None,
+        slug: str = "",
     ) -> Game:
         """Get or create a game.
 
@@ -2212,6 +3022,7 @@ class Command(BaseCommand):
             source: Data source label.
             verbose: Print per-record messages.
             org_obj: Optional organization to assign as owner of the game.
+            slug: Optional game slug.
 
         Returns:
             Game instance.
@@ -2220,17 +3031,20 @@ class Command(BaseCommand):
 
         cached = self._game_cache.get(twitch_id)
         if cached is not None:
-            self._save_if_changed(
+            updates: dict[str, Any] = {
+                "display_name": display_name,
+                "box_art": normalized_box_art,
+            }
+            if slug:
+                updates["slug"] = slug
+            cached_updates = self._drop_empty_updates(
                 cached,
-                self._drop_empty_updates(
-                    cached,
-                    {
-                        "display_name": display_name,
-                        "box_art": normalized_box_art,
-                    },
-                    ("display_name", "box_art"),
-                ),
+                updates,
+                ("display_name", "box_art", "slug"),
             )
+            if getattr(self, "_merge_mode", False):
+                cached_updates = self._fill_empty_updates(cached, cached_updates)
+            self._save_if_changed(cached, cached_updates)
             return cached
 
         defaults: dict[str, Any] = {
@@ -2238,6 +3052,8 @@ class Command(BaseCommand):
             "name": display_name,
             "box_art": normalized_box_art,
         }
+        if slug:
+            defaults["slug"] = slug
         game_obj, created = Game.objects.get_or_create(
             twitch_id=twitch_id,
             defaults=defaults,
@@ -2249,14 +3065,16 @@ class Command(BaseCommand):
             }
             if normalized_box_art:
                 update_defaults["box_art"] = normalized_box_art
-            self._save_if_changed(
+            if slug:
+                update_defaults["slug"] = slug
+            updates = self._drop_empty_updates(
                 game_obj,
-                self._drop_empty_updates(
-                    game_obj,
-                    update_defaults,
-                    ("display_name", "name", "box_art"),
-                ),
+                update_defaults,
+                ("display_name", "name", "box_art", "slug"),
             )
+            if getattr(self, "_merge_mode", False):
+                updates = self._fill_empty_updates(game_obj, updates)
+            self._save_if_changed(game_obj, updates)
         # Assign owner organization if provided
         if (
             org_obj is not None

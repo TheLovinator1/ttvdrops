@@ -11,8 +11,11 @@ from django.conf import settings
 from django.core.management import call_command
 from django.db import connection
 from django.urls import reverse
+from django.utils import timezone
 
+from chzzk.models import ChzzkCampaign
 from twitch.management.commands.backup_db import _get_allowed_tables
+from twitch.management.commands.backup_db import _get_dataset_tables
 from twitch.management.commands.backup_db import _json_default
 from twitch.management.commands.backup_db import _write_json_dump
 from twitch.management.commands.backup_db import _write_postgres_dump
@@ -192,6 +195,48 @@ class TestBackupCommand:
             row.get("name") == "Test Org JSON" for row in data["twitch_organization"]
         )
 
+    def test_backup_json_includes_chzzk_data(self, tmp_path: Path) -> None:
+        """Test that the JSON backup includes Chzzk campaign data."""
+        _skip_if_pg_dump_missing()
+        now = timezone.now()
+        ChzzkCampaign.objects.create(
+            campaign_no=4242,
+            title="Test Chzzk Campaign",
+            description="Test Chzzk description",
+            category_type="game",
+            category_id="1",
+            category_value="Test Game",
+            service_id="chzzk",
+            state="ACTIVE",
+            start_date=now,
+            end_date=now,
+            has_ios_based_reward=False,
+            drops_campaign_not_started=False,
+            source_api="test",
+        )
+
+        output_dir: Path = tmp_path / "backups"
+        output_dir.mkdir()
+
+        call_command("backup_db", output_dir=str(output_dir), prefix="test")
+
+        json_file: Path = next(iter(output_dir.glob("test-*.json.zst")))
+        with (
+            json_file.open("rb") as raw_handle,
+            zstd.open(raw_handle, "r") as compressed,
+            io.TextIOWrapper(compressed, encoding="utf-8") as handle,
+        ):
+            data = json.load(handle)
+
+        assert "chzzk_chzzkcampaign" in data
+        assert any(
+            row.get("title") == "Test Chzzk Campaign"
+            for row in data["chzzk_chzzkcampaign"]
+        )
+        assert "core_blueskypost" not in data
+        assert "pghistory_context" not in data
+        assert not any(table.startswith(("auth_", "django_")) for table in data)
+
 
 @pytest.mark.django_db
 class TestBackupHelperFunctions:
@@ -206,6 +251,22 @@ class TestBackupHelperFunctions:
         assert all(table.startswith("twitch_") for table in tables)
         assert "twitch_organization" in tables
         assert "twitch_game" in tables
+
+    def test_get_dataset_tables_includes_platform_data(self) -> None:
+        """Test that _get_dataset_tables includes all platform campaign tables."""
+        tables = _get_dataset_tables()
+
+        assert "twitch_organization" in tables
+        assert "kick_kickorganization" in tables
+        assert "chzzk_chzzkcampaign" in tables
+        assert "core_blueskypost" not in tables
+        assert "pghistory_context" not in tables
+        assert "twitch_dropcampaignevent" not in tables
+        assert not any(table.endswith("event") for table in tables)
+        assert not any(
+            table.startswith(("auth_", "django_", "debug_toolbar_", "pghistory_"))
+            for table in tables
+        )
 
     def test_get_allowed_tables_excludes_non_matching(self) -> None:
         """Test that _get_allowed_tables excludes non-matching tables."""

@@ -1,38 +1,54 @@
 {% load duration_tags %}
 {% load image_tags %}
 <article class="drop-card">
-    <div class="drop-main">
+    <header class="drop-card-header">
         <h4>{{ drop.drop.name }}</h4>
-        <div class="benefit-list">
-            {% for benefit in drop.drop.benefits.all %}
-                {% include "twitch/includes/benefit_card.html" with benefit=benefit drop=drop show_image=True %}
-            {% empty %}
-                <small><em>No benefits.</em></small>
-            {% endfor %}
-        </div>
-    </div>
-    {% if drop.drop.required_subs or drop.drop.required_minutes_watched %}
-        <p class="drop-requirement">
-            {% if drop.drop.required_subs %}
-                {{ drop.drop.required_subs }} subscription{{ drop.drop.required_subs|pluralize }} required
-            {% elif drop.drop.required_minutes_watched %}
-                {{ drop.drop.required_minutes_watched|watch_time }} watched
+        {% if drop.drop.required_subs or drop.drop.required_minutes_watched or drop.drop.event_triggered %}
+            <p class="drop-requirement">
+                {% if drop.drop.event_triggered %}<span class="badge">Event-triggered</span>{% endif %}
+                {% if drop.drop.required_subs %}
+                    <span class="time-left-badge">
+                        {{ drop.drop.required_subs }} subscription{{ drop.drop.required_subs|pluralize }} required
+                    </span>
+                {% elif drop.drop.required_minutes_watched %}
+                    <span class="time-left-badge">
+                        {{ drop.drop.required_minutes_watched|watch_time }} watched
+                    </span>
+                {% endif %}
+            </p>
+        {% endif %}
+        {% if drop.required_drops %}
+            <p class="drop-prerequisites">
+                Requires:
+                {% for required_drop in drop.required_drops %}
+                    {{ required_drop.name }}{% if not forloop.last %}, {% endif %}
+                {% endfor %}
+            </p>
+        {% endif %}
+        {% if drop.drop.start_at != campaign.start_at or drop.drop.end_at != campaign.end_at %}
+            {% if drop.drop.start_at or drop.drop.end_at %}
+                <p class="drop-dates">
+                    {% if drop.drop.start_at %}
+                        <time datetime="{{ drop.drop.start_at|date:'c' }}"
+                              title="{{ drop.drop.start_at|date:'DATETIME_FORMAT' }}"
+                              data-inline-timezone>{{ drop.drop.start_at|date:"M d, Y H:i" }}</time>
+                    {% endif %}
+                    {% if drop.drop.start_at and drop.drop.end_at %}<span>to</span>{% endif %}
+                    {% if drop.drop.end_at %}
+                        <time datetime="{{ drop.drop.end_at|date:'c' }}"
+                              title="{{ drop.drop.end_at|date:'DATETIME_FORMAT' }}"
+                              data-inline-timezone>{{ drop.drop.end_at|date:"M d, Y H:i" }}</time>
+                    {% endif %}
+                    {% if drop.duration_text %}<span>· {{ drop.duration_text }}</span>{% endif %}
+                </p>
             {% endif %}
-        </p>
-    {% endif %}
-    <div class="drop-dates">
-        <div>
-            {% if drop.drop.start_at %}
-                <time datetime="{{ drop.drop.start_at|date:'c' }}"
-                      title="{{ drop.drop.start_at|date:'DATETIME_FORMAT' }}">{{ drop.drop.start_at|date:"M d, Y H:i" }}</time>
-            {% endif %}
-            {% if drop.drop.start_at and drop.drop.end_at %}-{% endif %}
-            {% if drop.drop.end_at %}
-                <time datetime="{{ drop.drop.end_at|date:'c' }}"
-                      title="{{ drop.drop.end_at|date:'DATETIME_FORMAT' }}">{{ drop.drop.end_at|date:"M d, Y H:i" }}</time>
-            {% endif %}
-        </div>
-        <div class="drop-dates-muted">Timezone: <span data-local-timezone>{{ drop.timezone_name|default:"UTC" }}</span></div>
-        <div class="drop-dates-muted">Duration: {{ drop.duration_text|default:"Unknown" }}</div>
+        {% endif %}
+    </header>
+    <div class="benefit-list">
+        {% for benefit in drop.drop.benefits.all %}
+            {% include "twitch/includes/benefit_card.html" with benefit=benefit drop=drop show_image=True %}
+        {% empty %}
+            <small><em>No benefits.</em></small>
+        {% endfor %}
     </div>
 </article>

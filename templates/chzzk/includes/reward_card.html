@@ -1,0 +1,24 @@
+{% load duration_tags %}
+{% load image_tags %}
+<article class="overview-reward-card" id="reward-{{ reward.reward_no }}">
+    {% if reward.image_best_url %}
+        {% picture reward.image_best_url alt="Artwork for "|add:reward.title width=160 height=160 %}
+    {% endif %}
+    <span class="overview-reward-name">{{ reward.title }}</span>
+    <small class="overview-reward-subtitle">
+        {% if reward.condition_for_minutes %}
+            {{ reward.condition_for_minutes|watch_time }} watched
+        {% else %}
+            No watch-time requirement
+        {% endif %}
+    </small>
+    {% if reward.reward_type %}
+        <span class="badge">{{ reward.reward_type }}</span>
+    {% endif %}
+    {% if reward.campaign_reward_type %}
+        <span class="badge">{{ reward.campaign_reward_type }}</span>
+    {% endif %}
+    {% if reward.ios_based_reward %}
+        <span class="badge">iOS</span>
+    {% endif %}
+</article>
