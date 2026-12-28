@@ -2758,6 +2758,51 @@ class TestChannelListView:
         assert "No upcoming campaigns or rewards" in upcoming_content
 
     @pytest.mark.django_db
+    @pytest.mark.django_db
+    def test_game_detail_shows_reward_campaigns_for_eligible_group_category(
+        self,
+        client: Client,
+    ) -> None:
+        """Reward campaigns should appear on eligible category/game pages."""
+        now: datetime.datetime = timezone.now()
+        game: Game = Game.objects.create(
+            twitch_id="game-reward-category",
+            name="Reward Category Game",
+            display_name="Reward Category Game",
+        )
+        category: Game = Game.objects.create(
+            twitch_id="game-reward-category-eligible",
+            name="Eligible Category",
+            display_name="Eligible Category",
+        )
+        reward_campaign: RewardCampaign = RewardCampaign.objects.create(
+            twitch_id="reward-campaign-category-eligible",
+            name="Category Reward Campaign",
+            game=game,
+            starts_at=now - timedelta(hours=1),
+            ends_at=now + timedelta(hours=1),
+        )
+        group: RewardCampaignGroup = RewardCampaignGroup.objects.create(
+            reward_campaign=reward_campaign,
+            twitch_id="reward-campaign-category-group",
+        )
+        group.categories.add(category)
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:game_detail", args=[category.twitch_id]),
+        )
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert "Category Reward Campaign" in content
+        assert (
+            reverse(
+                "twitch:reward_campaign_detail",
+                args=[reward_campaign.twitch_id],
+            )
+            in content
+        )
+
     def test_game_detail_campaign_query_plan_uses_game_end_index(self) -> None:
         """Game-detail campaign list query should use the game/end_at composite index."""
         now: datetime.datetime = timezone.now()

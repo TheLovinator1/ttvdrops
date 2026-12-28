@@ -3058,6 +3058,28 @@ class RewardCampaign(auto_prefetch.Model):
         return f"{self.brand}: {self.name}" if self.brand else self.name
 
     @classmethod
+    def for_game(
+        cls,
+        game: Game | str,
+    ) -> models.QuerySet[RewardCampaign]:
+        """Return reward campaigns for a game or eligible category.
+
+        Includes campaigns directly linked to the game and campaigns whose
+        reward groups list the game or category as eligible.
+
+        Args:
+            game: Game instance or Twitch game/category ID.
+
+        Returns:
+            Distinct reward campaign queryset.
+        """
+        game_id: str = game.twitch_id if isinstance(game, Game) else game
+        return cls.objects.filter(
+            Q(game__twitch_id=game_id)
+            | Q(reward_groups__categories__twitch_id=game_id),
+        ).distinct()
+
+    @classmethod
     def active_for_dashboard(
         cls,
         now: datetime.datetime,

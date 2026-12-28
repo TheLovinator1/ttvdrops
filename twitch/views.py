@@ -1813,8 +1813,8 @@ class GameDetailView(DetailView):
 
         # Fetch reward campaigns for this game
         all_reward_campaigns: list[RewardCampaign] = list(
-            RewardCampaign.objects
-            .filter(game=game)
+            RewardCampaign
+            .for_game(game)
             .select_related("game")
             .prefetch_related("rewards")
             .order_by("-starts_at"),
@@ -1974,6 +1974,11 @@ class GameDetailView(DetailView):
             game_summary = (
                 f"{game_name}{owner_phrase} has {campaign_count} archived Twitch drop "
                 f"campaign{'' if campaign_count == 1 else 's'}{campaign_phrase}."
+            )
+        elif reward_count:
+            game_summary = (
+                f"{game_name}{owner_phrase} has no archived Twitch drop campaigns, "
+                f"but has {reward_count} reward campaign{'' if reward_count == 1 else 's'}."
             )
         else:
             game_summary = (
@@ -2416,7 +2421,7 @@ def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ign
     queryset: QuerySet[RewardCampaign] = RewardCampaign.objects.all()
 
     if game_filter:
-        queryset = queryset.filter(game__twitch_id=game_filter)
+        queryset = RewardCampaign.for_game(game_filter)
 
     queryset = (
         queryset
@@ -2576,7 +2581,10 @@ def reward_campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ign
         "expired_campaigns": expired_campaigns,
         "games": (
             Game.objects
-            .filter(reward_campaigns__isnull=False)
+            .filter(
+                Q(reward_campaigns__isnull=False)
+                | Q(reward_campaign_groups__isnull=False),
+            )
             .distinct()
             .order_by("display_name")
         ),

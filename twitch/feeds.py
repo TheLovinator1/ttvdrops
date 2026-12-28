@@ -1901,10 +1901,7 @@ class GameRewardCampaignFeed(TTVDropsBaseFeed):
         """Return latest active reward campaigns for this game."""
         limit: int = self._limit if self._limit is not None else 200
         queryset: QuerySet[RewardCampaign] = _active_reward_campaigns(
-            RewardCampaign.objects
-            .filter(game=obj)
-            .select_related("game")
-            .order_by("-starts_at"),
+            RewardCampaign.for_game(obj).select_related("game").order_by("-starts_at"),
         )
         return list(queryset[:limit])
 

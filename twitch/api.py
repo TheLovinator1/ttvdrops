@@ -930,8 +930,8 @@ def get_game(request: HttpRequest, twitch_id: str) -> V1GameDetailSchema:
     ).order_by("-end_at")
     reward_campaigns = list(
         DropCampaign.with_game_campaign_counts(
-            RewardCampaign.objects
-            .filter(game=game)
+            RewardCampaign
+            .for_game(game)
             .select_related("game")
             .prefetch_related("game__owners", "rewards"),
             now,
@@ -1078,7 +1078,10 @@ def list_reward_campaigns(
         now,
     )
     if game:
-        queryset = queryset.filter(game__twitch_id=game)
+        queryset = queryset.filter(
+            models.Q(game__twitch_id=game)
+            | models.Q(reward_groups__categories__twitch_id=game),
+        ).distinct()
     queryset = _apply_status_filter(
         queryset.order_by("-starts_at"),
         status,

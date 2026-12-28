@@ -1733,6 +1733,12 @@ class NewRewardsFormatTests(TestCase):
                     {
                         "categories": [
                             {
+                                "boxArtUrl": "https://static-cdn.jtvnw.net/ttv-boxart/27471-120x160.jpg",
+                                "id": "27471",
+                                "name": "Minecraft",
+                                "slug": "minecraft",
+                            },
+                            {
                                 "boxArtUrl": "https://static-cdn.jtvnw.net/ttv-boxart/999-120x160.jpg",
                                 "id": "999",
                                 "name": "New Category",
@@ -1811,9 +1817,9 @@ class NewRewardsFormatTests(TestCase):
         assert group.reward_campaign == campaign
         assert group.required_minutes == 5
         assert group.required_subs == 0
-        assert list(
+        assert set(
             group.categories.values_list("twitch_id", flat=True),
-        ) == ["999"]
+        ) == {"27471", "999"}
         assert list(
             group.rewards.values_list("twitch_id", flat=True),
         ) == ["reward-new-1"]

@@ -586,10 +586,15 @@ def game_history_querysets(game: Game) -> list[QuerySet]:
     Returns:
         Querysets for game, campaign, reward campaign, benefit, and owner events.
     """
+    reward_campaign_ids = list(
+        RewardCampaign.for_game(game).values_list("pk", flat=True),
+    )
     return [
         Game.pgh_event_model.objects.filter(pgh_obj_id=game.pk),
         DropCampaign.pgh_event_model.objects.filter(game_id=game.pk),
-        RewardCampaign.pgh_event_model.objects.filter(game_id=game.pk),
+        RewardCampaign.pgh_event_model.objects.filter(
+            Q(game_id=game.pk) | Q(pgh_obj_id__in=reward_campaign_ids),
+        ),
         DropBenefit.pgh_event_model.objects.filter(game_id=game.pk),
         GameOwner.pgh_event_model.objects.filter(game_id=game.pk),
     ]

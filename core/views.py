@@ -2229,6 +2229,8 @@ def search_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-s
                 | Q(brand__icontains=query)
                 | Q(summary__icontains=query)
                 | Q(twitch_id__istartswith=query)
+                | Q(game__display_name__icontains=query)
+                | Q(reward_groups__categories__display_name__icontains=query)
             )
             badge_set_q = Q(set_id__istartswith=query)
             badge_q = (
@@ -2265,6 +2267,8 @@ def search_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-s
                 | Q(brand__icontains=query)
                 | Q(summary__icontains=query)
                 | Q(twitch_id__icontains=query)
+                | Q(game__display_name__icontains=query)
+                | Q(reward_groups__categories__display_name__icontains=query)
             )
             badge_set_q = Q(set_id__icontains=query)
             badge_q = (
@@ -2297,9 +2301,9 @@ def search_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-s
             .prefetch_related("drops__campaign")
             .distinct()
         )
-        results["reward_campaigns"] = RewardCampaign.objects.filter(
-            reward_q,
-        ).select_related("game")
+        results["reward_campaigns"] = (
+            RewardCampaign.objects.filter(reward_q).select_related("game").distinct()
+        )
         results["badge_sets"] = ChatBadgeSet.objects.filter(badge_set_q)
         results["badges"] = ChatBadge.objects.filter(badge_q).select_related(
             "badge_set",
