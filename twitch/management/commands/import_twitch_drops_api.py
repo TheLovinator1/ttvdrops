@@ -299,7 +299,6 @@ class Command(BaseCommand):
                 )
                 badges_count = self._parse_and_import_badges(
                     raw_data=raw_data,
-                    source=source,
                     verbose=verbose,
                     crash_on_error=crash_on_error,
                     label=from_file_path.name,
@@ -685,7 +684,6 @@ class Command(BaseCommand):
                     elif file_path == "badges.json":
                         count = self._parse_and_import_badges(
                             raw_data=data,
-                            source=source,
                             verbose=verbose,
                             crash_on_error=crash_on_error,
                             label=f"{label}@{short_sha}",
@@ -1892,7 +1890,6 @@ class Command(BaseCommand):
         ):
             return self._parse_and_import_badges(
                 raw_data=raw_data,
-                source=source,
                 verbose=verbose,
                 crash_on_error=crash_on_error,
                 label="badges.json",
@@ -1901,7 +1898,6 @@ class Command(BaseCommand):
     def _parse_and_import_badges(
         self,
         raw_data: list[dict[str, Any]],
-        source: str,
         *,
         verbose: bool,
         crash_on_error: bool,
@@ -1911,7 +1907,6 @@ class Command(BaseCommand):
 
         Args:
             raw_data: Parsed badges.json array.
-            source: Data source label.
             verbose: Print per-record messages.
             crash_on_error: Raise on first error.
             label: Human label for error messages.
@@ -1935,7 +1930,7 @@ class Command(BaseCommand):
                 self.stderr.write(self.style.ERROR(msg))
                 continue
             try:
-                self._process_badge(badge=badge, source=source, verbose=verbose)
+                self._process_badge(badge=badge, verbose=verbose)
                 total += 1
             except Exception as exc:
                 msg = (
@@ -1948,10 +1943,9 @@ class Command(BaseCommand):
                 self.stderr.write(self.style.ERROR(msg))
         return total
 
-    def _process_badge(  # ruff:ignore[too-many-statements]
+    def _process_badge(
         self,
         badge: SunkwiBotBadgeSchema,
-        source: str,
         *,
         verbose: bool,
     ) -> None:
@@ -1959,29 +1953,10 @@ class Command(BaseCommand):
 
         Args:
             badge: Validated SunkwiBotBadgeSchema.
-            source: Data source label.
             verbose: Print per-record messages.
         """
         badge_set_obj, _ = ChatBadgeSet.objects.get_or_create(set_id=badge.set_id)
         requirement = badge.requirement
-        if requirement is not None:
-            if requirement.game_id:
-                self._get_or_create_game(
-                    twitch_id=requirement.game_id,
-                    display_name=requirement.game_name or requirement.game_id,
-                    box_art_url="",
-                    source=source,
-                    verbose=verbose,
-                )
-            for category in requirement.categories:
-                self._get_or_create_game(
-                    twitch_id=category.twitch_id,
-                    display_name=category.name,
-                    box_art_url=category.box_art_url or "",
-                    source=source,
-                    verbose=verbose,
-                    slug=category.slug or "",
-                )
 
         defaults: dict[str, Any] = {
             "image_url_1x": normalize_twitch_image_url(badge.image_url_1x),

@@ -2676,9 +2676,9 @@ class BadgesFormatTests(TestCase):
                 "boxArtUrl": "https://static-cdn.jtvnw.net/ttv-boxart/13332-120x160.jpg",
             },
         ]
-        game = Game.objects.get(twitch_id="13332")
-        assert game.display_name == "Pokemon FireRed/LeafGreen"
-        assert game.box_art == "https://static-cdn.jtvnw.net/ttv-boxart/13332.jpg"
+        # Badge requirement metadata is stored on the badge but must not create
+        # placeholder Game rows without any campaigns.
+        assert not Game.objects.filter(twitch_id="13332").exists()
 
     @patch("httpx.Client")
     def test_import_badges_updates_existing_instead_of_duplicating(
