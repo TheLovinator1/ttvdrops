@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load image_tags %}
+{% load twitch_tags %}
 {% block extra_head %}
     <link rel="alternate"
           type="application/rss+xml"
@@ -51,6 +52,10 @@
             <span>·</span>
             <span>
                 Organizations: <data value="{{ counts.organizations }}">{{ counts.organizations }}</data>
+            </span>
+            <span>·</span>
+            <span>
+                Badges: <data value="{{ counts.badges }}">{{ counts.badges }}</data>
             </span>
             <span>·</span>
             <span>
@@ -241,6 +246,30 @@
         <section aria-labelledby="explore-heading">
             <h3 id="explore-heading">Explore the archive</h3>
             <p>Jump straight into campaigns, games, channels and historical data.</p>
+            {% if rare_badges %}
+                <section aria-labelledby="rarest-badges-heading">
+                    <h4 id="rarest-badges-heading">Rarest chat badges</h4>
+                    <p>Ranked by rarity among the badges whose wearers are counted.</p>
+                    <div class="badge-grid">
+                        {% for badge in rare_badges %}
+                            <article class="badge-card">
+                                <a href="{% url 'twitch:badge_set_detail' set_id=badge.badge_set.set_id %}">
+                                    {% picture badge.image_url_4x alt=badge.title width=72 height=72 %}
+                                </a>
+                                <strong>
+                                    <a href="{% url 'twitch:badge_set_detail' set_id=badge.badge_set.set_id %}">{{ badge.title }}</a>
+                                </strong>
+                                {% with rarity=badge.availability_rarity %}
+                                    <span class="badge">{{ rarity.tier|humanize_code }}</span>
+                                    <small>
+                                        Rank {{ rarity.rank }} · {{ rarity.percentile }}% · {{ rarity.activeWearers }} wearer{{ rarity.activeWearers|pluralize }}
+                                    </small>
+                                {% endwith %}
+                            </article>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
             <dl>
                 <dt><a href="{% url 'twitch:campaign_list' %}">Campaigns</a></dt>
                 <dd>

@@ -1274,6 +1274,21 @@ class SunkwiBotBadgeEventSchema(BaseModel):
     }
 
 
+class SunkwiBotBadgeRaritySchema(BaseModel):
+    """Schema for the rarity object inside badge availability."""
+
+    tier: str
+    rank: int
+    percentile: float
+    active_wearers: int = Field(alias="activeWearers")
+
+    model_config = {
+        "extra": "forbid",
+        "validate_assignment": True,
+        "populate_by_name": True,
+    }
+
+
 class SunkwiBotBadgeAvailabilitySchema(BaseModel):
     """Schema for the availability object on a badges.json badge."""
 
@@ -1285,6 +1300,7 @@ class SunkwiBotBadgeAvailabilitySchema(BaseModel):
         alias="evolvesFrom",
     )
     objectives: list[str] = Field(default=[])
+    rarity: SunkwiBotBadgeRaritySchema | None = None
     removed_at: str | None = Field(default=None, alias="removedAt")
     start_at: str | None = Field(default=None, alias="startAt")
     status: str | None = None

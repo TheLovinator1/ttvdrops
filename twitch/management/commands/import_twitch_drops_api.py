@@ -338,6 +338,9 @@ class Command(BaseCommand):
                 skip_existing=skip_existing,
                 git_dir=options["git_dir"],
                 start_from=options.get("start_from", ""),
+                drops_only=options.get("drops_only", False),
+                rewards_only=options.get("rewards_only", False),
+                badges_only=options.get("badges_only", False),
             )
             if len(historical_result) == 3:
                 hist_drops, hist_rewards, hist_errors = historical_result
@@ -447,7 +450,10 @@ class Command(BaseCommand):
         git_dir: str,
         skip_existing: bool = False,
         start_from: str = "",
-    ) -> tuple[int, int, list[str]]:
+        drops_only: bool = False,
+        rewards_only: bool = False,
+        badges_only: bool = False,
+    ) -> tuple[int, int, int, list[str]]:
         """Clone the repo and iterate commits oldest-first to import historical data.
 
         Skips commits whose file content is byte-identical to the previously
@@ -464,6 +470,9 @@ class Command(BaseCommand):
             skip_existing: If True, skip campaigns already in the database.
             start_from: If set, skip commits older than this SHA and start
                 importing from it (inclusive).
+            drops_only: Only import historical drops.json.
+            rewards_only: Only import historical rewards.json.
+            badges_only: Only import historical badges.json.
 
         Returns:
             Tuple of (drops_count, rewards_count, badges_count, error_messages).
@@ -490,40 +499,43 @@ class Command(BaseCommand):
         badges_count = 0
         errors: list[str] = []
 
-        try:
-            drops_count += self._import_historical_file(
-                git_dir=git_dir,
-                file_path="drops.json",
-                source=source,
-                verbose=verbose,
-                crash_on_error=crash_on_error,
-                skip_latest=skip_latest,
-                max_commits=max_commits,
-                skip_existing=skip_existing,
-                start_from=start_from,
-            )
-            rewards_count += self._import_historical_file(
-                git_dir=git_dir,
-                file_path="rewards.json",
-                source=source,
-                verbose=verbose,
-                crash_on_error=crash_on_error,
-                skip_latest=skip_latest,
-                max_commits=max_commits,
-                skip_existing=skip_existing,
-                start_from=start_from,
-            )
-            badges_count += self._import_historical_file(
-                git_dir=git_dir,
-                file_path="badges.json",
-                source=source,
-                verbose=verbose,
-                crash_on_error=crash_on_error,
-                skip_latest=skip_latest,
-                max_commits=max_commits,
-                skip_existing=skip_existing,
-                start_from=start_from,
-            )
+        try:  # ruff:ignore[too-many-statements-in-try-clause]
+            if not rewards_only and not badges_only:
+                drops_count += self._import_historical_file(
+                    git_dir=git_dir,
+                    file_path="drops.json",
+                    source=source,
+                    verbose=verbose,
+                    crash_on_error=crash_on_error,
+                    skip_latest=skip_latest,
+                    max_commits=max_commits,
+                    skip_existing=skip_existing,
+                    start_from=start_from,
+                )
+            if not drops_only and not badges_only:
+                rewards_count += self._import_historical_file(
+                    git_dir=git_dir,
+                    file_path="rewards.json",
+                    source=source,
+                    verbose=verbose,
+                    crash_on_error=crash_on_error,
+                    skip_latest=skip_latest,
+                    max_commits=max_commits,
+                    skip_existing=skip_existing,
+                    start_from=start_from,
+                )
+            if not drops_only and not rewards_only:
+                badges_count += self._import_historical_file(
+                    git_dir=git_dir,
+                    file_path="badges.json",
+                    source=source,
+                    verbose=verbose,
+                    crash_on_error=crash_on_error,
+                    skip_latest=skip_latest,
+                    max_commits=max_commits,
+                    skip_existing=skip_existing,
+                    start_from=start_from,
+                )
         except Exception as exc:  # ruff:ignore[catch-exception-or-base-exception]
             errors.append(str(exc))
         finally:
@@ -1943,7 +1955,7 @@ class Command(BaseCommand):
                 self.stderr.write(self.style.ERROR(msg))
         return total
 
-    def _process_badge(
+    def _process_badge(  # ruff:ignore[too-many-statements]
         self,
         badge: SunkwiBotBadgeSchema,
         *,
@@ -2009,6 +2021,11 @@ class Command(BaseCommand):
                     else ""
                 ),
             })
+            if availability.rarity is not None:
+                defaults["availability_rarity"] = availability.rarity.model_dump(
+                    by_alias=True,
+                    exclude_none=True,
+                )
             if availability.watch is not None:
                 if availability.watch.days is not None:
                     defaults["availability_watch_days"] = availability.watch.days
@@ -2090,6 +2107,7 @@ class Command(BaseCommand):
             "availability_removed_at",
             "availability_event_title",
             "availability_objectives",
+            "availability_rarity",
             "availability_evolves_from_set_id",
             "availability_evolves_from_version_id",
             "requirement_campaign_id",

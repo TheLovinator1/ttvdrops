@@ -20,22 +20,43 @@ class TestBadgeListView:
         """Test badge list view with no badges."""
         response = client.get(reverse("twitch:badge_list"))
         assert response.status_code == 200
-        assert "No badge sets found" in response.content.decode()
+        assert "No badges found" in response.content.decode()
 
-    def test_badge_list_displays_sets(self, client: Client) -> None:
-        """Test that badge sets are displayed."""
+    def test_badge_list_displays_badges_as_boxes(self, client: Client) -> None:
+        """Each badge is shown as a box with its title."""
         badge_set1 = ChatBadgeSet.objects.create(set_id="vip")
         badge_set2 = ChatBadgeSet.objects.create(set_id="subscriber")
+        ChatBadge.objects.create(
+            badge_set=badge_set1,
+            badge_id="1",
+            image_url_1x="https://example.com/1x.png",
+            image_url_2x="https://example.com/2x.png",
+            image_url_4x="https://example.com/4x.png",
+            title="VIP Badge",
+            description="VIP",
+        )
+        ChatBadge.objects.create(
+            badge_set=badge_set2,
+            badge_id="1",
+            image_url_1x="https://example.com/1x.png",
+            image_url_2x="https://example.com/2x.png",
+            image_url_4x="https://example.com/4x.png",
+            title="Subscriber",
+            description="Subscriber badge",
+        )
 
         response = client.get(reverse("twitch:badge_list"))
         assert response.status_code == 200
         content = response.content.decode()
 
-        assert badge_set1.set_id in content
-        assert badge_set2.set_id in content
+        assert "VIP Badge" in content
+        assert "Subscriber" in content
+        assert ":VIP Badge:" not in content
+        assert ":Subscriber:" not in content
+        assert content.count('class="badge-card"') == 2
 
     def test_badge_list_displays_badge_count(self, client: Client) -> None:
-        """Test that badge version count is displayed."""
+        """Test that badge count is displayed."""
         badge_set = ChatBadgeSet.objects.create(set_id="bits")
         ChatBadge.objects.create(
             badge_set=badge_set,
@@ -60,9 +81,9 @@ class TestBadgeListView:
         assert response.status_code == 200
         content = response.content.decode()
 
-        # Should show version count (the template uses "versions" not "version")
-        assert "2" in content
-        assert "versions" in content
+        assert "2 badges" in content
+        assert "Bits 1" in content
+        assert "Bits 100" in content
 
 
 @pytest.mark.django_db
@@ -101,6 +122,7 @@ class TestBadgeSetDetailView:
         assert badge.description in content
         assert badge.badge_id in content
         assert badge.image_url_4x in content
+        assert "Rarity" not in content
 
     def test_badge_set_detail_displays_metadata(self, client: Client) -> None:
         """Test that badge set metadata is displayed."""

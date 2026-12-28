@@ -2,8 +2,11 @@
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from twitch.schemas import GameSchema
 from twitch.schemas import GraphQLResponse
+from twitch.schemas import SunkwiBotBadgeSchema
 from twitch.schemas import SunkwiBotRewardCampaignSchema
 
 if TYPE_CHECKING:
@@ -565,6 +568,77 @@ def test_sunkwibot_reward_campaign_accepts_live_channels() -> None:
     assert campaign.unlock_requirements is not None
     assert campaign.unlock_requirements.event_trigger_goal == 0
     assert campaign.unlock_requirements.turbo_subs_goal == 0
+
+
+def test_sunkwibot_badge_availability_accepts_rarity() -> None:
+    """Badge availability snapshots may include a nullable rarity field."""
+    badge = SunkwiBotBadgeSchema.model_validate({
+        "availability": {
+            "cost": "PAID",
+            "endAt": "2026-12-19T07:59:59.999Z",
+            "event": {"title": "2026 GTWS Finals"},
+            "evolvesFrom": None,
+            "objectives": ["Subscribe to an eligible channel"],
+            "rarity": None,
+            "removedAt": None,
+            "startAt": "2026-12-05T08:00:00.000Z",
+            "status": "EXPIRED",
+            "watch": None,
+        },
+        "changedAt": "2026-12-05T08:00:01.000Z",
+        "description": "A badge.",
+        "firstSeenAt": "2026-12-05T08:00:00.000Z",
+        "imageUrl1x": "https://example.com/1x.png",
+        "imageUrl2x": "https://example.com/2x.png",
+        "imageUrl4x": "https://example.com/4x.png",
+        "requirement": None,
+        "setId": "gtws",
+        "title": "GTWS Badge",
+        "versionId": "1",
+    })
+
+    assert badge.availability is not None
+    assert badge.availability.rarity is None
+
+
+def test_sunkwibot_badge_availability_accepts_rarity_details() -> None:
+    """Badge availability rarity objects should validate and preserve fields."""
+    badge = SunkwiBotBadgeSchema.model_validate({
+        "availability": {
+            "cost": "FREE",
+            "endAt": None,
+            "event": None,
+            "evolvesFrom": None,
+            "objectives": [],
+            "rarity": {
+                "tier": "RARE",
+                "rank": 12,
+                "percentile": 3.4,
+                "activeWearers": 5678,
+            },
+            "removedAt": None,
+            "startAt": None,
+            "status": "PERMANENT",
+            "watch": None,
+        },
+        "changedAt": None,
+        "description": "A badge.",
+        "firstSeenAt": None,
+        "imageUrl1x": "https://example.com/1x.png",
+        "imageUrl2x": "https://example.com/2x.png",
+        "imageUrl4x": "https://example.com/4x.png",
+        "requirement": None,
+        "setId": "rare",
+        "title": "Rare Badge",
+        "versionId": "1",
+    })
+
+    assert badge.availability is not None
+    assert badge.availability.rarity is not None
+    assert badge.availability.rarity.tier == "RARE"
+    assert badge.availability.rarity.rank == 12
+    assert badge.availability.rarity.percentile == pytest.approx(3.4)
+    assert badge.availability.rarity.active_wearers == 5678
 
 
 def test_sunkwibot_reward_campaign_accepts_new_flat_format() -> None:

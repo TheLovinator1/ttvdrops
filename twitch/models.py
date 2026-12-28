@@ -3567,6 +3567,12 @@ class ChatBadge(auto_prefetch.Model):
         blank=True,
     )
 
+    availability_rarity = models.JSONField(
+        help_text="Availability rarity details (tier, rank, percentile, wearers).",
+        default=dict,
+        blank=True,
+    )
+
     availability_watch_days = models.PositiveIntegerField(
         help_text="Number of days in the availability watch window.",
         blank=True,

@@ -5616,6 +5616,32 @@ class TestBadgeListView:
         assert len(context["badge_data"][0]["badges"]) == 1
         assert "badge_sets" not in context
 
+    def test_badge_list_displays_rarity(self, client: Client) -> None:
+        """Badge list cards should show stored rarity details."""
+        badge_set: ChatBadgeSet = ChatBadgeSet.objects.create(set_id="rare_vip")
+        ChatBadge.objects.create(
+            badge_set=badge_set,
+            badge_id="1",
+            image_url_1x="https://example.com/1x.png",
+            image_url_2x="https://example.com/2x.png",
+            image_url_4x="https://example.com/4x.png",
+            title="Rare VIP",
+            description="Rare badge",
+            availability_rarity={
+                "tier": "VERY_RARE",
+                "rank": 12,
+                "percentile": 3.4,
+                "activeWearers": 5678,
+            },
+        )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(reverse("twitch:badge_list"))
+        content: str = response.content.decode()
+
+        assert "Very rare" in content
+        assert "3.4%" in content
+        assert "5678 wearers" in content
+
     def test_badge_list_query_count_stays_flat(self, client: Client) -> None:
         """badge_list_view should not issue N+1 queries as badge set count grows."""
         for i in range(3):
@@ -5799,6 +5825,30 @@ class TestBadgeSetDetailView:
         assert len(badge_titled_drop1.award_campaigns) == 1  # pyright: ignore[reportAttributeAccessIssue]
         assert badge_titled_drop1.award_campaigns[0].twitch_id == "badge_test_campaign"  # pyright: ignore[reportAttributeAccessIssue]
         assert len(badge_titled_drop2.award_campaigns) == 0  # pyright: ignore[reportAttributeAccessIssue]
+
+    def test_badge_set_detail_displays_rarity(
+        self,
+        client: Client,
+        badge_set_with_badges: dict[str, Any],
+    ) -> None:
+        """Badge set detail should show stored rarity details."""
+        badge: ChatBadge = badge_set_with_badges["badge1"]
+        badge.availability_rarity = {
+            "tier": "COMMON",
+            "rank": 12,
+            "percentile": 3.4,
+            "activeWearers": 5678,
+        }
+        badge.save(update_fields=["availability_rarity"])
+        set_id: str = badge_set_with_badges["badge_set"].set_id
+        url: str = reverse("twitch:badge_set_detail", args=[set_id])
+        response: _MonkeyPatchedWSGIResponse = client.get(url)
+        content: str = response.content.decode()
+
+        assert "Common" in content
+        assert "Rank 12" in content
+        assert "3.4%" in content
+        assert "5678 wearers" in content
 
     def test_badge_set_detail_avoids_n_plus_one(
         self,
@@ -7349,6 +7399,36 @@ def test_campaign_detail_dedupes_source_ttv_alerts_link(
         'href="https://ttv-alerts.com/drops/naraka-bladepoint'
         '#campaign-d9f94888-c548-4677-bb5c-7a037359cfa8"'
     ) not in content
+
+
+@pytest.mark.django_db
+def test_twitch_dashboard_displays_rarest_badges(client: Client) -> None:
+    """The Twitch dashboard should list rarest badges when rarity is stored."""
+    badge_set: ChatBadgeSet = ChatBadgeSet.objects.create(set_id="dashboard_rare")
+    ChatBadge.objects.create(
+        badge_set=badge_set,
+        badge_id="1",
+        image_url_1x="https://example.com/1x.png",
+        image_url_2x="https://example.com/2x.png",
+        image_url_4x="https://example.com/4x.png",
+        title="Dashboard Rare Badge",
+        description="Rare badge",
+        availability_rarity={
+            "tier": "EXTREMELY_RARE",
+            "rank": 3,
+            "percentile": 0.5,
+            "activeWearers": 42,
+        },
+    )
+
+    response: _MonkeyPatchedWSGIResponse = client.get(reverse("twitch:dashboard"))
+    content: str = response.content.decode()
+
+    assert "Rarest chat badges" in content
+    assert "Dashboard Rare Badge" in content
+    assert "Extremely rare" in content
+    assert "Rank 3" in content
+    assert "42 wearers" in content
 
 
 @pytest.mark.django_db

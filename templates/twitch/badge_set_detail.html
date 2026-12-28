@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load image_tags %}
+{% load twitch_tags %}
 {% block content %}
     <nav aria-label="Breadcrumb">
         <ol>
@@ -21,6 +22,7 @@
                     <th scope="col">Image</th>
                     <th scope="col">Title</th>
                     <th scope="col">Description</th>
+                    {% if has_rarity %}<th scope="col">Rarity</th>{% endif %}
                     <th scope="col">Images</th>
                     <th scope="col">Click action</th>
                 </tr>
@@ -47,6 +49,20 @@
                                 </details>
                             {% endif %}
                         </td>
+                        {% if has_rarity %}
+                            <td>
+                                {% with rarity=badge.availability_rarity %}
+                                    {% if rarity %}
+                                        <span class="badge">{{ rarity.tier|humanize_code }}</span>
+                                        <small>
+                                            Rank {{ rarity.rank }} · {{ rarity.percentile }}% · {{ rarity.activeWearers }} wearer{{ rarity.activeWearers|pluralize }}
+                                        </small>
+                                    {% else %}
+                                        <span class="overview-muted">—</span>
+                                    {% endif %}
+                                {% endwith %}
+                            </td>
+                        {% endif %}
                         <td>
                             <a href="{{ badge.image_url_1x }}">[18px]</a>
                             <a href="{{ badge.image_url_2x }}">[36px]</a>

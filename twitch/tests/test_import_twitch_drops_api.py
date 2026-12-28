@@ -1569,6 +1569,58 @@ class HistoricalImportTests(TestCase):
         mock_process.assert_called_once()
         assert mock_process.call_args.kwargs["start_from"] == "02dabf1"
 
+    @patch.object(Command, "_process_historical")
+    def test_only_flags_forwarded_to_process_historical(
+        self,
+        mock_process: MagicMock,
+    ) -> None:
+        """Verify --*-only flags are forwarded to _process_historical."""
+        mock_process.return_value = (0, 0, 0, [])
+        command = Command()
+        command.handle(
+            historical=True,
+            source="SunkwiBOT/twitch-drops-api",
+            verbose=False,
+            crash_on_error=False,
+            drops_url="",
+            rewards_url="",
+            drops_only=False,
+            rewards_only=False,
+            badges_only=True,
+            no_skip_latest=False,
+            max_commits=0,
+            git_dir="",
+        )
+        mock_process.assert_called_once()
+        assert mock_process.call_args.kwargs["badges_only"] is True
+        assert mock_process.call_args.kwargs["drops_only"] is False
+        assert mock_process.call_args.kwargs["rewards_only"] is False
+
+    def test_process_historical_badges_only_skips_other_files(self) -> None:
+        """Verify _process_historical with badges_only only imports badges.json."""
+        command = Command()
+        with (
+            patch.object(
+                Command,
+                "_import_historical_file",
+                return_value=0,
+            ) as mock_import_file,
+        ):
+            command._process_historical(
+                source="test",
+                verbose=False,
+                crash_on_error=False,
+                skip_latest=False,
+                max_commits=0,
+                git_dir="repo",
+                badges_only=True,
+            )
+        assert [
+            call.kwargs["file_path"] for call in mock_import_file.call_args_list
+        ] == [
+            "badges.json",
+        ]
+
     def _fake_git_for_from_commit(self) -> MagicMock:
         """Return a mocked _git that resolves 02dabf1 to a full SHA."""
         full_sha: LiteralString = "02dabf1" + "c" * 33
@@ -2568,6 +2620,12 @@ class BadgesFormatTests(TestCase):
                     "event": {"title": "Pokemon Holiday Collection"},
                     "evolvesFrom": {"setId": "pikachu", "versionId": "1"},
                     "objectives": ["Watch 20 minutes across 3 days"],
+                    "rarity": {
+                        "tier": "RARE",
+                        "rank": 12,
+                        "percentile": 3.4,
+                        "activeWearers": 5678,
+                    },
                     "removedAt": None,
                     "startAt": "2026-12-10T18:00:00.000Z",
                     "status": "ACTIVE",
@@ -2652,6 +2710,12 @@ class BadgesFormatTests(TestCase):
         assert badge.availability_end_at is not None
         assert badge.availability_event_title == "Pokemon Holiday Collection"
         assert badge.availability_objectives == ["Watch 20 minutes across 3 days"]
+        assert badge.availability_rarity == {
+            "tier": "RARE",
+            "rank": 12,
+            "percentile": 3.4,
+            "activeWearers": 5678,
+        }
         assert badge.availability_watch_days == 3
         assert badge.availability_watch_minutes == 20
         assert badge.availability_evolves_from_set_id == "pikachu"
@@ -2703,10 +2767,27 @@ class BadgesFormatTests(TestCase):
             description="Old description",
             click_action="visit_url",
             click_url="https://old.example.com/click",
+            availability_rarity={
+                "tier": "RARE",
+                "rank": 12,
+                "percentile": 3.4,
+                "activeWearers": 5678,
+            },
         )
         badges = [
             {
-                "availability": None,
+                "availability": {
+                    "cost": "FREE",
+                    "endAt": None,
+                    "event": None,
+                    "evolvesFrom": None,
+                    "objectives": [],
+                    "rarity": None,
+                    "removedAt": None,
+                    "startAt": None,
+                    "status": "ACTIVE",
+                    "watch": None,
+                },
                 "changedAt": "2026-12-10T18:00:01.811Z",
                 "clickAction": None,
                 "clickUrl": None,
@@ -2754,3 +2835,9 @@ class BadgesFormatTests(TestCase):
         assert existing_badge.web_url == "https://ttv-alerts.com/badges/bits-10000"
         assert existing_badge.click_action == "visit_url"
         assert existing_badge.click_url == "https://old.example.com/click"
+        assert existing_badge.availability_rarity == {
+            "tier": "RARE",
+            "rank": 12,
+            "percentile": 3.4,
+            "activeWearers": 5678,
+        }

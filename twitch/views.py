@@ -767,6 +767,21 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         RewardCampaign.active_for_dashboard(now).order_by("ends_at")[:3],
     )
 
+    rare_badges: list[ChatBadge] = []
+    for badge in ChatBadge.objects.select_related("badge_set").exclude(
+        availability_rarity={},
+    ):
+        rarity = badge.availability_rarity
+        if isinstance(rarity, dict) and rarity:
+            rare_badges.append(badge)
+    rare_badges.sort(
+        key=lambda badge: (
+            badge.availability_rarity.get("rank") is None,
+            badge.availability_rarity.get("rank") or 0,
+        ),
+    )
+    rare_badges = rare_badges[:6]
+
     counts: dict[str, int] = {
         "active_campaigns": campaign_stats["active"],
         "total_campaigns": campaign_stats["total"],
@@ -774,6 +789,7 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         "games": Game.objects.count(),
         "channels": Channel.objects.count(),
         "organizations": Organization.objects.count(),
+        "badges": ChatBadge.objects.count(),
     }
 
     description: str = (
@@ -823,6 +839,7 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         "counts": counts,
         "featured_campaigns": featured_campaigns,
         "featured_reward_campaigns": featured_reward_campaigns,
+        "rare_badges": rare_badges,
         "latest_campaign_added_at": latest_campaign_added_at,
         "selected_tab": _selected_tab(
             request,
@@ -4024,6 +4041,7 @@ def badge_set_detail_view(request: HttpRequest, set_id: str) -> HttpResponse:
     context: dict[str, Any] = {
         "badge_set": badge_set,
         "badges": badges,
+        "has_rarity": any(badge.availability_rarity for badge in badges),
         **seo_context,
     }
 
