@@ -141,5 +141,8 @@ lint.ignore = [
 profile = "django"
 ignore = "H021,H030"
 
+[tool.uv]
+constraint-dependencies = ["regex<2026.12.30"]
+
 [tool.uv.sources]
 sitemap-parser = { git = "https://github.com/TheLovinator1/sitemap-parser.git" }
