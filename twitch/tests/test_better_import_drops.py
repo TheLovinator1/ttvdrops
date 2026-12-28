@@ -1570,7 +1570,7 @@ class ProcessFileHistoryTimestampTests(TestCase):
             2026,
             11,
             19,
-            4,
+            3,
             16,
             4,
             555664,

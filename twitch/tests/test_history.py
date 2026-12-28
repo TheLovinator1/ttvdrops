@@ -21,6 +21,7 @@ from twitch.history import campaign_history_querysets
 from twitch.history import history_page
 from twitch.history import history_page_for_querysets
 from twitch.history_replay import HistoryReplay
+from twitch.history_timestamps import parse_filename_timestamp
 from twitch.management.commands.better_import_drops import Command as Importer
 from twitch.management.commands.build_history import _reset_history
 from twitch.models import Channel
@@ -61,6 +62,19 @@ def _example_payload() -> list[dict]:
     return json.loads((repo_root / "twitch" / "tests" / "example.json").read_text())
 
 
+def test_parse_filename_timestamp_handles_summer_time() -> None:
+    """Filename wall-clock timestamps must follow source-zone DST rules."""
+    summer = parse_filename_timestamp(
+        Path("20260623T052338_471576.json"),
+    )
+    winter = parse_filename_timestamp(
+        Path("20261228T041603_209764.json"),
+    )
+
+    assert summer == datetime(2026, 6, 23, 3, 23, 38, 471576, tzinfo=UTC)
+    assert winter == datetime(2026, 12, 28, 3, 16, 3, 209764, tzinfo=UTC)
+
+
 def test_build_history_backdates_events_and_resumes(tmp_path: Path) -> None:
     """Historical imports should use filename timestamps and skip completed files."""
     source_dir: Path = tmp_path / "imported" / "DropCampaignDetails"
@@ -79,7 +93,7 @@ def test_build_history_backdates_events_and_resumes(tmp_path: Path) -> None:
         2026,
         11,
         19,
-        4,
+        3,
         16,
         4,
         555664,
@@ -117,6 +131,14 @@ def test_backfill_history_timestamps_corrects_existing_events(
     event_model.objects.filter(pgh_context__metadata__has_key="source_file").update(
         pgh_created_at=import_time,
     )
+    legacy_context = (
+        Context.objects.filter(metadata__has_key="source_file").order_by("-pk").first()
+    )
+    assert legacy_context is not None
+    legacy_metadata = dict(legacy_context.metadata)
+    legacy_metadata["source_timestamp"] = "2026-11-19T04:16:04.555664+00:00"
+    legacy_context.metadata = legacy_metadata
+    legacy_context.save(update_fields=["metadata"])
 
     call_command("backfill_history_timestamps")
 
@@ -125,11 +147,16 @@ def test_backfill_history_timestamps_corrects_existing_events(
         2026,
         11,
         19,
-        4,
+        3,
         16,
         4,
         555664,
         tzinfo=UTC,
+    )
+    legacy_context.refresh_from_db()
+    assert (
+        legacy_context.metadata["source_timestamp"]
+        == "2026-11-19T03:16:04.555664+00:00"
     )
 
 
@@ -345,7 +372,7 @@ def test_history_only_does_not_modify_live_rows(tmp_path: Path) -> None:
         2026,
         11,
         19,
-        4,
+        3,
         16,
         4,
         555664,

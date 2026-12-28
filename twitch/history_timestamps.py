@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import UTC
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from twitch.models import Channel
 from twitch.models import DropBenefit
@@ -44,6 +46,9 @@ TRACKED_MODELS: tuple[type[Model], ...] = (
 def parse_filename_timestamp(file_path: Path) -> datetime | None:
     """Parse the timestamp embedded in a response filename.
 
+    TwitchDropsMiner writes the local wall-clock time into response filenames,
+    so treat the naive timestamp as local time before converting it to UTC.
+
     Args:
         file_path: Path to the JSON response file.
 
@@ -66,11 +71,17 @@ def parse_filename_timestamp(file_path: Path) -> datetime | None:
         )
     except ValueError:
         return None
-    return parsed.replace(tzinfo=UTC)
+    source_timezone = ZoneInfo(
+        os.getenv("TTVDROPS_SOURCE_TIMEZONE", "Europe/Stockholm"),
+    )
+    return parsed.replace(tzinfo=source_timezone).astimezone(UTC)
 
 
 def parse_context_timestamp(metadata: dict[str, Any]) -> datetime | None:
-    """Read a source timestamp from context metadata or its source filename.
+    """Read a source timestamp from the source filename or context metadata.
+
+    The filename is preferred because earlier imports stored the naive
+    filename timestamp as if it were UTC in ``source_timestamp``.
 
     Args:
         metadata: ``pghistory`` context metadata.
@@ -78,6 +89,14 @@ def parse_context_timestamp(metadata: dict[str, Any]) -> datetime | None:
     Returns:
         The parsed timestamp, or None when the context has no usable timestamp.
     """
+    source_file: str = str(metadata.get("source_file") or "")
+    if source_file:
+        filename_timestamp: datetime | None = parse_filename_timestamp(
+            Path(source_file),
+        )
+        if filename_timestamp is not None:
+            return filename_timestamp
+
     raw_timestamp: str = str(metadata.get("source_timestamp") or "")
     if raw_timestamp:
         try:
@@ -88,10 +107,6 @@ def parse_context_timestamp(metadata: dict[str, Any]) -> datetime | None:
             pass
         else:
             return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
-
-    source_file: str = str(metadata.get("source_file") or "")
-    if source_file:
-        return parse_filename_timestamp(Path(source_file))
     return None
 
 

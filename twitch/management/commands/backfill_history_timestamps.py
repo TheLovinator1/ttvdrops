@@ -53,6 +53,10 @@ class Command(BaseCommand):
             updated_contexts += 1
             if not dry_run:
                 updated_events += backdate_context_events(context, timestamp)
+                timestamp_iso: str = timestamp.isoformat()
+                if context.metadata.get("source_timestamp") != timestamp_iso:
+                    context.metadata["source_timestamp"] = timestamp_iso
+                    context.save(update_fields=["metadata"])
 
         prefix: str = "Would update" if dry_run else "Updated"
         self.stdout.write(
