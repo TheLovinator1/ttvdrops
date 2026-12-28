@@ -11,6 +11,7 @@
     </nav>
     <header>
         <h1>{{ badge_set.set_id }}</h1>
+        {% include "twitch/includes/external_site_links.html" with external_site_links=badge_set.external_site_links %}
     </header>
     {% if badges %}
         <table>

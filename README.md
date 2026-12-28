@@ -70,6 +70,8 @@ Other sites that track Twitch drops:
 - [BadgeEmoteHQ](https://badgeemotehq.hipdiscovery.com/twitch)
 - [Drop Lookout](https://www.botscabin.com/drop-lookout)
 - [DropScope](https://www.dropscope.games/)
+- [ttv-alerts](https://ttv-alerts.com/)
+- [kick-alerts](https://kick-alerts.com/)
 
 ## Links
 

@@ -51,6 +51,7 @@
                         <code>{{ benefit.twitch_id }}</code>
                     </dd>
                 </dl>
+                {% include "twitch/includes/external_site_links.html" with external_site_links=benefit.external_site_links %}
             </div>
         </div>
     </header>

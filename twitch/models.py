@@ -65,6 +65,7 @@ def _external_tracker_links(
     game_slug: str,
     dropscope_url: str,
     fenris_url: str,
+    ttv_alerts_url: str,
 ) -> list[dict[str, str]]:
     """Build links to external Twitch drops trackers.
 
@@ -72,6 +73,7 @@ def _external_tracker_links(
         game_slug: Twitch game slug.
         dropscope_url: DropScope URL for the game or campaign.
         fenris_url: Fenris Apps URL for the game or campaign.
+        ttv_alerts_url: ttv-alerts URL for the game or campaign.
 
     Returns:
         Tracker names and URLs.
@@ -91,6 +93,7 @@ def _external_tracker_links(
         },
         {"name": "twitchdrops.app", "url": f"https://twitchdrops.app/game/{game_slug}"},
         {"name": "Fenris Apps", "url": fenris_url},
+        {"name": "ttv-alerts", "url": ttv_alerts_url},
     ]
 
 
@@ -438,6 +441,7 @@ class Game(auto_prefetch.Model):
             game_slug=game_slug,
             dropscope_url=f"https://dropscope.games/games/{game_slug}",
             fenris_url=f"https://twitch-drops.fenrisapps.com/games/{game_slug}",
+            ttv_alerts_url=f"https://ttv-alerts.com/en/drops/{game_slug}",
         )
 
     @property
@@ -2326,6 +2330,16 @@ class DropCampaign(auto_prefetch.Model):
         )
 
     @property
+    def ttv_alerts_url(self) -> str:
+        """ttv-alerts URL for this campaign."""
+        if not self.game:
+            return ""
+        game_slug: str = self.game.external_slug
+        if not game_slug or not self.twitch_id:
+            return ""
+        return f"https://ttv-alerts.com/en/drops/{game_slug}#campaign-{self.twitch_id}"
+
+    @property
     def external_site_links(self) -> list[dict[str, str]]:
         """Links to external Twitch drops trackers for this campaign."""
         if not self.game:
@@ -2344,6 +2358,7 @@ class DropCampaign(auto_prefetch.Model):
             fenris_url=(
                 f"https://twitch-drops.fenrisapps.com/campaigns/{self.twitch_id}/"
             ),
+            ttv_alerts_url=self.ttv_alerts_url,
         )
 
     @property
@@ -2669,6 +2684,21 @@ class DropBenefit(auto_prefetch.Model):
         except (AttributeError, OSError, ValueError) as exc:
             logger.debug("Failed to resolve DropBenefit.image_file url: %s", exc)
         return normalize_twitch_image_url(self.image_asset_url or "")
+
+    @property
+    def external_site_links(self) -> list[dict[str, str]]:
+        """Links to external Twitch drops trackers for this benefit."""
+        if self.distribution_type != "BADGE":
+            return []
+        slug: str = _external_slug(self.name)
+        if not slug:
+            return []
+        return [
+            {
+                "name": "ttv-alerts",
+                "url": f"https://ttv-alerts.com/en/badges/{slug}",
+            },
+        ]
 
 
 # MARK: DropBenefitEdge
@@ -3379,6 +3409,19 @@ class ChatBadgeSet(auto_prefetch.Model):
     def __str__(self) -> str:
         """Return a string representation of the badge set."""
         return self.set_id
+
+    @property
+    def external_site_links(self) -> list[dict[str, str]]:
+        """Links to external Twitch badge trackers for this badge set."""
+        slug: str = _external_slug(self.set_id)
+        if not slug:
+            return []
+        return [
+            {
+                "name": "ttv-alerts",
+                "url": f"https://ttv-alerts.com/en/badges/{slug}",
+            },
+        ]
 
     @classmethod
     def for_list_view(cls) -> QuerySet[ChatBadgeSet]:

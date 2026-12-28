@@ -101,6 +101,18 @@ class KickCategory(auto_prefetch.Model):
         """The URL to the game page on Kick."""
         return f"https://kick.com/category/{self.slug}" if self.slug else ""
 
+    @property
+    def external_site_links(self) -> list[dict[str, str]]:
+        """Links to external Kick drops trackers for this category."""
+        if not self.slug:
+            return []
+        return [
+            {
+                "name": "kick-alerts",
+                "url": f"https://kick-alerts.com/en/drops/{self.slug}",
+            },
+        ]
+
 
 # MARK: KickUser
 class KickUser(auto_prefetch.Model):
@@ -287,6 +299,23 @@ class KickDropCampaign(auto_prefetch.Model):
         if self.starts_at is None or self.ends_at is None:
             return False
         return self.starts_at <= now <= self.ends_at
+
+    @property
+    def kick_alerts_url(self) -> str:
+        """kick-alerts URL for this campaign."""
+        if not self.category or not self.category.slug or not self.kick_id:
+            return ""
+        return (
+            f"https://kick-alerts.com/en/drops/{self.category.slug}"
+            f"#campaign-{self.kick_id}"
+        )
+
+    @property
+    def external_site_links(self) -> list[dict[str, str]]:
+        """Links to external Kick drops trackers for this campaign."""
+        if not self.kick_alerts_url:
+            return []
+        return [{"name": "kick-alerts", "url": self.kick_alerts_url}]
 
     @property
     def image_url(self) -> str:

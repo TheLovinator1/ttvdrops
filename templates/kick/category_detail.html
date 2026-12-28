@@ -65,6 +65,20 @@
                                 <a href="{% url 'kick:game_list' %}">[all games]</a>
                             </div>
                         </div>
+                        {% if category.external_site_links %}
+                            <div>
+                                <div class="detail-links-title">Also on</div>
+                                <div class="detail-links-grid-links">
+                                    {% for link in category.external_site_links %}
+                                        <a href="{{ link.url }}"
+                                           target="_blank"
+                                           rel="noopener"
+                                           referrerpolicy="origin"
+                                           title="View on {{ link.name }}">[{{ link.name|lower }}]</a>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endif %}
                         <div>
                             <div class="detail-links-title">
                                 Subscribe

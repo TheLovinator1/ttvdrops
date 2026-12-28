@@ -97,24 +97,17 @@
                                     {% endfor %}
                                 </div>
                             </div>
-                            {% if campaign.external_site_links or campaign.web_url %}
+                            {% if also_on_links %}
                                 <div>
                                     <div class="detail-links-title">Also on</div>
                                     <div class="detail-links-grid-links">
-                                        {% for link in campaign.external_site_links %}
+                                        {% for link in also_on_links %}
                                             <a href="{{ link.url }}"
                                                target="_blank"
                                                rel="noopener"
                                                referrerpolicy="origin"
                                                title="View on {{ link.name }}">[{{ link.name|lower }}]</a>
                                         {% endfor %}
-                                        {% if campaign.web_url %}
-                                            <a href="{{ campaign.web_url }}"
-                                               target="_blank"
-                                               rel="noopener"
-                                               referrerpolicy="origin"
-                                               title="View on {{ source_site_name }}">[{{ source_site_name }}]</a>
-                                        {% endif %}
                                     </div>
                                 </div>
                             {% endif %}

@@ -1,6 +1,7 @@
 from django.test import TestCase
 
 from twitch.models import Channel
+from twitch.models import ChatBadgeSet
 from twitch.models import DropBenefit
 from twitch.models import DropCampaign
 from twitch.models import Game
@@ -256,3 +257,80 @@ class DropCampaignRewardSummaryTests(TestCase):
         ).get(pk=campaign.pk)
 
         assert campaign.reward_summary == "Campaign gives Wilderness Outlaw Hood"
+
+
+class ExternalSiteLinksTests(TestCase):
+    """Tests for links to external drops trackers."""
+
+    def test_game_links_include_ttv_alerts(self) -> None:
+        """Game links should point to the ttv-alerts game drops page."""
+        game = Game.objects.create(
+            twitch_id="game-ttv-alerts",
+            name="Madden NFL 27",
+            display_name="Madden NFL 27",
+            slug="madden-nfl-27",
+        )
+
+        assert {
+            "name": "ttv-alerts",
+            "url": "https://ttv-alerts.com/en/drops/madden-nfl-27",
+        } in game.external_site_links
+
+    def test_campaign_links_include_ttv_alerts_campaign_anchor(self) -> None:
+        """Campaign links should anchor to the campaign on ttv-alerts."""
+        game = Game.objects.create(
+            twitch_id="game-ttv-alerts-campaign",
+            name="Madden NFL 27",
+            display_name="Madden NFL 27",
+            slug="madden-nfl-27",
+        )
+        campaign = DropCampaign.objects.create(
+            twitch_id="dbd1ea3b-7fe0-4f68-a083-708794bb71aa",
+            name="Madden NFL 27 Drops",
+            game=game,
+            operation_names=[],
+        )
+
+        assert {
+            "name": "ttv-alerts",
+            "url": (
+                "https://ttv-alerts.com/en/drops/madden-nfl-27"
+                "#campaign-dbd1ea3b-7fe0-4f68-a083-708794bb71aa"
+            ),
+        } in campaign.external_site_links
+
+    def test_badge_benefit_links_include_ttv_alerts(self) -> None:
+        """Badge benefits should link to their ttv-alerts badge page."""
+        benefit = DropBenefit.objects.create(
+            twitch_id="benefit-ttv-alerts-badge",
+            name="Fallout 76: World Pets",
+            distribution_type="BADGE",
+        )
+
+        assert benefit.external_site_links == [
+            {
+                "name": "ttv-alerts",
+                "url": "https://ttv-alerts.com/en/badges/fallout-76-world-pets",
+            },
+        ]
+
+    def test_non_badge_benefits_have_no_ttv_alerts_link(self) -> None:
+        """Only badge benefits should link to ttv-alerts badge pages."""
+        benefit = DropBenefit.objects.create(
+            twitch_id="benefit-ttv-alerts-item",
+            name="Some In-Game Item",
+            distribution_type="DIRECT_ENTITLEMENT",
+        )
+
+        assert benefit.external_site_links == []
+
+    def test_badge_set_links_include_ttv_alerts(self) -> None:
+        """Badge sets should link to their ttv-alerts badge page."""
+        badge_set = ChatBadgeSet.objects.create(set_id="holiday-badge")
+
+        assert badge_set.external_site_links == [
+            {
+                "name": "ttv-alerts",
+                "url": "https://ttv-alerts.com/en/badges/holiday-badge",
+            },
+        ]

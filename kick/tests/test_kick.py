@@ -333,6 +333,55 @@ class KickChannelUrlTest(TestCase):
         assert not channel.channel_url
 
 
+class KickExternalSiteLinksTest(TestCase):
+    """Tests for links to external Kick drops trackers."""
+
+    def test_category_links_include_kick_alerts(self) -> None:
+        """Categories should link to the kick-alerts category page."""
+        cat = KickCategory.objects.create(
+            kick_id=901,
+            name="Rust",
+            slug="rust",
+        )
+
+        assert cat.external_site_links == [
+            {
+                "name": "kick-alerts",
+                "url": "https://kick-alerts.com/en/drops/rust",
+            },
+        ]
+
+    def test_campaign_links_include_kick_alerts_campaign_anchor(self) -> None:
+        """Campaigns should anchor to the campaign on kick-alerts."""
+        org = KickOrganization.objects.create(
+            kick_id="org-kick-alerts",
+            name="Facepunch Studios",
+        )
+        cat = KickCategory.objects.create(
+            kick_id=902,
+            name="Rust",
+            slug="rust",
+        )
+        campaign = KickDropCampaign.objects.create(
+            kick_id="01M9XNPQMCG988YK7G7R974AQZ",
+            name="Rustmas 2026",
+            organization=org,
+            category=cat,
+            rule_id=1,
+            rule_name="Watch to redeem",
+        )
+
+        assert campaign.external_site_links == [
+            {
+                "name": "kick-alerts",
+                "url": (
+                    "https://kick-alerts.com/en/drops/rust"
+                    "#campaign-01M9XNPQMCG988YK7G7R974AQZ"
+                ),
+            },
+        ]
+
+
 class KickDropCampaignIsActiveTest(TestCase):
     """Tests for KickDropCampaign.is_active property."""
 
@@ -1234,6 +1283,22 @@ class KickCampaignDetailViewTest(TestCase):
         )
         assert response.status_code == 404
 
+    def test_campaign_detail_shows_kick_alerts_link(self) -> None:
+        """Campaign detail should link to the anchored campaign on kick-alerts."""
+        campaign: KickDropCampaign = self._make_campaign()
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:campaign_detail", kwargs={"kick_id": campaign.kick_id}),
+        )
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert '<div class="detail-links-title">Also on</div>' in content
+        assert (
+            'href="https://kick-alerts.com/en/drops/detail-cat#campaign-camp-det-1"'
+            in content
+        )
+        assert "[kick-alerts]" in content
+
     def test_campaign_detail_tabs_are_server_rendered_for_no_javascript(
         self,
     ) -> None:
@@ -1341,6 +1406,19 @@ class KickCategoryDetailViewTest(TestCase):
             reverse("kick:game_detail", kwargs={"kick_id": 99999}),
         )
         assert response.status_code == 404
+
+    def test_category_detail_shows_kick_alerts_link(self) -> None:
+        """Category detail should show the kick-alerts link under Also on."""
+        cat: KickCategory = self._make_category()
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:game_detail", kwargs={"kick_id": cat.kick_id}),
+        )
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert '<div class="detail-links-title">Also on</div>' in content
+        assert 'href="https://kick-alerts.com/en/drops/catdet-cat"' in content
+        assert "[kick-alerts]" in content
 
     def test_category_detail_status_tabs(self) -> None:
         """Status tabs should filter the active, upcoming, and past sections."""

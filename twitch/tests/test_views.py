@@ -7313,6 +7313,45 @@ def test_reward_detail_combines_same_external_urls_and_moves_source(
 
 
 @pytest.mark.django_db
+def test_campaign_detail_dedupes_source_ttv_alerts_link(
+    client: Client,
+) -> None:
+    """Locale variants of the same tracker URL should render once."""
+    game: Game = Game.objects.create(
+        twitch_id="ttv-alerts-dedupe-game",
+        name="NARAKA: BLADEPOINT",
+        display_name="NARAKA: BLADEPOINT",
+        slug="naraka-bladepoint",
+    )
+    campaign: DropCampaign = DropCampaign.objects.create(
+        twitch_id="d9f94888-c548-4677-bb5c-7a037359cfa8",
+        name="NARAKA Weekly Drops",
+        game=game,
+        web_url=(
+            "https://ttv-alerts.com/drops/naraka-bladepoint"
+            "#campaign-d9f94888-c548-4677-bb5c-7a037359cfa8"
+        ),
+        operation_names=[],
+    )
+
+    response: _MonkeyPatchedWSGIResponse = client.get(
+        reverse("twitch:campaign_detail", args=[campaign.twitch_id]),
+    )
+
+    assert response.status_code == 200
+    content: str = response.content.decode()
+    assert content.count("[ttv-alerts]") == 1
+    assert (
+        'href="https://ttv-alerts.com/en/drops/naraka-bladepoint'
+        '#campaign-d9f94888-c548-4677-bb5c-7a037359cfa8"'
+    ) in content
+    assert (
+        'href="https://ttv-alerts.com/drops/naraka-bladepoint'
+        '#campaign-d9f94888-c548-4677-bb5c-7a037359cfa8"'
+    ) not in content
+
+
+@pytest.mark.django_db
 def test_reward_campaign_detail_combines_links_and_shows_site_name(
     client: Client,
 ) -> None:

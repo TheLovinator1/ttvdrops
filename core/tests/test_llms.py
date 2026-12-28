@@ -35,6 +35,8 @@ class LlmsTxtTest(SimpleTestCase):
         assert "api.chzzk.naver.com" in body
         assert "https://twitchdrops.app/" in body
         assert "https://drophunter.app/?src=ttvdrops.org" in body
+        assert "https://ttv-alerts.com/" in body
+        assert "https://kick-alerts.com/" in body
 
     def test_llms_txt_is_available_at_root_without_trailing_slash(self) -> None:
         """The llms.txt convention uses the root path directly."""
@@ -103,3 +105,5 @@ class LlmsTxtTest(SimpleTestCase):
         assert "https://badgeemotehq.hipdiscovery.com/twitch" in body
         assert "https://www.botscabin.com/drop-lookout" in body
         assert "https://www.dropscope.games/" in body
+        assert "https://ttv-alerts.com/" in body
+        assert "https://kick-alerts.com/" in body

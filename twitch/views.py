@@ -11,6 +11,7 @@ from typing import Any
 from typing import Literal
 from urllib.parse import urlencode
 from urllib.parse import urlsplit
+from urllib.parse import urlunsplit
 
 from django.core.paginator import EmptyPage
 from django.core.paginator import Page
@@ -1521,6 +1522,13 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         (campaign.details_url, "details"),
         (campaign.account_link_url, "connect"),
     ))
+    also_on_links: list[dict[str, str]] = list(campaign.external_site_links)
+    if campaign.web_url:
+        also_on_links.append({
+            "name": _external_source_name(campaign.web_url),
+            "url": campaign.web_url,
+        })
+    also_on_links = _dedupe_external_links(also_on_links)
     time_left_badge, time_left_badge_class = campaign_time_left_badge(
         campaign.start_at,
         campaign.end_at,
@@ -1541,7 +1549,7 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
         "time_left_badge": time_left_badge,
         "time_left_badge_class": time_left_badge_class,
         "external_link_groups": external_link_groups,
-        "source_site_name": _external_source_name(campaign.web_url),
+        "also_on_links": also_on_links,
         "selected_tab": _selected_tab(
             request,
             default="campaign",
@@ -2377,6 +2385,52 @@ def _external_source_name(url: str) -> str:
     if not host:
         return "source"
     return host.split(".", 1)[0] or host
+
+
+def _external_link_key(url: str) -> str:
+    """Return a normalized key for comparing external links.
+
+    Args:
+        url: External URL.
+
+    Returns:
+        A key that ignores scheme, ``www.``, an English locale prefix, and
+        trailing slashes while preserving the path, query, and fragment.
+    """
+    parsed = urlsplit(url)
+    host = parsed.netloc.lower().removeprefix("www.")
+    path = parsed.path
+    if path.startswith("/en/"):
+        path = path[3:]
+    elif path == "/en":
+        path = "/"
+    path = path.rstrip("/") or "/"
+    return urlunsplit(("", host, path, parsed.query, parsed.fragment))
+
+
+def _dedupe_external_links(
+    links: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    """Remove duplicate external links while preserving their order.
+
+    Args:
+        links: External links with ``name`` and ``url`` keys.
+
+    Returns:
+        Deduplicated links.
+    """
+    seen: set[str] = set()
+    deduped: list[dict[str, str]] = []
+    for link in links:
+        url: str = link.get("url", "")
+        if not url:
+            continue
+        key: str = _external_link_key(url)
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(link)
+    return deduped
 
 
 def _group_external_links(

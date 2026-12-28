@@ -106,6 +106,20 @@
                                     {% endif %}
                                 </div>
                             </div>
+                            {% if campaign.external_site_links %}
+                                <div>
+                                    <div class="detail-links-title">Also on</div>
+                                    <div class="detail-links-grid-links">
+                                        {% for link in campaign.external_site_links %}
+                                            <a href="{{ link.url }}"
+                                               target="_blank"
+                                               rel="noopener"
+                                               referrerpolicy="origin"
+                                               title="View on {{ link.name }}">[{{ link.name|lower }}]</a>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            {% endif %}
                             {% if campaign.category %}
                                 <div>
                                     <div class="detail-links-title">
