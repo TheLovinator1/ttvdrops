@@ -55,7 +55,7 @@
                     </span>
                     <span>·</span>
                     <span>
-                        Expired: <data value="{{ expired_count }}">{{ expired_count }}</data>
+                        Past: <data value="{{ expired_count }}">{{ expired_count }}</data>
                     </span>
                     <span>·</span>
                     <span>
@@ -150,9 +150,9 @@
             <a class="page-tab" href="{% querystring status=None %}">All</a>
         {% endif %}
         {% if selected_status == "active" %}
-            <span class="page-tab" aria-current="page">Available</span>
+            <span class="page-tab" aria-current="page">Active</span>
         {% else %}
-            <a class="page-tab" href="{% querystring status='active' %}">Available</a>
+            <a class="page-tab" href="{% querystring status='active' %}">Active</a>
         {% endif %}
         {% if selected_status == "upcoming" %}
             <span class="page-tab" aria-current="page">Upcoming</span>
@@ -205,7 +205,7 @@
         {% endif %}
     {% endif %}
     {% if selected_status == "active" and not active_campaigns %}
-        <p id="empty-status-message"><em>No available campaigns for this category right now.</em></p>
+        <p id="empty-status-message"><em>No active campaigns for this category.</em></p>
     {% elif selected_status == "upcoming" and not upcoming_campaigns %}
         <p id="empty-status-message"><em>No upcoming campaigns for this category.</em></p>
     {% elif selected_status == "expired" and not expired_campaigns %}

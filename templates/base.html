@@ -42,7 +42,6 @@
         <meta name="application-name" content="TTVDrops" />
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="keywords" content="Twitch, Drops" />
         <meta name="color-scheme" content="dark light" />
         <title>{% block title %}{% firstof page_title "Twitch, Kick & Chzzk Drops, Rewards and Campaigns" %}{% endblock title %}{% if not page_title or page_title|add:" | TTVDrops"|length < 70 %} | TTVDrops{% endif %}</title>
         {% include "includes/meta_tags.html" %}
@@ -155,7 +154,7 @@
                 line-height: 1.4;
                 padding: 0;
                 font-size: 115%;
-                max-width: calc(100% - 2rem);
+                max-width: min(72rem, calc(100% - 2rem));
                 margin: 0 auto;
                 background-color: Canvas;
                 color: CanvasText;
@@ -167,18 +166,6 @@
 
             @media (max-width: 900px) {
                 body {
-                    max-width: calc(100% - 1rem);
-                }
-            }
-
-            body.dashboard-page {
-                max-width: calc(100% - 2rem);
-                margin: 0 auto;
-                padding: 0;
-            }
-
-            @media (max-width: 900px) {
-                body.dashboard-page {
                     max-width: calc(100% - 1rem);
                 }
             }
@@ -464,6 +451,14 @@
                 width: 100%;
             }
 
+            .table-scroll {
+                overflow-x: auto;
+            }
+
+            main select {
+                max-width: 100%;
+            }
+
             th,
             td {
                 padding: 8px;
@@ -580,6 +575,365 @@
                 margin: 0;
             }
 
+            .twitch-game-campaign-card {
+                overflow-wrap: anywhere;
+            }
+
+            .twitch-game-campaign-card h3 {
+                margin: 0;
+            }
+
+            .twitch-game-campaign-card .game-campaign-image img {
+                display: block;
+                width: clamp(3rem, 18vw, 5.5rem);
+                height: clamp(3rem, 18vw, 5.5rem);
+            }
+
+            .game-campaign-benefits {
+                padding: 0;
+                list-style: none;
+            }
+
+            .benefit-detail-hero {
+                display: flex;
+                align-items: flex-start;
+                gap: clamp(0.75rem, 3vw, 1.5rem);
+                margin-block: 0.9rem 1.25rem;
+                overflow-wrap: anywhere;
+            }
+
+            .benefit-detail-hero h1 {
+                margin: 0;
+                font-size: clamp(1.55rem, 3vw, 2.45rem);
+                line-height: 1.15;
+            }
+
+            .benefit-detail-art {
+                flex: none;
+            }
+
+            .benefit-detail-art img {
+                display: block;
+                width: clamp(4.5rem, 19vw, 10rem);
+                height: auto;
+                aspect-ratio: 1;
+                object-fit: contain;
+                border-radius: 8px;
+            }
+
+            .benefit-detail-status {
+                margin: 0.65rem 0 0;
+                font-size: 0.9rem;
+            }
+
+            .benefit-detail-status.is-available,
+            .benefit-drop-active {
+                display: inline-block;
+                padding: 0.18rem 0.55rem;
+                border-radius: 4px;
+                color: light-dark(#135c36, #a4e7be);
+                background: light-dark(#e6f4eb, #173629);
+                font-weight: 600;
+            }
+
+            .benefit-detail-requirement {
+                margin: 0.35rem 0 0;
+                font-size: 0.95rem;
+                font-weight: 600;
+            }
+
+            .benefit-detail-hero .campaign-actions {
+                font-size: 0.9rem;
+            }
+
+            .benefit-campaigns {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+                gap: 0.85rem;
+            }
+
+            .benefit-campaign {
+                padding: 0.9rem 1rem;
+                border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+                border-radius: 8px;
+                overflow-wrap: anywhere;
+            }
+
+            .benefit-campaign.has-available-drop {
+                border-inline-start: 3px solid light-dark(#228350, #56ab7a);
+            }
+
+            .benefit-campaign h3,
+            .benefit-campaign h4,
+            .twitch-organization-game h3 {
+                margin: 0;
+                font-size: 1.1rem;
+            }
+
+            .benefit-campaign-group {
+                grid-column: 1 / -1;
+                margin: 0;
+                font-size: 1rem;
+            }
+
+            .benefit-campaign + .benefit-campaign-group {
+                margin-top: 0.35rem;
+            }
+
+            .benefit-campaign-drops {
+                margin: 0.7rem 0 0;
+                padding: 0;
+                list-style: none;
+            }
+
+            .benefit-campaign-drops li + li {
+                margin-top: 0.6rem;
+                padding-top: 0.6rem;
+                border-top: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+            }
+
+            .benefit-drop-heading,
+            .benefit-drop-facts {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: baseline;
+                gap: 0.2rem 0.65rem;
+                font-size: 0.9rem;
+            }
+
+            .benefit-drop-facts {
+                margin: 0.25rem 0 0;
+                color: color-mix(in srgb, CanvasText 78%, transparent);
+            }
+
+            .benefit-source-details {
+                margin-block: 1.5rem;
+                padding-top: 0.8rem;
+                border-top: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+            }
+
+            .benefit-source-details h2 {
+                margin: 0 0 0.6rem;
+            }
+
+            .benefit-source-details dl {
+                grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+                margin: 0;
+                font-size: 0.9rem;
+            }
+
+            .benefit-source-id {
+                grid-column: 1 / -1;
+                overflow-wrap: anywhere;
+            }
+
+            .reward-list-intro {
+                margin-block: 0.9rem 0.6rem;
+            }
+
+            .reward-list-intro p {
+                margin-block: 0.45rem 0;
+            }
+
+            .reward-list-game-filter {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.45rem 0.65rem;
+                align-items: center;
+                margin-top: 0.7rem;
+                font-size: 0.9rem;
+            }
+
+            .reward-list-game-filter select {
+                min-width: 0;
+                width: min(20rem, 55%);
+            }
+
+            .reward-list-card {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 0.55rem;
+            }
+
+            .reward-list-card .game-campaign-header {
+                gap: 0.75rem;
+            }
+
+            .reward-list-art {
+                flex: none;
+            }
+
+            .reward-list-art img {
+                display: block;
+                width: clamp(2.75rem, 14vw, 4.5rem);
+                height: clamp(2.75rem, 14vw, 4.5rem);
+                border-radius: 6px;
+                object-fit: cover;
+            }
+
+            .reward-list-card .benefit-chip-list {
+                margin: 0;
+            }
+
+            .reward-list-card .benefit-chip {
+                margin: 0;
+                padding: 0.15rem 0.45rem;
+                border: 1px solid color-mix(in srgb, CanvasText 15%, transparent);
+                border-radius: 4px;
+                font-size: 0.85rem;
+            }
+
+            .reward-list-card-action {
+                margin-top: auto;
+                font-size: 0.9rem;
+            }
+
+            .twitch-detail-header {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+                gap: 1.25rem 1.75rem;
+                align-items: start;
+                margin-block: 0.9rem 0.55rem;
+            }
+
+            .twitch-game-hero {
+                display: grid;
+                gap: 0.8rem 1rem;
+                align-items: start;
+            }
+
+            .twitch-game-hero:has(.twitch-game-cover) {
+                grid-template-columns: auto minmax(0, 1fr);
+            }
+
+            .twitch-game-cover {
+                grid-row: span 2;
+            }
+
+            .twitch-game-cover img {
+                display: block;
+                width: clamp(4rem, 17vw, 8rem);
+                aspect-ratio: 3 / 4;
+                object-fit: cover;
+                border-radius: 8px;
+            }
+
+            .twitch-detail-intro h1 {
+                margin: 0;
+                font-size: clamp(1.7rem, 4vw, 2.45rem);
+                line-height: 1.13;
+                overflow-wrap: anywhere;
+            }
+
+            .twitch-detail-availability {
+                margin: 0.65rem 0 0;
+                font-size: 0.9rem;
+            }
+
+            .twitch-detail-availability.is-available {
+                display: inline-block;
+                padding: 0.18rem 0.55rem;
+                border-radius: 4px;
+                color: light-dark(#135c36, #a4e7be);
+                background: light-dark(#e6f4eb, #173629);
+                font-weight: 600;
+            }
+
+            .twitch-game-hero .campaign-actions {
+                margin: 0;
+                font-size: 0.9rem;
+            }
+
+            .twitch-detail-archive {
+                padding: 0.85rem 1rem;
+                border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+                border-radius: 8px;
+                background: color-mix(in srgb, CanvasText 3%, Canvas);
+            }
+
+            .twitch-detail-archive dl {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 0.55rem 1rem;
+                margin: 0;
+            }
+
+            .twitch-detail-archive dt,
+            .twitch-game-recent > span {
+                font-size: 0.82rem;
+                color: color-mix(in srgb, CanvasText 76%, transparent);
+            }
+
+            .twitch-detail-archive dd {
+                font-weight: 600;
+                font-size: 1rem;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .twitch-game-recent {
+                margin-top: 0.6rem;
+                padding-top: 0.45rem;
+                border-top: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+            }
+
+            .twitch-game-recent ul {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.25rem 0.85rem;
+                list-style: none;
+                padding: 0;
+                margin: 0.18rem 0 0;
+                font-size: 0.9rem;
+            }
+
+            .twitch-detail-resources {
+                padding: 0.6rem 0;
+                border-block: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+                font-size: 0.85rem;
+            }
+
+            .twitch-detail-resources p {
+                margin: 0;
+            }
+
+            .twitch-organization-cover img {
+                display: block;
+                width: 4.5rem;
+                height: 6rem;
+                object-fit: cover;
+                border-radius: 6px;
+            }
+
+            .twitch-organization-feeds {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.25rem 0.7rem;
+                margin-top: 0.5rem;
+                font-size: 0.85rem;
+            }
+
+            .twitch-game-past {
+                grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+            }
+
+            .twitch-game-page #campaign-panel h2 {
+                margin: 0 0 0.55rem;
+            }
+
+            @media (max-width: 40rem) {
+                .twitch-detail-header {
+                    gap: 0.85rem;
+                }
+
+                .twitch-game-cover {
+                    grid-row: auto;
+                }
+
+                .twitch-game-hero .campaign-actions {
+                    grid-column: 1 / -1;
+                }
+            }
+
             .game-campaign-summary {
                 margin: 0.75rem 0 0;
             }
@@ -608,6 +962,7 @@
             }
 
             .campaign-hero .detail-media img {
+                display: block;
                 width: 160px;
                 height: 160px;
                 object-fit: contain;
@@ -680,7 +1035,10 @@
             }
 
             .overview-label {
+                margin: 0;
+                font-size: 1em;
                 font-weight: 600;
+                line-height: inherit;
             }
 
             .overview-value {
@@ -840,6 +1198,51 @@
                 color: color-mix(in srgb, CanvasText 60%, transparent);
             }
 
+            .campaign-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.6rem;
+                margin-top: 0.85rem;
+            }
+
+            .campaign-action {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0.45rem 0.9rem;
+                border: 1px solid color-mix(in srgb, CanvasText 30%, transparent 70%);
+                border-radius: 6px;
+                background-color: color-mix(in srgb, Canvas 94%, CanvasText 6%);
+                color: inherit;
+                font-weight: 600;
+                text-decoration: none;
+            }
+
+            .campaign-action:hover {
+                background-color: color-mix(in srgb, Canvas 86%, CanvasText 14%);
+            }
+
+            .campaign-action-primary {
+                border-color: #9146ff;
+                background-color: #9146ff;
+                color: #fff;
+            }
+
+            .campaign-action-primary:hover {
+                border-color: #772ce8;
+                background-color: #772ce8;
+            }
+
+            .campaign-pagination {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                gap: 0.75rem 1.5rem;
+                margin-top: 1.5rem;
+                padding-top: 0.75rem;
+                border-top: 1px solid color-mix(in srgb, CanvasText 20%, transparent 80%);
+            }
+
             .detail-links {
                 margin-top: 0.5rem;
                 padding-top: 0.5rem;
@@ -886,6 +1289,7 @@
 
             .page-tabs {
                 display: flex;
+                flex-wrap: wrap;
                 gap: 0.25rem;
                 margin-top: 1rem;
                 border-bottom: 1px solid color-mix(in srgb, CanvasText 20%, transparent 80%);
@@ -912,6 +1316,13 @@
             .page-tab[aria-current="page"] {
                 border-color: color-mix(in srgb, CanvasText 20%, transparent 80%);
                 background-color: color-mix(in srgb, Canvas 94%, CanvasText 6%);
+            }
+
+            @media (max-width: 40rem) {
+                .page-tab {
+                    padding-inline: 0.4rem;
+                    font-size: 0.9rem;
+                }
             }
 
             .page-tabs ~ .detail-links {
@@ -1189,6 +1600,32 @@
                 display: flex;
                 align-items: center;
                 gap: 0.35rem;
+            }
+
+            @media (max-width: 68rem) {
+                .site-header nav {
+                    position: relative;
+                    flex-wrap: wrap;
+                }
+
+                .site-header .nav-dropdown {
+                    position: static;
+                }
+
+                .site-header .nav-dropdown-menu {
+                    right: 0;
+                    min-width: 0;
+                }
+
+                .site-header form {
+                    flex: 1 1 14rem;
+                    margin-left: 0;
+                }
+
+                .site-header input[type="search"] {
+                    flex: 1;
+                    min-width: 0;
+                }
             }
 
             .nav-icon {
@@ -1590,7 +2027,7 @@
                 min-width: 0;
             }
 
-            .drop-card-header h4 {
+            .drop-card-header h3 {
                 margin: 0;
                 font-size: 1rem;
                 line-height: 1.25;
@@ -1646,16 +2083,18 @@
                 min-width: 0;
             }
 
-            .benefit-body h6 {
+            .benefit-body h4 {
                 margin: 0;
+                font-size: 1em;
+                font-weight: 600;
                 line-height: 1.25;
             }
 
-            .benefit-body h6 a {
+            .benefit-body h4 a {
                 text-decoration: none;
             }
 
-            .benefit-body h6 a:hover {
+            .benefit-body h4 a:hover {
                 text-decoration: underline;
             }
 
@@ -2003,6 +2442,65 @@
             };
             window.applyLocalTimezones();
 
+            // Keep campaign countdowns and progress bars live while a page is open.
+            window.applyCountdowns = (root = document) => {
+                const now = Date.now();
+                const formatRemaining = ms => {
+                    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+                    const days = Math.floor(totalSeconds / 86400);
+                    const hours = Math.floor((totalSeconds % 86400) / 3600);
+                    const minutes = Math.floor((totalSeconds % 3600) / 60);
+                    const seconds = totalSeconds % 60;
+                    if (days > 0) {
+                        return `${days}d ${hours}h ${minutes}m`;
+                    }
+                    if (hours > 0) {
+                        return `${hours}h ${minutes}m`;
+                    }
+                    if (minutes > 0) {
+                        return `${minutes}m ${seconds}s`;
+                    }
+                    return `${seconds}s`;
+                };
+
+                root.querySelectorAll("[data-countdown-label][data-countdown-end]").forEach(el => {
+                    const end = Date.parse(el.dataset.countdownEnd);
+                    const start = Date.parse(el.dataset.countdownStart);
+                    if (Number.isNaN(end)) {
+                        return;
+                    }
+                    let text;
+                    if (!Number.isNaN(start) && now < start) {
+                        text = `Starts in ${formatRemaining(start - now)}`;
+                    } else if (now >= end) {
+                        text = "Ended";
+                    } else {
+                        text = `Ends in ${formatRemaining(end - now)}`;
+                    }
+                    el.textContent = text;
+                    if (el.classList.contains("time-left-badge")) {
+                        el.classList.remove("status-ending-soon", "status-expired");
+                        if (now >= end) {
+                            el.classList.add("status-expired");
+                        } else if (!Number.isNaN(start) && end > start && end - now <= (end - start) * 0.2) {
+                            el.classList.add("status-ending-soon");
+                        }
+                    }
+                });
+
+                root.querySelectorAll("progress[data-countdown-start][data-countdown-end]").forEach(el => {
+                    const start = Date.parse(el.dataset.countdownStart);
+                    const end = Date.parse(el.dataset.countdownEnd);
+                    if (Number.isNaN(start) || Number.isNaN(end) || end <= start) {
+                        return;
+                    }
+                    const percent = Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
+                    el.value = Math.round(percent);
+                });
+            };
+            window.applyCountdowns();
+            window.setInterval(() => window.applyCountdowns(), 1000);
+
             // Highlight the game and drop currently in view in dashboard sidebars.
             document.querySelectorAll(".dashboard-toc").forEach(toc => {
                 const items = Array.from(toc.querySelectorAll('a[href^="#"]'))
@@ -2237,6 +2735,8 @@
                 }
 
                 const total = Number.parseInt(nav.dataset.infiniteScrollTotal || "0", 10);
+                const preloadViewports = Number(nav.dataset.infiniteScrollPreloadViewports) || 0;
+                const updatePageUrl = nav.hasAttribute("data-infinite-scroll-update-url");
                 const status = nav.querySelector("[data-infinite-scroll-status]");
                 let loading = false;
                 let failed = false;
@@ -2251,13 +2751,41 @@
                     if (total <= 0) {
                         return;
                     }
-                    const loaded = target.children.length;
-                    if (loaded >= total) {
+                    const start = Number.parseInt(nav.dataset.infiniteScrollStart || "1", 10);
+                    const loaded = Number.parseInt(nav.dataset.infiniteScrollEnd || "", 10) || target.children.length;
+                    if (start === 1 && loaded >= total) {
                         setStatus(`Showing all ${total}.`);
                     } else {
-                        setStatus(`Showing 1 to ${loaded} of ${total}. Scroll for more.`);
+                        setStatus(`Showing ${start} to ${loaded} of ${total}.${loaded < total ? " Scroll for more." : ""}`);
                     }
                 };
+
+                const updateAddress = () => {
+                    if (!updatePageUrl) {
+                        return;
+                    }
+                    let currentPage = Number.parseInt(nav.dataset.infiniteScrollCurrentPage || "1", 10);
+                    target.querySelectorAll(".dashboard-campaign[data-infinite-scroll-page]").forEach(campaign => {
+                        if (campaign.getBoundingClientRect().top <= 150) {
+                            currentPage = Number.parseInt(campaign.dataset.infiniteScrollPage, 10) || currentPage;
+                        }
+                    });
+                    const url = new URL(window.location.href);
+                    if (currentPage > 1) {
+                        url.searchParams.set("page", String(currentPage));
+                    } else {
+                        url.searchParams.delete("page");
+                    }
+                    if (url.href !== window.location.href) {
+                        window.history.replaceState(window.history.state, "", url);
+                    }
+                };
+
+                if (updatePageUrl) {
+                    target.querySelectorAll(".dashboard-campaign").forEach(campaign => {
+                        campaign.dataset.infiniteScrollPage = nav.dataset.infiniteScrollCurrentPage || "1";
+                    });
+                }
 
                 const loadNext = () => {
                     if (loading || failed) {
@@ -2287,16 +2815,41 @@
                             if (!nextTarget) {
                                 throw new Error("Next page is missing the list to append");
                             }
+                            const nextNav = Array.from(
+                                parsed.querySelectorAll("[data-infinite-scroll]"),
+                            ).find(candidate => candidate.dataset.infiniteScrollTarget === targetId);
+                            const groups = new Set(
+                                Array.from(target.children, child => child.dataset.infiniteScrollGroup),
+                            );
                             Array.from(nextTarget.children).forEach(child => {
-                                target.appendChild(document.importNode(child, true));
+                                const group = child.dataset.infiniteScrollGroup;
+                                if (group && groups.has(group)) {
+                                    return;
+                                }
+                                if (nav.hasAttribute("data-infinite-scroll-merge-games")) {
+                                    const existing = Array.from(target.children).find(item => item.id === child.id);
+                                    if (existing) {
+                                        child.querySelectorAll(":scope > .dashboard-campaign").forEach(campaign => {
+                                            existing.appendChild(document.importNode(campaign, true));
+                                        });
+                                        return;
+                                    }
+                                }
+                                const importedChild = document.importNode(child, true);
+                                if (updatePageUrl && nextNav) {
+                                    importedChild.querySelectorAll(".dashboard-campaign").forEach(campaign => {
+                                        campaign.dataset.infiniteScrollPage = nextNav.dataset.infiniteScrollCurrentPage || "";
+                                    });
+                                }
+                                target.appendChild(importedChild);
                             });
                             if (window.applyLocalTimezones) {
                                 window.applyLocalTimezones(target);
                             }
-                            const nextNav = Array.from(
-                                parsed.querySelectorAll("[data-infinite-scroll]"),
-                            ).find(candidate => candidate.dataset.infiniteScrollTarget === targetId);
                             const fetchedNextLink = nextNav?.querySelector('a[rel="next"]');
+                            if (nextNav?.dataset.infiniteScrollEnd) {
+                                nav.dataset.infiniteScrollEnd = nextNav.dataset.infiniteScrollEnd;
+                            }
                             if (fetchedNextLink) {
                                 nextLink.href = new URL(
                                     fetchedNextLink.getAttribute("href"),
@@ -2332,13 +2885,15 @@
                     if (!nav.querySelector('a[rel="next"]')) {
                         return;
                     }
-                    if (nav.getBoundingClientRect().top <= window.innerHeight + 200) {
+                    const preloadDistance = Math.max(200, window.innerHeight * preloadViewports);
+                    if (nav.getBoundingClientRect().top <= window.innerHeight + preloadDistance) {
                         loadNext();
                     }
                 };
 
                 let ticking = false;
                 const onScroll = () => {
+                    updateAddress();
                     if (ticking) {
                         return;
                     }

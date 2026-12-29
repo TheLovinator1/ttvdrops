@@ -1205,6 +1205,7 @@ class DropCampaign(auto_prefetch.Model):
                 "end_at",
                 "details_url",
                 "account_link_url",
+                "allow_is_enabled",
                 "image_url",
                 "image_file",
                 "image_width",
@@ -2495,6 +2496,11 @@ class DropCampaign(auto_prefetch.Model):
         for drop in self.time_based_drops.all():  # pyright: ignore[reportAttributeAccessIssue]
             benefits.extend(drop.benefits.all())  # pyright: ignore[reportAttributeAccessIssue]
         return sorted(benefits, key=lambda benefit: benefit.name)
+
+    @property
+    def distinct_benefits(self) -> list[DropBenefit]:
+        """List each benefit once when summarizing a campaign."""
+        return list({benefit.pk: benefit for benefit in self.sorted_benefits}.values())
 
 
 # MARK: DropBenefit

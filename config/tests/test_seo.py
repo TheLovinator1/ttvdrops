@@ -118,6 +118,17 @@ def test_meta_tags_twitter_card_is_summary_large_image_with_page_image() -> None
     assert _extract_meta_content(content, "og:image:height") == "630"
 
 
+def test_meta_tags_use_summary_card_for_small_images() -> None:
+    """Small square images should not be marked as summary_large_image."""
+    content: str = _render_meta_tags({
+        "page_image": "https://ttvdrops.org/media/reward.png",
+        "page_image_width": 160,
+        "page_image_height": 160,
+    })
+
+    assert _extract_meta_content(content, "twitter:card") == "summary"
+
+
 def test_meta_tags_render_feed_discovery_links() -> None:
     """RSS/Atom links from SEO context are emitted for crawlers."""
     content: str = _render_meta_tags({

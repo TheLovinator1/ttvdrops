@@ -103,23 +103,38 @@
     </section>
     <hr />
     {% include "includes/campaign_status_tabs.html" with show_ios=True ios_label="iOS available" %}
+    {% if page_obj.has_previous %}
+        <p class="campaign-previous-page">
+            <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.previous_page_number }}" rel="prev">← Previous page ({{ page_obj.previous_page_number }})</a>
+        </p>
+    {% endif %}
     {% if campaigns %}
-        {% for game_id, game_data in campaigns_by_game.items %}
-            {% include "twitch/includes/dashboard_game.html" with game_id=game_id game_data=game_data %}
-        {% endfor %}
+        <div id="campaign-list">
+            {% for game_id, game_data in campaigns_by_game.items %}
+                {% include "twitch/includes/dashboard_game.html" with game_id=game_id game_data=game_data %}
+            {% endfor %}
+        </div>
     {% else %}
         <h3>No Campaigns Found</h3>
         <p>No campaigns match your current filters. Try adjusting your search criteria.</p>
         <p><a href="{% url 'twitch:campaign_list' %}">Clear Filters</a></p>
     {% endif %}
     {% if is_paginated %}
-        <nav aria-label="Campaign pages">
-            <p>
+        <nav aria-label="Campaign pages"
+             data-infinite-scroll
+             data-infinite-scroll-target="campaign-list"
+             data-infinite-scroll-total="{{ page_obj.paginator.count }}"
+             data-infinite-scroll-current-page="{{ page_obj.number }}"
+             data-infinite-scroll-update-url
+             data-infinite-scroll-start="{{ page_obj.start_index }}"
+             data-infinite-scroll-end="{{ page_obj.end_index }}"
+             data-infinite-scroll-preload-viewports="2">
+            <p class="campaign-pagination-links">
                 {% if page_obj.has_previous %}
                     <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page=1"
                        aria-label="First page">«</a>
                     <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.previous_page_number }}"
-                       aria-label="Previous">Previous</a>
+                       aria-label="Previous" rel="prev">Previous</a>
                 {% else %}
                     « Previous
                 {% endif %}
@@ -135,7 +150,7 @@
                     {% endif %}
                 {% endfor %}
                 {% if page_obj.has_next %}
-                    <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
+                    <a rel="next" href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
                     <a href="?{% if selected_query %}q={{ selected_query|urlencode }}&{% endif %}{% if selected_status %}status={{ selected_status }}&{% endif %}{% if selected_game %}game={{ selected_game }}&{% endif %}{% if selected_per_page != 100 %}per_page={{ selected_per_page }}&{% endif %}page={{ page_obj.paginator.num_pages }}"
                        aria-label="Last page">»</a>
                 {% else %}
@@ -143,7 +158,7 @@
                 {% endif %}
             </p>
             <p>
-                <small>
+                <small data-infinite-scroll-status aria-live="polite">
                     Showing {{ page_obj.start_index }} to {{ page_obj.end_index }} of
                     {{ page_obj.paginator.count }} campaigns
                     (Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}).

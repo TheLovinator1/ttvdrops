@@ -1,20 +1,19 @@
 {% extends "base.html" %}
-{% load static %}
 {% load image_tags %}
 {% block extra_head %}
     {% if games %}
         {% for game in games_pagination.page %}
             <link rel="alternate"
                   type="application/rss+xml"
-                  title="{{ game.display_name|default:game.name|default:game.twitch_id }} campaigns (RSS)"
+                  title="{{ game.get_game_name }} campaigns (RSS)"
                   href="{% url 'core:game_campaign_feed' game.twitch_id %}" />
             <link rel="alternate"
                   type="application/atom+xml"
-                  title="{{ game.display_name|default:game.name|default:game.twitch_id }} campaigns (Atom)"
+                  title="{{ game.get_game_name }} campaigns (Atom)"
                   href="{% url 'core:game_campaign_feed_atom' game.twitch_id %}" />
             <link rel="alternate"
                   type="application/atom+xml"
-                  title="{{ game.display_name|default:game.name|default:game.twitch_id }} campaigns (Discord-flavored)"
+                  title="{{ game.get_game_name }} campaigns (Discord-flavored)"
                   href="{% url 'core:game_campaign_feed_discord' game.twitch_id %}" />
         {% endfor %}
     {% endif %}
@@ -25,54 +24,74 @@
             <li><a href="{% url 'core:dashboard' %}">Home</a></li>
             <li><a href="{% url 'twitch:dashboard' %}">Twitch</a></li>
             <li><a href="{% url 'twitch:org_list' %}">Organizations</a></li>
-            <li aria-current="page">{{ organization.name }}</li>
+            <li aria-current="page">{{ org_name }}</li>
         </ol>
     </nav>
-    <header>
-        <div class="detail-header">
-            <div class="detail-body">
-                <h1>{{ organization.name }}</h1>
-                <p>{{ org_game_summary }}</p>
-                <p>
-                    <strong>{{ games_count }}</strong> game{{ games_count|pluralize }}
-                    {% if total_campaigns %}· <strong>{{ total_campaigns }}</strong> campaign{{ total_campaigns|pluralize }}{% endif %}
-                </p>
-                {% include "twitch/includes/external_site_links.html" with external_site_links=organization.external_site_links %}
-                <dl>
+    <header class="twitch-detail-header">
+        <div class="twitch-game-hero">
+            <div class="twitch-detail-intro">
+                <h1>{{ org_name }}</h1>
+                <p class="twitch-detail-availability{% if campaign_stats.active_campaigns %} is-available{% endif %}">
                     {% if campaign_stats.active_campaigns %}
-                        <dt>Active</dt>
-                        <dd>
-                            <data value="{{ campaign_stats.active_campaigns }}">{{ campaign_stats.active_campaigns }}</data>
-                        </dd>
+                        {{ campaign_stats.active_campaigns }} active campaign{{ campaign_stats.active_campaigns|pluralize }}
+                    {% elif campaign_stats.upcoming_campaigns %}
+                        {{ campaign_stats.upcoming_campaigns }} upcoming campaign{{ campaign_stats.upcoming_campaigns|pluralize }}
+                    {% else %}
+                        No active campaigns
                     {% endif %}
-                    {% if campaign_stats.upcoming_campaigns %}
-                        <dt>Upcoming</dt>
-                        <dd>
-                            <data value="{{ campaign_stats.upcoming_campaigns }}">{{ campaign_stats.upcoming_campaigns }}</data>
-                        </dd>
-                    {% endif %}
-                    {% if campaign_stats.expired_campaigns %}
-                        <dt>Expired campaigns</dt>
-                        <dd>
-                            <data value="{{ campaign_stats.expired_campaigns }}">{{ campaign_stats.expired_campaigns }}</data>
-                        </dd>
-                    {% endif %}
-                    {% if campaign_stats.first_campaign %}
-                        <dt>First campaign</dt>
-                        <dd>
-                            <time datetime="{{ campaign_stats.first_campaign|date:'c' }}">{{ campaign_stats.first_campaign|date:"M d, Y H:i" }}</time>
-                        </dd>
-                    {% endif %}
-                    {% if campaign_stats.last_campaign %}
-                        <dt>Latest campaign</dt>
-                        <dd>
-                            <time datetime="{{ campaign_stats.last_campaign|date:'c' }}">{{ campaign_stats.last_campaign|date:"M d, Y H:i" }}</time>
-                        </dd>
-                    {% endif %}
-                </dl>
+                </p>
             </div>
+            {% if campaign_stats.active_campaigns %}
+                <nav class="campaign-actions" aria-label="Organization campaign actions">
+                    {% if campaign_stats.active_campaigns == 1 and active_campaigns_pagination.page %}
+                        <a class="campaign-action campaign-action-primary"
+                           href="{% url 'twitch:campaign_detail' active_campaigns_pagination.page.0.twitch_id %}">View campaign</a>
+                    {% else %}
+                        <a class="campaign-action campaign-action-primary"
+                           href="{% url 'twitch:organization_detail' organization.twitch_id %}#organization-active-heading">View active campaigns</a>
+                    {% endif %}
+                </nav>
+            {% endif %}
         </div>
+        <aside class="twitch-detail-archive" aria-label="Campaign archive">
+            <dl>
+                <div>
+                    <dt>Games</dt>
+                    <dd>{{ games_count }}</dd>
+                </div>
+                <div>
+                    <dt>Campaigns on record</dt>
+                    <dd>{{ total_campaigns }}</dd>
+                </div>
+                {% if campaign_stats.first_campaign %}
+                    <div>
+                        <dt>First recorded</dt>
+                        <dd>
+                            <time datetime="{{ campaign_stats.first_campaign|date:'Y-m-d' }}"
+                                  data-localized="true">{{ campaign_stats.first_campaign|date:"M j, Y" }}</time>
+                        </dd>
+                    </div>
+                {% endif %}
+                {% if campaign_stats.first_campaign|date:"Y-m-d" != campaign_stats.last_campaign|date:"Y-m-d" %}
+                    <div>
+                        <dt>Latest start</dt>
+                        <dd>
+                            <time datetime="{{ campaign_stats.last_campaign|date:'Y-m-d' }}"
+                                  data-localized="true">{{ campaign_stats.last_campaign|date:"M j, Y" }}</time>
+                        </dd>
+                    </div>
+                {% endif %}
+            </dl>
+        </aside>
     </header>
+    <nav class="twitch-detail-resources" aria-label="Organization links">
+        <div class="detail-links-grid">
+            <div>
+                <a href="{% url 'api-v1:twitch-api-v1_get_organization' organization.twitch_id %}">Organization API</a>
+            </div>
+            {% include "twitch/includes/external_site_links.html" with external_site_links=organization.external_site_links %}
+        </div>
+    </nav>
     <div class="page-tabs" role="tablist" aria-label="Organization sections">
         <a class="page-tab"
            id="campaign-tab"
@@ -112,32 +131,63 @@
          role="tabpanel"
          aria-labelledby="campaign-tab"
          {% if selected_tab != "campaign" %}hidden{% endif %}>
+        {% if active_campaigns_pagination.page %}
+            <section aria-labelledby="organization-active-heading">
+                <h2 id="organization-active-heading">Active campaigns</h2>
+                <div class="benefit-campaigns" id="organization-active-list">
+                    {% for campaign in active_campaigns_pagination.page %}
+                        <article class="benefit-campaign has-available-drop">
+                            <h3>
+                                <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">{{ campaign.clean_name }}</a>
+                            </h3>
+                            <p class="campaign-hero-meta">
+                                <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.get_game_name }}</a>
+                            </p>
+                            <p class="benefit-drop-facts">
+                                <span>
+                                    Available until
+                                    <time datetime="{{ campaign.end_at|date:'c' }}"
+                                          data-inline-timezone>{{ campaign.end_at|date:"M j, Y H:i" }} UTC</time>
+                                </span>
+                            </p>
+                        </article>
+                    {% endfor %}
+                </div>
+                {% include "includes/pagination_nav.html" with pagination=active_campaigns_pagination infinite_target="organization-active-list" aria_label="Active campaigns pagination" %}
+            </section>
+        {% endif %}
         <section aria-labelledby="games-heading">
-            <h3 id="games-heading">Games by {{ organization.name }}</h3>
-            <div class="game-grid" id="organization-games-list">
-                {% for game in games_pagination.page %}
-                    <article class="game-card">
-                        <div>
-                            {% if game.box_art_best_url %}
-                                <a href="{% url 'twitch:game_detail' game.twitch_id %}">
-                                    <img src="{{ game.box_art_best_url }}"
-                                         alt="Box art for {{ game.get_game_name }}"
-                                         width="180"
-                                         height="240"
-                                         loading="lazy" />
-                                </a>
-                            {% else %}
-                                <small>No image</small>
-                            {% endif %}
-                        </div>
-                        <h4>
-                            <a href="{% url 'twitch:game_detail' game.twitch_id %}">{{ game.get_game_name }}</a>
-                        </h4>
-                        <p><small>{{ game.campaign_count|default:0 }} campaign{{ game.campaign_count|default:0|pluralize }}</small></p>
-                    </article>
-                {% endfor %}
-            </div>
-            {% include "includes/pagination_nav.html" with pagination=games_pagination infinite_target="organization-games-list" aria_label="Organization games pagination" %}
+            <h2 id="games-heading">Games by {{ org_name }}</h2>
+            {% if games %}
+                <div class="benefit-campaigns" id="organization-games-list">
+                    {% for game in games_pagination.page %}
+                        <article class="game-campaign-card twitch-organization-game">
+                            <div class="game-campaign-header">
+                                {% if game.box_art_best_url %}
+                                    <div class="twitch-organization-cover">
+                                        {% picture game.box_art_best_url alt="" width=72 height=96 %}
+                                    </div>
+                                {% endif %}
+                                <div class="game-campaign-heading">
+                                    <h3><a href="{% url 'twitch:game_detail' game.twitch_id %}">{{ game.get_game_name }}</a></h3>
+                                    <p class="campaign-hero-meta">
+                                        {{ game.campaign_count }} campaign{{ game.campaign_count|pluralize }}
+                                        {% if game.active_count %}· {{ game.active_count }} active{% endif %}
+                                    </p>
+                                    <nav class="twitch-organization-feeds" aria-label="{{ game.get_game_name }} campaign feeds">
+                                        <a href="{% url 'core:game_campaign_feed' game.twitch_id %}">RSS</a>
+                                        <a href="{% url 'core:game_campaign_feed_atom' game.twitch_id %}">Atom</a>
+                                        <a href="{% url 'core:game_campaign_feed_discord' game.twitch_id %}">Discord feed</a>
+                                    </nav>
+                                </div>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+                {% include "includes/pagination_nav.html" with pagination=games_pagination infinite_target="organization-games-list" aria_label="Organization games pagination" %}
+            {% else %}
+                <p>No games are listed for this organization yet.</p>
+            {% endif %}
         </section>
     </div>
     <div id="benefits-panel"
@@ -146,8 +196,8 @@
          {% if selected_tab != "benefits" %}hidden{% endif %}>
         <section aria-labelledby="benefits-heading">
             <header>
-                <h3 id="benefits-heading">Benefits</h3>
-                <p>Benefits from {{ organization.name }} games. Select one to see details.</p>
+                <h2 id="benefits-heading">Benefits</h2>
+                <p>Benefits from {{ org_name }} games. Select one to see details.</p>
             </header>
             {% if gallery_items %}
                 <div class="image-gallery" id="organization-benefits-list">
@@ -177,8 +227,8 @@
          {% if selected_tab != "history" %}hidden{% endif %}>
         <section aria-labelledby="history-heading">
             <header>
-                <h3 id="history-heading">Change log</h3>
-                <p>Tracked changes for {{ organization.name }}, newest first. <a href="{% url 'twitch:organization_history' organization.twitch_id %}">View full history →</a></p>
+                <h2 id="history-heading">Change log</h2>
+                <p>Tracked changes for {{ org_name }}, newest first. <a href="{% url 'twitch:organization_history' organization.twitch_id %}">View full history →</a></p>
             </header>
             <p>Loading history…</p>
             <noscript>
@@ -193,7 +243,7 @@
          aria-labelledby="json-tab"
          {% if selected_tab != "json" %}hidden{% endif %}>
         <section aria-labelledby="technical-heading">
-            <h3 id="technical-heading">Technical details</h3>
+            <h2 id="technical-heading">Technical details</h2>
             <pre><code>{{ technical_details_json }}</code></pre>
         </section>
     </div>

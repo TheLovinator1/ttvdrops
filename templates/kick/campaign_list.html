@@ -123,7 +123,7 @@
                                 <span class="status-upcoming">Upcoming</span>
                                 - starts in {{ campaign.starts_at|timeuntil }}
                             {% elif campaign.ends_at and campaign.ends_at < now %}
-                                <span class="status-expired">Expired</span>
+                                <span class="status-expired">Past</span>
                             {% else %}
                                 <span class="status-upcoming">Unknown</span>
                             {% endif %}

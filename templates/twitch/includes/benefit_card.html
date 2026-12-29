@@ -5,7 +5,7 @@
     {% if show_image %}
         <div class="benefit-media">
             {% if benefit.image_best_url %}
-                {% picture benefit.image_best_url alt="Artwork for "|add:benefit.name width=56 %}
+                {% picture benefit.image_best_url alt=alt_text|default:benefit.name width=56 %}
             {% else %}
                 <small>No image</small>
             {% endif %}
@@ -13,14 +13,14 @@
     {% endif %}
     <div class="benefit-body">
         {% if not benefit.name|is_redundant_name:drop.drop.name %}
-            <h6>
-                <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>
-            </h6>
+            <h4>
+                <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ display_name|default:benefit.name }}</a>
+            </h4>
         {% else %}
-            <h6>
+            <h4>
                 <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}"
-                   aria-label="View benefit {{ benefit.name }}">View benefit</a>
-            </h6>
+                   aria-label="View benefit {{ display_name|default:benefit.name }}">View benefit</a>
+            </h4>
         {% endif %}
         <p class="benefit-meta">
             {% if benefit.is_ios_available %}<span class="badge">iOS available</span>{% endif %}

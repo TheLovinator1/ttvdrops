@@ -2,7 +2,7 @@
 {% load image_tags %}
 <article class="drop-card">
     <header class="drop-card-header">
-        <h4>{{ drop.drop.name }}</h4>
+        <h3>{{ drop.drop.name }}</h3>
         {% if drop.drop.required_subs or drop.drop.required_minutes_watched or drop.drop.event_triggered %}
             <p class="drop-requirement">
                 {% if drop.drop.event_triggered %}<span class="badge">Event-triggered</span>{% endif %}
@@ -45,8 +45,8 @@
         {% endif %}
     </header>
     <div class="benefit-list">
-        {% for benefit in drop.drop.benefits.all %}
-            {% include "twitch/includes/benefit_card.html" with benefit=benefit drop=drop show_image=True %}
+        {% for item in drop.display_benefits %}
+            {% include "twitch/includes/benefit_card.html" with benefit=item.benefit drop=drop show_image=True display_name=item.display_name alt_text=item.alt_text %}
         {% empty %}
             <small><em>No benefits.</em></small>
         {% endfor %}

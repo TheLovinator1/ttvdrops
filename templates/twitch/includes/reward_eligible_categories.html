@@ -1,0 +1,8 @@
+<details class="reward-categories">
+    <summary>Eligible categories ({{ categories|length }})</summary>
+    <ul class="reward-categories-list">
+        {% for category in categories %}
+            <li><a href="{% url 'twitch:game_detail' category.twitch_id %}">{{ category.get_game_name }}</a></li>
+        {% endfor %}
+    </ul>
+</details>

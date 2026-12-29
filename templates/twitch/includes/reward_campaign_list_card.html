@@ -1,0 +1,77 @@
+{% load image_tags %}
+{% load duration_tags %}
+{% with campaign=entry.campaign requirement=entry.requirement %}
+    {% url 'twitch:reward_campaign_detail' campaign.twitch_id as campaign_url %}
+    <article class="benefit-campaign reward-list-card{% if status == 'active' %} has-available-drop{% endif %}">
+        <div class="game-campaign-header">
+            {% if campaign.image_best_url %}
+                <div class="reward-list-art">
+                    {% picture campaign.image_best_url alt="" width=72 height=72 %}
+                </div>
+            {% endif %}
+            <div class="game-campaign-heading">
+                <h3>
+                    <a href="{{ campaign_url }}">{{ campaign.name }}</a>
+                </h3>
+                {% if campaign.game or campaign.is_sitewide or campaign.brand %}
+                    <p class="campaign-hero-meta">
+                        {% if campaign.brand %}<span>{{ campaign.brand }}</span>{% endif %}
+                        {% if campaign.brand and campaign.game or campaign.brand and campaign.is_sitewide %}<span aria-hidden="true">·</span>{% endif %}
+                        {% if campaign.game %}
+                            <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.get_game_name }}</a>
+                        {% elif campaign.is_sitewide %}
+                            Site-wide offer
+                        {% endif %}
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="reward-list-eligibility">
+            {% if entry.requirements_vary %}
+                <p class="benefit-detail-requirement">Requirements vary by reward</p>
+            {% elif requirement.0 or requirement.1 or requirement.2 or requirement.3 or requirement.4 or requirement.5 %}
+                <p class="benefit-detail-requirement benefit-drop-facts">
+                    {% if requirement.0 %}
+                        <span>
+                            Watch {{ requirement.0|watch_time }}{% if requirement.4 %} every {{ requirement.4 }} hour{{ requirement.4|pluralize }}{% endif %}{% if requirement.5 > 1 %}, {{ requirement.5 }} times{% endif %}
+                        </span>
+                    {% endif %}
+                    {% if requirement.1 %}<span>{{ requirement.1 }} subscription{{ requirement.1|pluralize }} required</span>{% endif %}
+                    {% if requirement.2 %}<span>{{ requirement.2 }} event{{ requirement.2|pluralize }} required</span>{% endif %}
+                    {% if requirement.3 %}<span>{{ requirement.3 }} Turbo subscription{{ requirement.3|pluralize }} required</span>{% endif %}
+                </p>
+            {% endif %}
+            <p class="benefit-drop-facts">
+                {% if status == "active" %}
+                    <span>Available until <time datetime="{{ campaign.ends_at|date:'c' }}" data-inline-timezone>{{ campaign.ends_at|date:"M j, Y H:i" }} UTC</time></span>
+                {% elif status == "upcoming" %}
+                    <span>Starts <time datetime="{{ campaign.starts_at|date:'c' }}" data-inline-timezone>{{ campaign.starts_at|date:"M j, Y H:i" }} UTC</time></span>
+                {% elif status == "past" %}
+                    <span>Ended <time datetime="{{ campaign.ends_at|date:'c' }}" data-inline-timezone>{{ campaign.ends_at|date:"M j, Y H:i" }} UTC</time></span>
+                {% else %}
+                    <span>Dates unconfirmed</span>
+                {% endif %}
+            </p>
+        </div>
+        {% with rewards=campaign.display_rewards %}
+            {% if rewards %}
+                <ul class="benefit-chip-list game-campaign-benefits" aria-label="Rewards">
+                    {% for reward in rewards %}
+                        <li>
+                            <a class="benefit-chip"
+                               href="{% url 'twitch:reward_detail' reward.twitch_id %}">
+                                {% if reward.image_best_url %}{% picture reward.image_best_url alt="" width=24 height=24 %}{% endif %}
+                                <span>{{ reward.name }}</span>
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        {% endwith %}
+        {% if status == "active" or status == "upcoming" %}
+            <div class="reward-list-card-action">
+                <a class="campaign-action" href="{{ campaign_url }}">View campaign and eligibility</a>
+            </div>
+        {% endif %}
+    </article>
+{% endwith %}

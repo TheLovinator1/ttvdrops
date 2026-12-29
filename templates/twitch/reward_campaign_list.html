@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% load image_tags %}
 {% block extra_head %}
     <link rel="alternate"
           type="application/rss+xml"
@@ -23,86 +22,61 @@
                 <li aria-current="page">Reward Campaigns</li>
             </ol>
         </nav>
-        <h1>Twitch Reward Campaigns</h1>
-        <p>
-            Limited-time offers from brands and games that you can unlock by buying or gifting
-            Twitch subscriptions. <small>{{ reward_campaigns.paginator.count }} campaign{{ reward_campaigns.paginator.count|pluralize }}.</small>
-        </p>
-        {% include "includes/link_footer.html" with rss_url_name="core:reward_campaign_feed" atom_url_name="core:reward_campaign_feed_atom" discord_url_name="core:reward_campaign_feed_discord" api_url_name="api-v1:twitch-api-v1_list_reward_campaigns" docs_url_name="core:docs_rss" %}
+        <div class="twitch-detail-intro reward-list-intro">
+            <h1>Twitch Reward Campaigns</h1>
+            <p>Find rewards for watching or subscribing on Twitch. Check each campaign for eligibility.</p>
+            {% if active_count %}
+                <p class="twitch-detail-availability is-available">{{ active_count }} active campaign{{ active_count|pluralize }}{% if selected_game %} for this game{% endif %}</p>
+            {% endif %}
+        </div>
+        {% include "includes/link_footer.html" with rss_url_name="core:reward_campaign_feed" atom_url_name="core:reward_campaign_feed_atom" discord_url_name="core:reward_campaign_feed_discord" api_url_name="api-v1:twitch-api-v1_list_reward_campaigns" docs_url_name="core:docs_rss" link_context="Reward campaigns" %}
     </header>
-    <section aria-label="Reward campaign filters">
-        <h3>Filter reward campaigns</h3>
-        <form class="filters-row"
-              method="get"
-              action="{% url 'twitch:reward_campaign_list' %}">
-            <div class="filter-field">
-                <label for="reward-status">Status</label>
-                <select id="reward-status" name="status" onchange="this.form.submit()">
-                    <option value="">All statuses</option>
-                    {% for status in status_options %}
-                        <option value="{{ status }}"
-                                {% if selected_status == status %}selected{% endif %}>
-                            {% if status == "expired" %}Ended{% else %}{{ status|title }}{% endif %}
-                        </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="filter-field">
-                <label for="reward-game">Game</label>
-                <select id="reward-game" name="game" onchange="this.form.submit()">
-                    <option value="">All games</option>
-                    {% for game in games %}
-                        <option value="{{ game.twitch_id }}"
-                                {% if selected_game == game.twitch_id %}selected{% endif %}>
-                            {{ game.get_game_name }}
-                        </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="filter-actions">
-                <button type="submit">Apply</button>
-                <a href="{% url 'twitch:reward_campaign_list' %}">Reset</a>
-            </div>
-        </form>
-    </section>
-    <hr />
-    {% if active_campaigns %}
-        <section aria-labelledby="active-reward-campaigns-heading">
-            <h3 id="active-reward-campaigns-heading">Active reward campaigns (<data value="{{ active_campaigns|length }}">{{ active_campaigns|length }}</data>)</h3>
-            <div class="campaign-grid">
-                {% for campaign in active_campaigns %}
-                    {% include "twitch/includes/dashboard_reward_campaign.html" with campaign=campaign date_mode="active" %}
+    <nav class="page-tabs" aria-label="Reward campaign status filters">
+        {% for status, label, count in status_tabs %}
+            {% if selected_status == status %}
+                <span class="page-tab" aria-current="page">{{ label }} ({{ count }})</span>
+            {% elif status %}
+                <a class="page-tab" href="{% querystring status=status page=None %}">{{ label }} ({{ count }})</a>
+            {% else %}
+                <a class="page-tab" href="{% querystring status=None page=None %}">{{ label }} ({{ count }})</a>
+            {% endif %}
+        {% endfor %}
+    </nav>
+    <form class="reward-list-game-filter"
+          aria-label="Filter by game"
+          method="get"
+          action="{% url 'twitch:reward_campaign_list' %}">
+        {% if selected_status %}<input type="hidden" name="status" value="{{ selected_status }}" />{% endif %}
+        <label for="reward-game">Game</label>
+        <select id="reward-game" name="game">
+            <option value="">All games</option>
+            {% for game in games %}
+                <option value="{{ game.twitch_id }}"
+                        {% if selected_game == game.twitch_id %}selected{% endif %}>
+                    {{ game.get_game_name }}
+                </option>
+            {% endfor %}
+        </select>
+        <button type="submit">Apply</button>
+        {% if selected_game %}<a href="{% querystring game=None page=None %}">Clear game filter</a>{% endif %}
+    </form>
+    {% for status, heading, entries in campaign_sections %}
+        <section aria-labelledby="{{ status }}-reward-campaigns-heading">
+            <h2 id="{{ status }}-reward-campaigns-heading">{{ heading }}</h2>
+            <div class="benefit-campaigns">
+                {% for entry in entries %}
+                    {% include "twitch/includes/reward_campaign_list_card.html" with entry=entry status=status %}
                 {% endfor %}
             </div>
         </section>
-    {% endif %}
-    {% if upcoming_campaigns %}
-        <section aria-labelledby="upcoming-reward-campaigns-heading">
-            <h3 id="upcoming-reward-campaigns-heading">Upcoming reward campaigns (<data value="{{ upcoming_campaigns|length }}">{{ upcoming_campaigns|length }}</data>)</h3>
-            <div class="campaign-grid">
-                {% for campaign in upcoming_campaigns %}
-                    {% include "twitch/includes/dashboard_reward_campaign.html" with campaign=campaign date_mode="upcoming" %}
-                {% endfor %}
-            </div>
+    {% empty %}
+        <section>
+            <h2>No matching campaigns</h2>
+            {% if selected_status or selected_game %}
+                <p><a href="{% url 'twitch:reward_campaign_list' %}">Clear filters</a></p>
+            {% endif %}
         </section>
-    {% endif %}
-    {% if expired_campaigns %}
-        <section aria-labelledby="expired-reward-campaigns-heading">
-            <h3 id="expired-reward-campaigns-heading">Past reward campaigns (<data value="{{ expired_campaigns|length }}">{{ expired_campaigns|length }}</data>)</h3>
-            <div class="campaign-grid">
-                {% for campaign in expired_campaigns %}
-                    {% include "twitch/includes/dashboard_reward_campaign.html" with campaign=campaign date_mode="expired" %}
-                {% endfor %}
-            </div>
-        </section>
-    {% endif %}
-    {% if not active_campaigns and not upcoming_campaigns and not expired_campaigns %}
-        <h3>No reward campaigns found</h3>
-        <p>No offers matched the selected filters.</p>
-        {% if selected_status or selected_game %}
-            <p><a href="{% url 'twitch:reward_campaign_list' %}">Clear filters</a></p>
-        {% endif %}
-    {% endif %}
+    {% endfor %}
     {% if reward_campaigns.paginator.num_pages > 1 %}
         <nav aria-label="Reward campaign pages">
             <p>

@@ -15,9 +15,9 @@
         <a class="page-tab" href="{% querystring status='upcoming' page=None %}">Upcoming</a>
     {% endif %}
     {% if selected_status == "expired" %}
-        <span class="page-tab" aria-current="page">Expired</span>
+        <span class="page-tab" aria-current="page">Past</span>
     {% else %}
-        <a class="page-tab" href="{% querystring status='expired' page=None %}">Expired</a>
+        <a class="page-tab" href="{% querystring status='expired' page=None %}">Past</a>
     {% endif %}
     {% if show_ios %}
         {% if selected_status == "ios" %}

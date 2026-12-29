@@ -1,0 +1,7 @@
+{% if kind == "campaigns" %}
+    {% url 'twitch:campaign_detail' entry.twitch_id as detail_url %}
+    {% include "twitch/includes/game_campaign_card_body.html" with name=entry.clean_name image=entry.image_best_url summary=entry.description starts_at=entry.start_at ends_at=entry.end_at details_url=entry.details_url action_url=entry.account_link_url action_label="Connect account" details_label="Official details" benefits=entry.distinct_benefits %}
+{% else %}
+    {% url 'twitch:reward_campaign_detail' entry.twitch_id as detail_url %}
+    {% include "twitch/includes/game_campaign_card_body.html" with name=entry.name image=entry.image_best_url summary=entry.summary starts_at=entry.starts_at ends_at=entry.ends_at details_url=entry.about_url action_url=entry.external_url action_label="Redeem" details_label="About" %}
+{% endif %}

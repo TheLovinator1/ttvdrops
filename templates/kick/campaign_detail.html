@@ -63,7 +63,7 @@
                                           title="{{ campaign.ends_at|date:'DATETIME_FORMAT' }}">{{ campaign.ends_at|date:"D d M, Y, H:i" }}</time>
                                 </p>
                                 <p class="overview-muted overview-timezone">
-                                    Timezone: <span data-local-timezone>local time</span>
+                                    Timezone: <span data-local-timezone>UTC</span>
                                 </p>
                                 <progress id="campaign-progress"
                                           value="{{ campaign_progress_percent }}"

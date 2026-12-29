@@ -14,6 +14,7 @@ from django.utils.cache import get_conditional_response
 from django.utils.http import http_date
 from django.utils.http import quote_etag
 from ninja import Schema
+from pydantic import field_serializer
 
 from chzzk.models import ChzzkCampaign
 from core.base_url import build_absolute_uri
@@ -41,6 +42,20 @@ class LatestDropSchema(Schema):
     organization: str | None = None
     image_url: str = ""
     url: str = ""
+
+    @field_serializer("added_at", "starts_at", "ends_at")
+    def serialize_timestamps(
+        self,
+        value: datetime.datetime | None,
+    ) -> str | None:
+        """Keep full timestamp precision in the public API response.
+
+        Returns:
+            ISO 8601 timestamp string or None when no timestamp is set.
+        """
+        if value is None:
+            return None
+        return value.isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def _twitch_drop_candidate() -> LatestDropSchema | None:

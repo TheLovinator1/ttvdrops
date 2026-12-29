@@ -296,6 +296,7 @@ def test_campaign_detail_includes_details_connect_and_streams_buttons(
         details_url="https://example.com/details",
         account_link_url="https://example.com/connect",
         game=game,
+        allow_is_enabled=False,
         operation_names=["DropCampaignDetails"],
     )
     drop: TimeBasedDrop = TimeBasedDrop.objects.create(

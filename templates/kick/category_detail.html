@@ -48,7 +48,7 @@
                     </span>
                     <span>·</span>
                     <span>
-                        Expired: <data value="{{ expired_campaigns|length }}">{{ expired_campaigns|length }}</data>
+                        Past: <data value="{{ expired_campaigns|length }}">{{ expired_campaigns|length }}</data>
                     </span>
                 </p>
                 <footer class="detail-links" aria-label="Links">
@@ -167,9 +167,9 @@
                 <a class="page-tab" href="{% querystring tab=None status=None %}">All</a>
             {% endif %}
             {% if selected_status == "active" %}
-                <span class="page-tab" aria-current="page">Available</span>
+                <span class="page-tab" aria-current="page">Active</span>
             {% else %}
-                <a class="page-tab" href="{% querystring tab=None status='active' %}">Available</a>
+                <a class="page-tab" href="{% querystring tab=None status='active' %}">Active</a>
             {% endif %}
             {% if selected_status == "upcoming" %}
                 <span class="page-tab" aria-current="page">Upcoming</span>
@@ -222,7 +222,7 @@
             {% endif %}
         {% endif %}
         {% if selected_status == "active" and not active_campaigns %}
-            <p id="empty-status-message"><em>No available campaigns for this game right now.</em></p>
+            <p id="empty-status-message"><em>No active campaigns for this game.</em></p>
         {% elif selected_status == "upcoming" and not upcoming_campaigns %}
             <p id="empty-status-message"><em>No upcoming campaigns for this game.</em></p>
         {% elif selected_status == "expired" and not expired_campaigns %}

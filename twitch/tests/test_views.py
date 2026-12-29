@@ -2737,17 +2737,20 @@ class TestChannelListView:
         )
         active_content: str = active_response.content.decode()
         assert active_response.status_code == 200
-        assert "Available" in active_content
-        assert 'id="active-campaigns-table"' in active_content
-        assert 'id="expired-campaigns-table"' not in active_content
+        assert active_response.context["available_count"] == 1
+        assert active_response.context["average_campaign_gap_days"] == pytest.approx(
+            47 / 24,
+        )
+        assert 'id="active-campaigns-list"' in active_content
+        assert 'id="expired-campaigns-list"' not in active_content
 
         past_response: _MonkeyPatchedWSGIResponse = client.get(
             f"{url}?status=expired",
         )
         past_content: str = past_response.content.decode()
         assert past_response.status_code == 200
-        assert 'id="expired-campaigns-table"' in past_content
-        assert 'id="active-campaigns-table"' not in past_content
+        assert 'id="expired-campaigns-list"' in past_content
+        assert 'id="active-campaigns-list"' not in past_content
 
         upcoming_response: _MonkeyPatchedWSGIResponse = client.get(
             f"{url}?status=upcoming",
@@ -2755,7 +2758,6 @@ class TestChannelListView:
         upcoming_content: str = upcoming_response.content.decode()
         assert upcoming_response.status_code == 200
         assert 'id="empty-status-message"' in upcoming_content
-        assert "No upcoming campaigns or rewards" in upcoming_content
 
     @pytest.mark.django_db
     @pytest.mark.django_db
@@ -3166,7 +3168,7 @@ class TestRewardCampaignViews:
 
         assert response.status_code == 200
         content: str = response.content.decode()
-        assert "Expired Brand: Expired Reward" in content
+        assert expired in response.context["reward_campaigns"]
         assert (
             reverse("twitch:reward_campaign_detail", args=[expired.twitch_id])
             in content
@@ -3903,6 +3905,16 @@ class TestSEOHelperFunctions:
         # schema_data is JSON-dumped to a string in context
         assert json.loads(context["schema_data"]) == {"@context": "https://schema.org"}
 
+    def test_build_seo_context_makes_relative_page_image_absolute(self) -> None:
+        """Relative media paths must become absolute URLs for social crawlers."""
+        context: dict[str, Any] = _build_seo_context(
+            seo_meta={"page_image": "/media/campaigns/images/test.png"},
+        )
+
+        assert context["page_image"] == (
+            "https://ttvdrops.org/media/campaigns/images/test.png"
+        )
+
     def test_build_seo_context_with_all_parameters(self) -> None:
         """Test _build_seo_context with all parameters."""
         now: datetime.datetime = timezone.now()
@@ -4075,9 +4087,7 @@ class TestSEOMetaTags:
         )
 
         assert response.status_code == 200
-        assert (
-            response.context["page_title"] == "Test Campaign - Test Game Twitch Drops"
-        )
+        assert response.context["page_title"] == "Test Game Twitch Drops: Test Campaign"
 
     def test_campaign_detail_embed_description_lists_all_drops_and_dates(
         self,
@@ -4238,12 +4248,12 @@ class TestSEOMetaTags:
         assert "modified_date" in response.context
         assert response.context["modified_date"] is not None
 
-    def test_campaign_detail_meta_image_uses_single_reward_image(
+    def test_campaign_detail_meta_image_uses_single_reward_artwork(
         self,
         client: Client,
         game_with_campaign: dict[str, Any],
     ) -> None:
-        """Campaign detail SEO image should prefer the reward image for one-reward campaigns."""
+        """A campaign with a single reward uses its artwork for link previews."""
         campaign: DropCampaign = game_with_campaign["campaign"]
         benefit: DropBenefit = DropBenefit.objects.create(
             twitch_id="seo-single-reward-benefit",
@@ -4261,7 +4271,235 @@ class TestSEOMetaTags:
         response: _MonkeyPatchedWSGIResponse = client.get(url)
 
         assert response.status_code == 200
-        assert response.context["page_image"] == "https://example.com/seo-benefit.png"
+        image_url: str = "https://example.com/seo-benefit.png"
+        assert response.context["page_image"] == image_url
+        content: str = response.content.decode()
+        assert f'<meta property="og:image" content="{image_url}"' in content
+        assert f'<meta name="twitter:image" content="{image_url}"' in content
+        assert response.context["page_title"] == (
+            "Test Game Twitch Drops: Test Campaign"
+        )
+
+    def test_campaign_detail_meta_description_has_dates_rewards_and_watch_time(
+        self,
+        client: Client,
+    ) -> None:
+        """Search descriptions should be complete and campaign-specific."""
+        game: Game = Game.objects.create(
+            twitch_id="game-meta-desc",
+            name="Escape from Tarkov",
+            display_name="Escape from Tarkov",
+        )
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="campaign-meta-desc",
+            name="Winter Drops 26/27 day 3",
+            description="A very long marketing description that should not be cut off.",
+            game=game,
+            start_at=datetime.datetime(2026, 12, 29, 15, 0, tzinfo=datetime.UTC),
+            end_at=datetime.datetime(2026, 12, 30, 15, 0, tzinfo=datetime.UTC),
+        )
+        for index, (minutes, name) in enumerate(
+            ((60, "Common"), (120, "Rare"), (180, "Common")),
+            start=1,
+        ):
+            drop = TimeBasedDrop.objects.create(
+                twitch_id=f"drop-meta-desc-{index}",
+                name=f"Drop {index}",
+                campaign=campaign,
+                required_minutes_watched=minutes,
+            )
+            drop.benefits.add(
+                DropBenefit.objects.create(
+                    twitch_id=f"benefit-meta-desc-{index}",
+                    name=name,
+                    image_asset_url=f"https://example.com/reward-{index}.png",
+                ),
+            )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:campaign_detail", args=[campaign.twitch_id]),
+        )
+
+        assert response.status_code == 200
+        description: str = response.context["page_description"]
+        assert description.startswith(
+            "Escape from Tarkov Twitch Drops: Winter Drops 26/27 day 3",
+        )
+        assert "Dec 29-30, 2026" in description
+        assert "3 rewards" in description
+        assert "60-180 minutes" in description
+        assert "…" not in description
+        assert len(description) <= MAX_META_DESCRIPTION_LENGTH
+
+    def test_campaign_detail_disambiguates_repeated_reward_names_and_alt_text(
+        self,
+        client: Client,
+    ) -> None:
+        """Repeated API names stay separate and get descriptive alt text."""
+        game: Game = Game.objects.create(
+            twitch_id="game-reward-names",
+            name="Game",
+            display_name="Game",
+        )
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="campaign-reward-names",
+            name="Reward Names Campaign",
+            game=game,
+        )
+        for index, name in enumerate(("Common", "Common", "Rare"), start=1):
+            drop = TimeBasedDrop.objects.create(
+                twitch_id=f"drop-reward-names-{index}",
+                name=f"Drop {index}",
+                campaign=campaign,
+                required_minutes_watched=60 * index,
+            )
+            drop.benefits.add(
+                DropBenefit.objects.create(
+                    twitch_id=f"benefit-reward-names-{index}",
+                    name=name,
+                    image_asset_url=f"https://example.com/reward-{index}.png",
+                ),
+            )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:campaign_detail", args=[campaign.twitch_id]),
+        )
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert content.count('class="benefit-card') == 3
+        assert "Common reward #1" in content
+        assert "Common reward #2" in content
+        assert "Rare" in content
+        assert "Common reward #1 icon, 60 min watched, for Drop 1" in content
+        assert 'alt="Artwork for Common"' not in content
+
+    def test_campaign_detail_has_actions_navigation_countdown_and_headings(
+        self,
+        client: Client,
+    ) -> None:
+        """Campaign page exposes actions, live countdown, links, and logical headings."""
+        game: Game = Game.objects.create(
+            twitch_id="game-ux-details",
+            name="Game Name",
+            display_name="Game Name",
+            slug="game-name",
+        )
+        now: datetime.datetime = timezone.now()
+        previous_campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="campaign-ux-previous",
+            name="Day 2",
+            game=game,
+            start_at=now - timedelta(days=2),
+            end_at=now - timedelta(days=1),
+        )
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="campaign-ux-current",
+            name="Day 3",
+            game=game,
+            start_at=now - timedelta(hours=1),
+            end_at=now + timedelta(hours=5),
+            details_url="https://example.com/details?campaign=day-3",
+            account_link_url="https://example.com/connect",
+        )
+        campaign.allow_channels.add(
+            Channel.objects.create(twitch_id="ux-channel", name="uxstreamer"),
+        )
+        next_campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="campaign-ux-next",
+            name="Day 4",
+            game=game,
+            start_at=now + timedelta(days=1),
+            end_at=now + timedelta(days=2),
+        )
+        drop: TimeBasedDrop = TimeBasedDrop.objects.create(
+            twitch_id="drop-ux-current",
+            name="Day 3 Drop",
+            campaign=campaign,
+            required_minutes_watched=60,
+        )
+        drop.benefits.add(
+            DropBenefit.objects.create(
+                twitch_id="benefit-ux-current",
+                name="Day 3 Reward",
+                image_asset_url="https://example.com/day3-reward.png",
+            ),
+        )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:campaign_detail", args=[campaign.twitch_id]),
+        )
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert ">Connect account</a>" in content
+        assert ">Watch on Twitch</a>" not in content
+        campaign_path: str = reverse(
+            "twitch:campaign_detail",
+            args=[campaign.twitch_id],
+        )
+        assert f'href="{campaign_path}#allowed-channels"' in content
+        assert 'href="https://example.com/details?campaign=day-3"' in content
+        assert ">Official campaign details</a>" in content
+        assert "[details]" not in content
+        assert "data-countdown-label" in content
+        assert "data-countdown-end=" in content
+        assert "Timezone: <span data-local-timezone>UTC</span>" in content
+        assert 'class="detail-links"' in content
+        assert "detail-utility" not in content
+        assert '<details class="detail-links"' not in content
+        assert "<summary>Links, feeds &amp; developer</summary>" not in content
+        assert content.index(">Official campaign details</a>") < content.index(
+            'class="page-tabs"',
+        )
+        assert content.index('class="detail-links"') < content.index(
+            'class="page-tabs"',
+        )
+        assert (
+            reverse(
+                "twitch:campaign_detail",
+                args=[previous_campaign.twitch_id],
+            )
+            in content
+        )
+        assert (
+            reverse(
+                "twitch:campaign_detail",
+                args=[next_campaign.twitch_id],
+            )
+            in content
+        )
+        assert "<h6" not in content
+        assert "<h4" in content
+        assert content.index(">Summary</h2>") < content.index(">Rewards</h2>")
+        assert content.index(">Rewards</h2>") < content.index(">Allowed Channels")
+
+    def test_campaign_detail_hides_allowed_channels_for_category_wide_drop(
+        self,
+        client: Client,
+    ) -> None:
+        """Unrestricted category-wide drops should not show allowed channels."""
+        game: Game = Game.objects.create(
+            twitch_id="game-category-wide",
+            name="Category Wide Game",
+            display_name="Category Wide Game",
+            slug="category-wide-game",
+        )
+        campaign: DropCampaign = DropCampaign.objects.create(
+            twitch_id="campaign-category-wide",
+            name="Category Wide Drops",
+            game=game,
+            allow_is_enabled=False,
+        )
+
+        response: _MonkeyPatchedWSGIResponse = client.get(
+            reverse("twitch:campaign_detail", args=[campaign.twitch_id]),
+        )
+
+        assert response.status_code == 200
+        content: str = response.content.decode()
+        assert "Allowed Channels" not in content
+        assert 'id="allowed-channels"' not in content
+        assert ">Watch on Twitch</a>" in content
 
     def test_game_detail_view_has_seo_context(
         self,
@@ -4306,11 +4544,14 @@ class TestSEOMetaTags:
         response: _MonkeyPatchedWSGIResponse = client.get(url)
 
         description: str = response.context["page_description"]
-        assert description.startswith("Test Game")
-        assert "Test Org" in description
-        assert "3 archived Twitch drop campaigns" in description
-        assert "including Test Campaign" in description
-        assert len(description) >= MIN_META_DESCRIPTION_LENGTH
+        assert response.context["available_count"] == 1
+        assert response.context["total_campaigns"] == 3
+        assert len(description) <= MAX_META_DESCRIPTION_LENGTH
+        recent_campaign_ids = {
+            campaign.twitch_id for campaign in response.context["recent_drop_campaigns"]
+        }
+        assert "active-camp" in recent_campaign_ids
+        assert "upcoming-camp" not in recent_campaign_ids
 
     def test_game_detail_embed_description_lists_campaigns_without_truncation(
         self,
@@ -4402,8 +4643,8 @@ class TestSEOMetaTags:
         )
         html: str = response.content.decode()
 
-        assert 'href="https://example.com/connect">[connect]' in html
-        assert 'href="https://example.com/details">[details]' in html
+        assert 'href="https://example.com/connect"' in html
+        assert 'href="https://example.com/details"' in html
 
     def test_game_detail_merges_shared_details_and_connect_link(
         self,
@@ -4423,9 +4664,6 @@ class TestSEOMetaTags:
         html: str = response.content.decode()
 
         assert html.count('href="https://example.com/connect"') == 1
-        assert 'href="https://example.com/connect">[details / connect]</a>' in html
-        assert ">[details]</a>" not in html
-        assert ">[connect]</a>" not in html
 
     def test_game_detail_embed_merges_shared_details_and_connect_button(
         self,
@@ -4477,7 +4715,7 @@ class TestSEOMetaTags:
 
         assert "example.com/connect" not in html
         assert "example.com/other-connect" not in html
-        assert 'href="https://example.com/details">[details]' in html
+        assert 'href="https://example.com/details"' in html
 
     def test_game_detail_embed_buttons_are_game_specific(
         self,
@@ -7047,7 +7285,7 @@ def test_reward_campaign_detail_shows_new_source_data(client: Client) -> None:
     assert response.context["reward_group_entries"][0]["categories"][0]["url"] == (
         category_url
     )
-    assert "—" not in content
+    assert "Not available" not in content
     assert reverse("twitch:reward_detail", args=[reward.twitch_id]) in content
     technical = json.loads(response.context["technical_details_json"])
     assert technical["version"] == 2
@@ -7142,13 +7380,9 @@ class TestRewardDetailView:
             in content
         )
         assert reverse("twitch:game_detail", args=[game.twitch_id]) in content
-        assert "Ways to earn (1)" in content
-        assert "Group 1" not in content
-        assert "Campaign" in content
-        assert "Position:" not in content
-        assert "Watch 20 minutes, every 24 hours, 3 times" in content
-        assert "subscribe to three streamers" in content
-        assert "—" not in content
+        assert [entry["group"] for entry in response.context["group_entries"]] == [
+            group,
+        ]
         assert response.context["page_image"] == "https://example.com/great-ball.png"
 
     def test_missing_reward_returns_404(self, client: Client) -> None:
@@ -7354,7 +7588,6 @@ def test_reward_detail_combines_same_external_urls_and_moves_source(
 
     assert response.status_code == 200
     content: str = response.content.decode()
-    assert "[redeem / about / more info]" in content
     assert content.count('href="https://www.minecraft.net/redeem"') == 1
     assert '<div class="detail-links-title">Also on</div>' in content
     assert "[ttv-alerts]" in content

@@ -72,7 +72,7 @@
                             {% endif %}
                         </p>
                         <p class="overview-muted overview-timezone">
-                            Timezone: <span data-local-timezone>local time</span>
+                            Timezone: <span data-local-timezone>UTC</span>
                         </p>
                         {% if reward_campaign.starts_at and reward_campaign.ends_at %}
                             <progress id="reward-progress"
@@ -177,7 +177,7 @@
                     <div class="overview-label">Summary</div>
                     <div class="overview-value">
                         {% if reward_campaign.summary %}
-                            <p class="overview-summary">{{ reward_campaign.summary|linebreaksbr }}</p>
+                            <p>{{ reward_campaign.summary|linebreaksbr }}</p>
                         {% else %}
                             <p><em>No summary.</em></p>
                         {% endif %}

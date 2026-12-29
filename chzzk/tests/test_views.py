@@ -679,7 +679,7 @@ class ChzzkCampaignListFilterTests(TestCase):
             assert response.status_code == 200
             assert included.title in content
             assert excluded.title not in content
-            assert f'aria-current="page">{status.title()}</span>' in content
+            assert response.context["selected_status"] == status
 
     def test_ios_only_tab_filters_ios_rewards(self) -> None:
         """The iOS available tab should show campaigns with iOS-based rewards."""

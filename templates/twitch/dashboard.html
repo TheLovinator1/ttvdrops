@@ -114,62 +114,67 @@
                 <p>Drops you can still earn, ending soonest first. <a href="{% url 'twitch:campaign_list' %}?status=active">View all campaigns →</a></p>
             </header>
             {% if featured_campaigns %}
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">Artwork</th>
-                            <th scope="col">Campaign</th>
-                            <th scope="col">Game</th>
-                            <th scope="col">Status</th>
-                            <th scope="col">Channels</th>
-                            <th scope="col">Started</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for campaign in featured_campaigns %}
-                            {% with campaign_image=campaign.dashboard_image_url channel_count=campaign.channels_ordered|length %}
-                                <tr>
-                                    <td>
-                                        {% if campaign_image %}
+                <div class="table-scroll"
+                     role="region"
+                     aria-label="Active drops table"
+                     tabindex="0">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Artwork</th>
+                                <th scope="col">Campaign</th>
+                                <th scope="col">Game</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Channels</th>
+                                <th scope="col">Started</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for campaign in featured_campaigns %}
+                                {% with campaign_image=campaign.dashboard_image_url channel_count=campaign.channels_ordered|length %}
+                                    <tr>
+                                        <td>
+                                            {% if campaign_image %}
+                                                <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">
+                                                    {% picture campaign_image alt="Artwork for "|add:campaign.name width=160 height=160 %}
+                                                </a>
+                                            {% elif campaign.game.dashboard_box_art_url %}
+                                                <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">
+                                                    {% picture campaign.game.dashboard_box_art_url alt="Box art for "|add:campaign.game.get_game_name width=160 height=160 %}
+                                                </a>
+                                            {% else %}
+                                                <small>No artwork</small>
+                                            {% endif %}
+                                        </td>
+                                        <td>
                                             <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">
-                                                {% picture campaign_image alt="Artwork for "|add:campaign.name width=160 height=160 %}
+                                                <strong>{{ campaign.clean_name }}</strong>
                                             </a>
-                                        {% elif campaign.game.dashboard_box_art_url %}
-                                            <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">
-                                                {% picture campaign.game.dashboard_box_art_url alt="Box art for "|add:campaign.game.get_game_name width=160 height=160 %}
-                                            </a>
-                                        {% else %}
-                                            <small>No artwork</small>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <a href="{% url 'twitch:campaign_detail' campaign.twitch_id %}">
-                                            <strong>{{ campaign.clean_name }}</strong>
-                                        </a>
-                                    </td>
-                                    <td>
-                                        <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.get_game_name }}</a>
-                                    </td>
-                                    <td>
-                                        <time datetime="{{ campaign.end_at|date:'c' }}"
-                                              data-inline-timezone>Ends in {{ campaign.end_at|timeuntil }}</time>
-                                    </td>
-                                    <td>
-                                        {% if channel_count %}
-                                            {{ channel_count }} channel{{ channel_count|pluralize }}
-                                        {% else %}
-                                            Category-wide
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <time datetime="{{ campaign.start_at|date:'c' }}"
-                                              data-inline-timezone>{{ campaign.start_at|timesince }} ago</time>
-                                    </td>
-                                </tr>
-                            {% endwith %}
-                        {% endfor %}
-                    </tbody>
-                </table>
+                                        </td>
+                                        <td>
+                                            <a href="{% url 'twitch:game_detail' campaign.game.twitch_id %}">{{ campaign.game.get_game_name }}</a>
+                                        </td>
+                                        <td>
+                                            <time datetime="{{ campaign.end_at|date:'c' }}"
+                                                  data-inline-timezone>Ends in {{ campaign.end_at|timeuntil }}</time>
+                                        </td>
+                                        <td>
+                                            {% if channel_count %}
+                                                {{ channel_count }} channel{{ channel_count|pluralize }}
+                                            {% else %}
+                                                Category-wide
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <time datetime="{{ campaign.start_at|date:'c' }}"
+                                                  data-inline-timezone>{{ campaign.start_at|timesince }} ago</time>
+                                        </td>
+                                    </tr>
+                                {% endwith %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             {% else %}
                 <h4>No active Twitch campaigns right now</h4>
                 <p>
@@ -192,48 +197,53 @@
                 </p>
             </header>
             {% if featured_reward_campaigns %}
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">Artwork</th>
-                            <th scope="col">Campaign</th>
-                            <th scope="col">Brand</th>
-                            <th scope="col">Status</th>
-                            <th scope="col">Rewards</th>
-                            <th scope="col">Summary</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for campaign in featured_reward_campaigns %}
-                            {% with reward_image=campaign.image_best_url reward_count=campaign.rewards.all|length %}
-                                <tr>
-                                    <td>
-                                        {% if reward_image %}
+                <div class="table-scroll"
+                     role="region"
+                     aria-label="Reward campaigns table"
+                     tabindex="0">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Artwork</th>
+                                <th scope="col">Campaign</th>
+                                <th scope="col">Brand</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Rewards</th>
+                                <th scope="col">Summary</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for campaign in featured_reward_campaigns %}
+                                {% with reward_image=campaign.image_best_url reward_count=campaign.rewards.all|length %}
+                                    <tr>
+                                        <td>
+                                            {% if reward_image %}
+                                                <a href="{% url 'twitch:reward_campaign_detail' campaign.twitch_id %}">
+                                                    {% picture reward_image alt="Artwork for "|add:campaign.name width=160 height=160 %}
+                                                </a>
+                                            {% else %}
+                                                <small>No artwork</small>
+                                            {% endif %}
+                                        </td>
+                                        <td>
                                             <a href="{% url 'twitch:reward_campaign_detail' campaign.twitch_id %}">
-                                                {% picture reward_image alt="Artwork for "|add:campaign.name width=160 height=160 %}
+                                                <strong>{{ campaign.name }}</strong>
                                             </a>
-                                        {% else %}
-                                            <small>No artwork</small>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <a href="{% url 'twitch:reward_campaign_detail' campaign.twitch_id %}">
-                                            <strong>{{ campaign.name }}</strong>
-                                        </a>
-                                    </td>
-                                    <td>{{ campaign.brand|default:"-" }}</td>
-                                    <td>
-                                        <time datetime="{{ campaign.ends_at|date:'c' }}"
-                                              data-inline-timezone>Ends in {{ campaign.ends_at|timeuntil }}</time>
-                                        {% if campaign.is_sitewide %}<br />Site-wide{% endif %}
-                                    </td>
-                                    <td>{{ reward_count }} reward{{ reward_count|pluralize }}</td>
-                                    <td>{{ campaign.summary|truncatewords:18|default:"-" }}</td>
-                                </tr>
-                            {% endwith %}
-                        {% endfor %}
-                    </tbody>
-                </table>
+                                        </td>
+                                        <td>{{ campaign.brand|default:"-" }}</td>
+                                        <td>
+                                            <time datetime="{{ campaign.ends_at|date:'c' }}"
+                                                  data-inline-timezone>Ends in {{ campaign.ends_at|timeuntil }}</time>
+                                            {% if campaign.is_sitewide %}<br />Site-wide{% endif %}
+                                        </td>
+                                        <td>{{ reward_count }} reward{{ reward_count|pluralize }}</td>
+                                        <td>{{ campaign.summary|truncatewords:18|default:"-" }}</td>
+                                    </tr>
+                                {% endwith %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             {% else %}
                 <p>No open reward campaigns right now.</p>
             {% endif %}
@@ -273,7 +283,7 @@
             <dl>
                 <dt><a href="{% url 'twitch:campaign_list' %}">Campaigns</a></dt>
                 <dd>
-                    Active, upcoming and expired drops with rewards.
+                    Active, upcoming, and past drops with rewards.
                 </dd>
                 <dt><a href="{% url 'twitch:reward_campaign_list' %}">Reward campaigns</a></dt>
                 <dd>

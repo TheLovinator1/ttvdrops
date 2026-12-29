@@ -84,7 +84,7 @@
                             <span class="status-upcoming">Upcoming</span>
                             - starts in {{ c.start_date|timeuntil }}
                         {% else %}
-                            <span class="status-expired">Expired</span>
+                            <span class="status-expired">Past</span>
                         {% endif %}
                         {% if c.has_ios_based_reward %}<span class="badge">iOS</span>{% endif %}
                     </p>

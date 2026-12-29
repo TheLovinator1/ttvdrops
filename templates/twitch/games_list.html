@@ -76,64 +76,69 @@
                 <button id="games-list-clear" type="button" hidden>Clear</button>
             </div>
         </section>
-        <table id="games-list-table">
-            <thead>
-                <tr>
-                    <th scope="col">Game</th>
-                    <th scope="col">Organization</th>
-                    <th scope="col">Campaigns</th>
-                    <th scope="col">Active</th>
-                    <th scope="col">Upcoming</th>
-                    <th scope="col">Last drop</th>
-                    <th scope="col">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for game in games %}
+        <div class="table-scroll"
+             role="region"
+             aria-label="Twitch games table"
+             tabindex="0">
+            <table id="games-list-table">
+                <thead>
                     <tr>
-                        <td>
-                            <a href="{% url 'twitch:game_detail' game.twitch_id %}"><strong>{{ game.get_game_name }}</strong></a>
-                        </td>
-                        <td>
-                            {% for owner in game.owners.all %}
-                                <a href="{% url 'twitch:organization_detail' owner.twitch_id %}">{{ owner.name }}</a>{% if not forloop.last %}<br />{% endif %}
-                            {% empty %}
-                                <small>None</small>
-                            {% endfor %}
-                        </td>
-                        <td><data value="{{ game.campaign_count }}">{{ game.campaign_count }}</data></td>
-                        <td>
-                            {% if game.active_count %}
-                                <data value="{{ game.active_count }}">{{ game.active_count }} active</data>
-                            {% else %}
-                                <small>None</small>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if game.upcoming_count %}
-                                <data value="{{ game.upcoming_count }}">{{ game.upcoming_count }} upcoming</data>
-                            {% else %}
-                                <small>None</small>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if game.last_campaign_ended_at %}
-                                <time datetime="{{ game.last_campaign_ended_at|date:'c' }}"
-                                      title="{{ game.last_campaign_ended_at|date:'DATETIME_FORMAT' }}">{{ game.last_campaign_ended_at|date:"M d, Y" }}</time>
-                                <br />
-                                <small>{{ game.last_campaign_ended_at|timesince }} ago</small>
-                            {% else %}
-                                <small>None</small>
-                            {% endif %}
-                        </td>
-                        <td><a href="{% url 'twitch:game_detail' game.twitch_id %}">View →</a></td>
+                        <th scope="col">Game</th>
+                        <th scope="col">Organization</th>
+                        <th scope="col">Campaigns</th>
+                        <th scope="col">Active</th>
+                        <th scope="col">Upcoming</th>
+                        <th scope="col">Last drop</th>
+                        <th scope="col">Actions</th>
                     </tr>
-                {% endfor %}
-                <tr id="games-list-no-results" hidden>
-                    <td colspan="7">No games match your filter.</td>
-                </tr>
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for game in games %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'twitch:game_detail' game.twitch_id %}"><strong>{{ game.get_game_name }}</strong></a>
+                            </td>
+                            <td>
+                                {% for owner in game.owners.all %}
+                                    <a href="{% url 'twitch:organization_detail' owner.twitch_id %}">{{ owner.name }}</a>{% if not forloop.last %}<br />{% endif %}
+                                {% empty %}
+                                    <small>None</small>
+                                {% endfor %}
+                            </td>
+                            <td><data value="{{ game.campaign_count }}">{{ game.campaign_count }}</data></td>
+                            <td>
+                                {% if game.active_count %}
+                                    <data value="{{ game.active_count }}">{{ game.active_count }} active</data>
+                                {% else %}
+                                    <small>None</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if game.upcoming_count %}
+                                    <data value="{{ game.upcoming_count }}">{{ game.upcoming_count }} upcoming</data>
+                                {% else %}
+                                    <small>None</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if game.last_campaign_ended_at %}
+                                    <time datetime="{{ game.last_campaign_ended_at|date:'c' }}"
+                                          title="{{ game.last_campaign_ended_at|date:'DATETIME_FORMAT' }}">{{ game.last_campaign_ended_at|date:"M d, Y" }}</time>
+                                    <br />
+                                    <small>{{ game.last_campaign_ended_at|timesince }} ago</small>
+                                {% else %}
+                                    <small>None</small>
+                                {% endif %}
+                            </td>
+                            <td><a href="{% url 'twitch:game_detail' game.twitch_id %}">View →</a></td>
+                        </tr>
+                    {% endfor %}
+                    <tr id="games-list-no-results" hidden>
+                        <td colspan="7">No games match your filter.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
         <script>
             (() => {
                 const input = document.getElementById("games-list-filter");
