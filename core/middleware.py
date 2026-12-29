@@ -3,7 +3,9 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.http.request import HttpRequest
 from django.http.response import HttpResponse
+from django.utils.cache import get_conditional_response
 from django.utils.cache import patch_vary_headers
+from django.utils.http import parse_http_date_safe
 
 from core.cache import build_page_key
 from core.cache import load_page
@@ -83,7 +85,21 @@ class PageCacheMiddleware:
             key = None
 
         if cached_response is not None:
-            return cached_response
+            last_modified_header: str | None = cached_response.headers.get(
+                "Last-Modified",
+            )
+            last_modified: int | None = (
+                parse_http_date_safe(last_modified_header)
+                if last_modified_header
+                else None
+            )
+            conditional: HttpResponse = get_conditional_response(
+                request,
+                etag=cached_response.headers.get("ETag"),
+                last_modified=last_modified,
+                response=cached_response,
+            )
+            return conditional
 
         response = self.get_response(request)
         if key is None:

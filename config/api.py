@@ -9,6 +9,8 @@ from ninja import NinjaAPI
 from ninja.openapi.docs import Swagger
 
 from chzzk.api import api as chzzk_router
+from core.api import LatestDropSchema
+from core.api import latest_drop
 from core.base_url import build_absolute_uri
 from core.discord_embed import DEFAULT_ACCENT_COLOR
 from core.discord_embed import embed_buttons
@@ -96,6 +98,15 @@ api_v1 = NinjaAPI(
 api_v1.add_router("/twitch/", twitch_router, url_name_prefix="twitch-api-v1")
 api_v1.add_router("/kick/", kick_router, url_name_prefix="kick-api-v1")
 api_v1.add_router("/chzzk/", chzzk_router, url_name_prefix="chzzk-api-v1")
+
+api_v1.api_operation(
+    ["GET", "HEAD"],
+    "/latest-drop/",
+    response=LatestDropSchema,
+    summary="Get the most recently added drop campaign",
+    tags=["latest"],
+    url_name="latest-drop",
+)(latest_drop)
 
 app_name = "api-v1"
 urlpatterns = api_v1.urls[0]

@@ -125,6 +125,10 @@ _ROUTE_TABLE: tuple[tuple[str, RouteSpec], ...] = (
     (r"^/twitch/", RouteSpec("twitch", 60, ("twitch",))),
     (r"^/kick/", RouteSpec("kick", 60, ("kick",))),
     (r"^/chzzk/", RouteSpec("chzzk", 60, ("chzzk",))),
+    (
+        r"^/api/v1/latest-drop/$",
+        RouteSpec("api-latest-drop", 60, ("twitch", "kick", "chzzk")),
+    ),
     (r"^/api/v1/twitch/", RouteSpec("api-twitch", 60, ("twitch",))),
     (r"^/api/v1/kick/", RouteSpec("api-kick", 60, ("kick",))),
     (r"^/api/v1/chzzk/", RouteSpec("api-chzzk", 60, ("chzzk",))),

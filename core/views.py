@@ -1648,6 +1648,10 @@ def _llms_full_text() -> str:
             "complete parameter and response field definitions."
         ),
         "",
+        "### Cross-platform API endpoints",
+        "",
+        "- `GET /api/v1/latest-drop/` - the most recently added drop or reward campaign and when it was added; optional `platform` filter: `all`, `twitch`, `kick`, `chzzk`.",
+        "",
         "### Twitch API endpoints",
         "",
         "- [Twitch API base]({twitch_base})".format(
