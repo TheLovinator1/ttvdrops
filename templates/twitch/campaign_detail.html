@@ -102,6 +102,11 @@
                                    href="{{ watch_url }}"
                                    target="_blank"
                                    rel="noopener">Watch on Twitch</a>
+                            {% elif campaign.allow_is_enabled and allowed_channels|length == 1 %}
+                                <a class="campaign-action{% if not connect_url %} campaign-action-primary{% endif %}"
+                                   href="https://www.twitch.tv/{{ allowed_channels.0.name|urlencode }}"
+                                   target="_blank"
+                                   rel="noopener">Watch {{ allowed_channels.0.names_display }} on Twitch</a>
                             {% elif campaign.allow_is_enabled and allowed_channels %}
                                 <a class="campaign-action{% if not connect_url %} campaign-action-primary{% endif %}"
                                    href="{% url 'twitch:campaign_detail' campaign.twitch_id %}#allowed-channels">See allowed channels</a>
@@ -210,6 +215,14 @@
                         {% endif %}
                     </div>
                 </div>
+                {% if campaign.allow_is_enabled and allowed_channels|length == 1 %}
+                    <div class="overview-row" id="allowed-channels">
+                        <h2 class="overview-label">Allowed channel</h2>
+                        <div class="overview-value">
+                            <p><a href="{% url 'twitch:channel_detail' allowed_channels.0.twitch_id %}">{{ allowed_channels.0.names_display }}</a></p>
+                        </div>
+                    </div>
+                {% endif %}
             </section>
             <section class="campaign-overview" aria-labelledby="campaign-rewards-heading">
                 <div class="overview-row">
@@ -230,7 +243,7 @@
                     </div>
                 </div>
             </section>
-            {% if campaign.allow_is_enabled %}
+            {% if campaign.allow_is_enabled and allowed_channels|length != 1 %}
                 <section id="allowed-channels"
                          class="campaign-allowed-channels"
                          aria-labelledby="allowed-channels-heading">

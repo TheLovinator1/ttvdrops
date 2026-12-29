@@ -4433,11 +4433,11 @@ class TestSEOMetaTags:
         content: str = response.content.decode()
         assert ">Connect account</a>" in content
         assert ">Watch on Twitch</a>" not in content
-        campaign_path: str = reverse(
-            "twitch:campaign_detail",
-            args=[campaign.twitch_id],
-        )
-        assert f'href="{campaign_path}#allowed-channels"' in content
+        assert 'href="https://www.twitch.tv/uxstreamer"' in content
+        assert ">Watch uxstreamer on Twitch</a>" in content
+        assert ">See allowed channels</a>" not in content
+        assert 'id="allowed-channels"' in content
+        assert reverse("twitch:channel_detail", args=["ux-channel"]) in content
         assert 'href="https://example.com/details?campaign=day-3"' in content
         assert ">Official campaign details</a>" in content
         assert "[details]" not in content
@@ -4471,7 +4471,7 @@ class TestSEOMetaTags:
         assert "<h6" not in content
         assert "<h4" in content
         assert content.index(">Summary</h2>") < content.index(">Rewards</h2>")
-        assert content.index(">Rewards</h2>") < content.index(">Allowed Channels")
+        assert content.index(">Allowed channel</h2>") < content.index(">Rewards</h2>")
 
     def test_campaign_detail_hides_allowed_channels_for_category_wide_drop(
         self,
