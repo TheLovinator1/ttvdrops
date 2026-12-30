@@ -72,12 +72,8 @@ class PageParser(HTMLParser):
         if tag not in VOID_TAGS and len(self.stack) < 128:
             self.stack.append(node)
         references = []
-        if tag in {"video", "audio", "source", "img", "track", "script"}:
+        if tag in {"video", "audio", "source", "img", "track"}:
             references.extend(fields.get(key) for key in ("src", "poster", "data-src"))
-        if tag == "link" and {"stylesheet", "icon"}.intersection(
-            (fields.get("rel") or "").lower().split(),
-        ):
-            references.append(fields.get("href"))
         if tag == "meta" and fields.get("property") == "og:image":
             references.append(fields.get("content"))
         if tag in {"img", "source"}:
@@ -184,7 +180,7 @@ def _fetch_stats(
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
         # Keep HTML and media even when the independent statistics API fails.
         tree["stats_error"] = str(exc)
-        if archived and isinstance(exc, RateLimitedError):
+        if archived and isinstance(exc, (RateLimitedError, httpx.ConnectError)):
             raise
     finally:
         tree["summary"] = campaign_summary(tree)
@@ -217,7 +213,10 @@ def _save_asset(
         FacepunchAsset.objects.filter(pk=asset.pk, file=asset.file.name).update(
             error=str(exc),
         )
-        if snapshot.archive_url and isinstance(exc, RateLimitedError):
+        if snapshot.archive_url and isinstance(
+            exc,
+            (RateLimitedError, httpx.ConnectError),
+        ):
             raise
     else:
         asset.save(update_fields=["file", "content_type", "error"])
@@ -231,18 +230,23 @@ def retry_assets(
 ) -> None:
     """Recover missing files from the original capture without replacing its data."""
     rate_limits: dict[str, str] = {}
+    wanted = _parse(snapshot.source_url, bytes(snapshot.html)).assets
+    # Drop obsolete failed manifest entries without deleting previously saved files.
+    snapshot.assets.filter(file="").exclude(url__in=wanted).delete()
     # Never fetch current counts for an old local page or a retry. Wayback can
     # safely retry the statistics request at the original timestamp.
-    if live or snapshot.archive_url:
-        _fetch_stats(client, snapshot, rate_limits)
-    for asset in snapshot.assets.order_by("pk"):
-        if asset.file and asset.file.storage.exists(asset.file.name):
-            if asset.error:
-                asset.error = ""
-                asset.save(update_fields=["error"])
-            continue
-        _save_asset(asset, client, snapshot, rate_limits)
-    transaction.on_commit(lambda: bump_version("facepunch"))
+    try:
+        if live or snapshot.archive_url:
+            _fetch_stats(client, snapshot, rate_limits)
+        for asset in snapshot.assets.order_by("pk"):
+            if asset.file and asset.file.storage.exists(asset.file.name):
+                if asset.error:
+                    asset.error = ""
+                    asset.save(update_fields=["error"])
+                continue
+            _save_asset(asset, client, snapshot, rate_limits)
+    finally:
+        transaction.on_commit(lambda: bump_version("facepunch"))
 
 
 def _active_campaign(tree: dict) -> bool:

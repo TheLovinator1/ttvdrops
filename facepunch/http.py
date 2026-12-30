@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -56,7 +57,20 @@ def _read(response: httpx.Response, limit: int) -> bytes:
             msg += f" (Retry-After: {retry_after})"
         raise RateLimitedError(msg)
     response.raise_for_status()
-    if response.status_code != HTTPStatus.OK:
+    expected_size = None
+    if response.status_code == HTTPStatus.PARTIAL_CONTENT:
+        match = re.fullmatch(
+            r"bytes 0-(\d+)/(\d+)",
+            response.headers.get("content-range", ""),
+        )
+        if not match or int(match[1]) + 1 != int(match[2]):
+            msg = "Expected a complete download, got a partial response"
+            raise ValueError(msg)
+        expected_size = int(match[2])
+        if expected_size > limit:
+            msg = f"Download exceeds {limit:,} bytes"
+            raise ValueError(msg)
+    elif response.status_code != HTTPStatus.OK:
         msg = f"Expected a complete download, got HTTP {response.status_code}"
         raise ValueError(msg)
     data = bytearray()
@@ -65,6 +79,9 @@ def _read(response: httpx.Response, limit: int) -> bytes:
             msg = f"Download exceeds {limit:,} bytes"
             raise ValueError(msg)
         data.extend(chunk)
+    if expected_size is not None and len(data) != expected_size:
+        msg = "Partial response length does not match Content-Range"
+        raise ValueError(msg)
     return bytes(data)
 
 

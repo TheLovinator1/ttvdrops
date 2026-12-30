@@ -199,15 +199,22 @@ class Command(BaseCommand):
         for row in islice(_captures(client, platform, options), options["limit"]):
             try:
                 snapshot = _restore(client, platform, row)
-            except RateLimitedError:
+            except RateLimitedError, httpx.ConnectError:
                 raise
             except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
                 failures += 1
                 self.stderr.write(f"{platform} {row!r}: {exc}")
                 continue
-            missing = snapshot.assets.exclude(error="").count()
+            missing = sum(
+                1
+                for asset in snapshot.assets.all()
+                if asset.error
+                or not asset.file
+                or not asset.file.storage.exists(asset.file.name)
+            )
             failures += missing
             if error := snapshot.content.get("stats_error"):
+                failures += 1
                 self.stderr.write(
                     f"Snapshot {snapshot.pk}: statistics unavailable ({error})",
                 )
@@ -236,8 +243,9 @@ class Command(BaseCommand):
             for platform in dict.fromkeys(options["platform"] or SITES):
                 try:
                     failures += self._platform(client, platform, options)
-                except RateLimitedError as exc:
-                    raise CommandError(str(exc)) from exc
+                except (RateLimitedError, httpx.ConnectError) as exc:
+                    msg_0 = f"Wayback unavailable: {exc}. Rerun to retry."
+                    raise CommandError(msg_0) from exc
                 except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
                     self.stderr.write(f"{platform}: CDX lookup failed: {exc}")
                     failures += 1

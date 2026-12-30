@@ -342,9 +342,14 @@ uv run python manage.py import_facepunch_wayback --platform twitch --from 2024 -
 ```
 
 The backfill follows the Wayback index across pages. It requests every historical
-file from Wayback and records missing files. Historical statistics must match
+referenced media file from Wayback and records missing files. Scripts, stylesheets,
+and page icons are not collected. Historical statistics must match
 the page's capture time. If Wayback rate-limits a run, wait for the requested
-delay and rerun the command. Saved pages and completed files are reused.
+delay and rerun the command. Connection failures also stop the run; rerun once
+the archive is reachable. Saved pages and completed files are reused. Asset
+redirects may select a different capture date from the page. Partial responses
+are saved only if they contain the entire file; incomplete files are reported
+for retry. Missing historical statistics also cause the command to fail.
 
 Automatic linking checks the platform, Rust category, campaign dates, and
 Twitch item IDs or normalized reward names. Campaign cards show claim counts
@@ -363,8 +368,8 @@ uv run python manage.py link_facepunch --snapshot 123 --campaign CAMPAIGN_ID
 
 nginx serves verified images and videos from `MEDIA_ROOT/facepunch/media/`
 through the same `/media/` location as Twitch. The archive and API link
-directly to those files. Identical files share one copy. Keep scripts, SVGs,
-and other sources in `DATA_DIR/facepunch/source/` outside the public web root.
+directly to those files. Identical files share one copy. Keep SVGs and other
+non-previewable sources in `DATA_DIR/facepunch/source/` outside the public web root.
 Django serves these files and the original HTML as attachments.
 
 ### Post to Bluesky

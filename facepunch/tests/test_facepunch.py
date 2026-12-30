@@ -21,6 +21,7 @@ from django.urls import reverse
 
 from facepunch.capture import PageParser
 from facepunch.capture import import_snapshot
+from facepunch.capture import retry_assets
 from facepunch.display import visible_text
 from facepunch.http import SITES
 from facepunch.http import archive_location
@@ -128,6 +129,51 @@ def test_parser_preserves_text_and_media_references() -> None:
         "https://kick.facepunch.com/poster.jpg",
         "https://files.facepunch.com/drop.mp4",
     }
+
+
+def test_parser_ignores_scripts_stylesheets_and_icons() -> None:
+    parser = PageParser(SITES["kick"])
+    parser.feed(
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins">'
+        '<link rel="icon" href="/favicon.png">'
+        '<link rel="stylesheet" href="/styles.min.css?v=123">'
+        '<script src="/scripts.js?v=123"></script>'
+        '<img src="/reward.png"><video src="/reward.mp4"></video>',
+    )
+    assert parser.assets == {
+        "https://kick.facepunch.com/reward.png",
+        "https://kick.facepunch.com/reward.mp4",
+    }
+
+
+@pytest.mark.django_db
+def test_retry_removes_obsolete_failed_page_resources() -> None:
+    snapshot = FacepunchSnapshot.objects.create(
+        platform="kick",
+        captured_at=CAPTURED,
+        source_url=SITES["kick"],
+        archive_url=archive_location(CAPTURED, SITES["kick"]),
+        html=b'<link rel="icon" href="/favicon.png"><img src="/reward.png">',
+    )
+    FacepunchAsset.objects.create(
+        snapshot=snapshot,
+        url=f"{SITES['kick']}favicon.png",
+        error="unavailable",
+    )
+    FacepunchAsset.objects.create(
+        snapshot=snapshot,
+        url=f"{SITES['kick']}reward.png",
+        error="unavailable",
+    )
+
+    def serve(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=MP4, headers={"Content-Type": "video/mp4"})
+
+    with httpx.Client(transport=httpx.MockTransport(serve)) as http:
+        retry_assets(snapshot, http)
+    assert list(snapshot.assets.values_list("url", flat=True)) == [
+        f"{SITES['kick']}reward.png",
+    ]
 
 
 @pytest.mark.django_db
@@ -497,7 +543,7 @@ def test_only_passive_previews_are_public(client: Client, settings: Settings) ->
             client=http,
         )
     assets = list(snapshot.assets.order_by("pk"))
-    assert len(assets) == 6
+    assert len(assets) == 5
     assert sum(bool(a.error) for a in assets) == 4
     assert not list(settings.MEDIA_ROOT.rglob("*.*"))
     svg = next(a for a in assets if a.url.endswith(".svg"))
@@ -807,6 +853,49 @@ def test_wayback_file_never_follows_redirect_to_live_site() -> None:
 
 
 @pytest.mark.django_db
+def test_wayback_connection_failure_stops_and_retries_assets() -> None:
+    requests = []
+    unavailable = True
+    original = SITES["kick"]
+    page_url = archive_location(CAPTURED, original)
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        if str(request.url).startswith(CDX):
+            return httpx.Response(
+                200,
+                json=[
+                    ["timestamp", "original"],
+                    [CAPTURED.strftime("%Y%m%d%H%M%S"), original],
+                    [
+                        (CAPTURED + timedelta(hours=1)).strftime("%Y%m%d%H%M%S"),
+                        original,
+                    ],
+                ],
+            )
+        if str(request.url) == page_url:
+            return httpx.Response(
+                200,
+                content=PAGE,
+                headers={"Content-Type": "text/html"},
+            )
+        if unavailable:
+            msg = "Connection refused"
+            raise httpx.ConnectError(msg, request=request)
+        return httpx.Response(200, content=MP4, headers={"Content-Type": "video/mp4"})
+
+    with _http(serve), pytest.raises(CommandError, match="Connection refused"):
+        call_command("import_facepunch_wayback", "--platform", "kick", "--limit", "1")
+    assert len(requests) == 3
+    assert FacepunchAsset.objects.get().error == "Connection refused"
+    unavailable = False
+    with _http(serve):
+        call_command("import_facepunch_wayback", "--platform", "kick", "--limit", "1")
+    assert FacepunchAsset.objects.get().file
+    assert requests.count(page_url) == 1
+
+
+@pytest.mark.django_db
 def test_wayback_rate_limit_stops_other_requests() -> None:
     requests = []
 
@@ -818,6 +907,48 @@ def test_wayback_rate_limit_stops_other_requests() -> None:
         call_command("import_facepunch_wayback")
     assert len(requests) == 1
     assert not FacepunchSnapshot.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("content_range", "body", "valid"),
+    [
+        ("bytes 0-3/4", b"test", True),
+        ("bytes 0-2/4", b"tes", False),
+        ("bytes 1-3/4", b"est", False),
+        ("bytes 0-3/4", b"tes", False),
+        ("bytes 0-3/*", b"test", False),
+    ],
+)
+def test_download_requires_complete_partial_responses(
+    content_range: str,
+    body: bytes,
+    *,
+    valid: bool,
+) -> None:
+    def serve(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            206,
+            headers={"Content-Range": content_range},
+            content=body,
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(serve)) as client:
+        if valid:
+            assert (
+                download(
+                    client,
+                    "https://web.archive.org/file",
+                    hosts=frozenset({"web.archive.org"}),
+                )[0]
+                == body
+            )
+        else:
+            with pytest.raises(ValueError, match=r"[Pp]artial response"):
+                download(
+                    client,
+                    "https://web.archive.org/file",
+                    hosts=frozenset({"web.archive.org"}),
+                )
 
 
 @pytest.mark.django_db
@@ -890,7 +1021,7 @@ def test_live_rate_limit_preserves_stats_error_and_uses_other_hosts() -> None:
         VIDEO,
     ]
     assert "429" in snapshot.content["stats_error"]
-    assert snapshot.assets.filter(error__contains="429").count() == 2
+    assert snapshot.assets.filter(error__contains="429").count() == 1
     assert snapshot.assets.get(url=VIDEO).file
 
 
