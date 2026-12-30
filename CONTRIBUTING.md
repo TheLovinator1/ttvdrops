@@ -345,8 +345,11 @@ The backfill follows the Wayback index across pages. It requests every historica
 referenced media file from Wayback and records missing files. Scripts, stylesheets,
 and page icons are not collected. Historical statistics must match
 the page's capture time. If Wayback rate-limits a run, wait for the requested
-delay and rerun the command. Connection failures also stop the run; rerun once
-the archive is reachable. Saved pages and completed files are reused. Asset
+delay and rerun the command. Connection errors and timeouts are retried twice
+with short delays, then stop the run; rerun once the archive is reachable. The
+index is scanned again on rerun, but saved pages and completed files are reused.
+The limit applies to captures scanned, including previously saved captures; use
+date filters to continue beyond a limited run. Asset
 redirects may select a different capture date from the page. Partial responses
 are saved only if they contain the entire file; incomplete files are reported
 for retry. Missing historical statistics also cause the command to fail.

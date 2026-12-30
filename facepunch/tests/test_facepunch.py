@@ -884,15 +884,45 @@ def test_wayback_connection_failure_stops_and_retries_assets() -> None:
             raise httpx.ConnectError(msg, request=request)
         return httpx.Response(200, content=MP4, headers={"Content-Type": "video/mp4"})
 
-    with _http(serve), pytest.raises(CommandError, match="Connection refused"):
+    with (
+        _http(serve),
+        patch("facepunch.http.sleep"),
+        pytest.raises(CommandError, match="Connection refused"),
+    ):
         call_command("import_facepunch_wayback", "--platform", "kick", "--limit", "1")
-    assert len(requests) == 3
+    assert len(requests) == 5
     assert FacepunchAsset.objects.get().error == "Connection refused"
     unavailable = False
     with _http(serve):
         call_command("import_facepunch_wayback", "--platform", "kick", "--limit", "1")
     assert FacepunchAsset.objects.get().file
     assert requests.count(page_url) == 1
+
+
+def test_wayback_retries_transient_connection_errors() -> None:
+    requests = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if len(requests) < 3:
+            msg = "Connection refused"
+            raise httpx.ConnectError(msg, request=request)
+        return httpx.Response(200, content=b"ok")
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(serve)) as client,
+        patch("facepunch.http.sleep") as sleep,
+    ):
+        assert (
+            download(
+                client,
+                "https://web.archive.org/test",
+                hosts=frozenset({"web.archive.org"}),
+            )[0]
+            == b"ok"
+        )
+    assert len(requests) == 3
+    assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
 
 
 @pytest.mark.django_db

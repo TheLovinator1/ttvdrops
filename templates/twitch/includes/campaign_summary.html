@@ -9,7 +9,6 @@
             {% endif %}
         </div>
     </div>
-    {% include "facepunch/includes/campaign.html" with snapshots=facepunch_snapshots platform="twitch" campaign_id=campaign.twitch_id only %}
     {% if campaign.allow_is_enabled and allowed_channels|length == 1 %}
         <div class="overview-row" id="allowed-channels">
             <h2 class="overview-label">Allowed channel</h2>

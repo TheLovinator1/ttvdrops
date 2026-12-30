@@ -200,7 +200,7 @@
              role="tabpanel"
              aria-labelledby="campaign-tab"
              {% if selected_tab != "campaign" %}hidden{% endif %}>
-            {% include "twitch/includes/campaign_summary.html" with campaign=campaign facepunch_snapshots=facepunch_snapshots allowed_channels=allowed_channels only %}
+            {% include "twitch/includes/campaign_summary.html" with campaign=campaign allowed_channels=allowed_channels only %}
             <section class="campaign-overview" aria-labelledby="campaign-rewards-heading">
                 <div class="overview-row">
                     <h2 id="campaign-rewards-heading" class="overview-label">Rewards</h2>
@@ -219,6 +219,7 @@
                         {% endif %}
                     </div>
                 </div>
+                {% include "facepunch/includes/campaign.html" with snapshots=facepunch_snapshots platform="twitch" campaign_id=campaign.twitch_id only %}
             </section>
             {% if campaign.allow_is_enabled and allowed_channels|length != 1 %}
                 <section id="allowed-channels"

@@ -199,7 +199,7 @@ class Command(BaseCommand):
         for row in islice(_captures(client, platform, options), options["limit"]):
             try:
                 snapshot = _restore(client, platform, row)
-            except RateLimitedError, httpx.ConnectError:
+            except RateLimitedError, httpx.ConnectError, httpx.TimeoutException:
                 raise
             except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
                 failures += 1
@@ -243,7 +243,11 @@ class Command(BaseCommand):
             for platform in dict.fromkeys(options["platform"] or SITES):
                 try:
                     failures += self._platform(client, platform, options)
-                except (RateLimitedError, httpx.ConnectError) as exc:
+                except (
+                    RateLimitedError,
+                    httpx.ConnectError,
+                    httpx.TimeoutException,
+                ) as exc:
                     msg_0 = f"Wayback unavailable: {exc}. Rerun to retry."
                     raise CommandError(msg_0) from exc
                 except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from http import HTTPStatus
+from time import sleep
 from typing import TYPE_CHECKING
 
 import httpx
@@ -93,6 +94,42 @@ def download(
     limit: int = PAGE_LIMIT,
     exact_capture: bool = False,
     rate_limits: dict[str, str] | None = None,
+) -> tuple[bytes, str]:
+    """Fetch a response, retrying transient Wayback connection failures.
+
+    Returns:
+        Decoded bytes and the MIME type.
+    """
+    for attempt in range(2 if hosts == ARCHIVE_HOSTS else 0):
+        try:
+            return _download_once(
+                client,
+                url,
+                hosts=hosts,
+                limit=limit,
+                exact_capture=exact_capture,
+                rate_limits=rate_limits,
+            )
+        except httpx.ConnectError, httpx.TimeoutException:
+            sleep(2**attempt)
+    return _download_once(
+        client,
+        url,
+        hosts=hosts,
+        limit=limit,
+        exact_capture=exact_capture,
+        rate_limits=rate_limits,
+    )
+
+
+def _download_once(
+    client: httpx.Client,
+    url: str,
+    *,
+    hosts: frozenset[str],
+    limit: int,
+    exact_capture: bool,
+    rate_limits: dict[str, str] | None,
 ) -> tuple[bytes, str]:
     """Fetch a whole response, checking every redirect before following it.
 

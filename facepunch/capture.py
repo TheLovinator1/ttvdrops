@@ -180,7 +180,10 @@ def _fetch_stats(
     except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
         # Keep HTML and media even when the independent statistics API fails.
         tree["stats_error"] = str(exc)
-        if archived and isinstance(exc, (RateLimitedError, httpx.ConnectError)):
+        if archived and isinstance(
+            exc,
+            (RateLimitedError, httpx.ConnectError, httpx.TimeoutException),
+        ):
             raise
     finally:
         tree["summary"] = campaign_summary(tree)
@@ -215,7 +218,7 @@ def _save_asset(
         )
         if snapshot.archive_url and isinstance(
             exc,
-            (RateLimitedError, httpx.ConnectError),
+            (RateLimitedError, httpx.ConnectError, httpx.TimeoutException),
         ):
             raise
     else:
