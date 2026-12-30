@@ -57,11 +57,15 @@
             <dl>
                 <div>
                     <dt>Games</dt>
-                    <dd>{{ games_count }}</dd>
+                    <dd>
+                        {{ games_count }}
+                    </dd>
                 </div>
                 <div>
                     <dt>Campaigns on record</dt>
-                    <dd>{{ total_campaigns }}</dd>
+                    <dd>
+                        {{ total_campaigns }}
+                    </dd>
                 </div>
                 {% if campaign_stats.first_campaign %}
                     <div>
@@ -174,7 +178,8 @@
                                         {{ game.campaign_count }} campaign{{ game.campaign_count|pluralize }}
                                         {% if game.active_count %}· {{ game.active_count }} active{% endif %}
                                     </p>
-                                    <nav class="twitch-organization-feeds" aria-label="{{ game.get_game_name }} campaign feeds">
+                                    <nav class="twitch-organization-feeds"
+                                         aria-label="{{ game.get_game_name }} campaign feeds">
                                         <a href="{% url 'core:game_campaign_feed' game.twitch_id %}">RSS</a>
                                         <a href="{% url 'core:game_campaign_feed_atom' game.twitch_id %}">Atom</a>
                                         <a href="{% url 'core:game_campaign_feed_discord' game.twitch_id %}">Discord feed</a>
@@ -206,7 +211,7 @@
                            href="{{ item.url }}"
                            title="{{ item.kind }}: {{ item.title }}">
                             <div class="image-gallery-media">
-                                {% picture item.image_url alt=item.title width=200 height=200 %}
+                                {% reward_art item.image_url item.video alt=item.title width=200 height=200 %}
                             </div>
                             <div class="image-gallery-caption">
                                 <span class="image-gallery-kind">{{ item.kind }}</span>

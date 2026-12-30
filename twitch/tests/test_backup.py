@@ -31,8 +31,10 @@ if TYPE_CHECKING:
 
 
 def _skip_if_pg_dump_missing() -> None:
-    if connection.vendor == "postgresql" and not shutil.which("pg_dump"):
-        pytest.skip("pg_dump is not available")
+    if connection.vendor == "postgresql" and not all(
+        shutil.which(tool) for tool in ("pg_dump", "pg_restore")
+    ):
+        pytest.skip("PostgreSQL client tools are not available")
 
 
 @pytest.mark.django_db
@@ -54,6 +56,7 @@ class TestBackupCommand:
         assert len(backup_files) == 1
         assert backup_files[0].exists()
         assert backup_files[0].stat().st_size > 0
+        assert len(list(output_dir.iterdir())) == 2
 
     @pytest.mark.django_db(transaction=True)
     def test_backup_contains_sql_content(self, tmp_path: Path) -> None:
@@ -118,6 +121,8 @@ class TestBackupCommand:
         assert "django_admin_log" not in content
         assert "auth_" not in content
         assert "youtube_" not in content
+        assert "pgtrigger_" not in content
+        assert "FOREIGN KEY" in content
 
         # Should contain twitch and kick tables
         assert "twitch_" in content
@@ -259,6 +264,17 @@ class TestBackupHelperFunctions:
         assert "twitch_organization" in tables
         assert "kick_kickorganization" in tables
         assert "chzzk_chzzkcampaign" in tables
+        assert set(_get_allowed_tables("facepunch_")) == {
+            "facepunch_asset",
+            "facepunch_asset_kick_rewards",
+            "facepunch_asset_twitch_benefits",
+            "facepunch_snapshot",
+            "facepunch_snapshot_kick_campaigns",
+            "facepunch_snapshot_kick_rewards",
+            "facepunch_snapshot_twitch_benefits",
+            "facepunch_snapshot_twitch_campaigns",
+        }
+        assert set(_get_allowed_tables("facepunch_")).issubset(tables)
         assert "core_blueskypost" not in tables
         assert "pghistory_context" not in tables
         assert "twitch_dropcampaignevent" not in tables
@@ -289,8 +305,7 @@ class TestBackupHelperFunctions:
 
         tables = _get_allowed_tables("twitch_")
 
-        if not shutil.which("pg_dump"):
-            pytest.skip("pg_dump is not available")
+        _skip_if_pg_dump_missing()
         output_path = tmp_path / "backup.sql.zst"
         _write_postgres_dump(output_path, tables)
         with (
@@ -388,6 +403,11 @@ class TestDatasetBackupViews:
         assert response.status_code == 200
         assert b"ttvdrops-20260210-120000.sql.zst" in response.content
         assert b"1 datasets" in response.content or b"1 dataset" in response.content
+        assert b'href="/api/v1/facepunch/snapshots/"' in response.content
+        assert (
+            b'href="/api/v1/facepunch/snapshots/latest/?platform=kick"'
+            in response.content
+        )
 
     def test_dataset_list_view_empty_directory(
         self,

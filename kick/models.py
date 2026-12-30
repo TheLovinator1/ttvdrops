@@ -8,9 +8,12 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.campaign_timing import campaign_time_left_badge
+from facepunch.models import FacepunchAsset
 
 if TYPE_CHECKING:
     import datetime
+
+    from facepunch.models import FacepunchSnapshot
 
 logger: logging.Logger = logging.getLogger("ttvdrops")
 
@@ -202,6 +205,10 @@ class KickChannel(auto_prefetch.Model):
 # MARK: KickDropCampaign
 class KickDropCampaign(auto_prefetch.Model):
     """Represents a Kick drop campaign."""
+
+    if TYPE_CHECKING:
+        rewards: models.Manager[KickReward]
+        facepunch_snapshots: models.Manager[FacepunchSnapshot]
 
     kick_id = models.TextField(
         unique=True,
@@ -485,6 +492,11 @@ class KickDropCampaign(auto_prefetch.Model):
 class KickReward(auto_prefetch.Model):
     """Represents a reward that can be earned from a Kick drop campaign."""
 
+    if TYPE_CHECKING:
+        facepunch_video: str | None
+        facepunch_claimed: str
+        facepunch_snapshots: models.Manager[FacepunchSnapshot]
+
     kick_id = models.TextField(
         unique=True,
         editable=False,
@@ -568,6 +580,13 @@ class KickReward(auto_prefetch.Model):
 
     def __str__(self) -> str:
         return self.name or self.kick_id
+
+    @classmethod
+    def with_facepunch_video(cls) -> models.QuerySet[KickReward]:
+        """Return rewards with their latest archived reward video, when available."""
+        return cls.objects.annotate(
+            facepunch_video=FacepunchAsset.latest_video_for("kick_rewards"),
+        )
 
     @property
     def full_image_url(self) -> str:

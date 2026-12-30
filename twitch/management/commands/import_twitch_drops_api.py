@@ -1312,7 +1312,8 @@ class Command(BaseCommand):
                         if reward.owner
                         else None
                     ),
-                    "distributionType": {
+                    "distributionType": reward.distribution_type
+                    or {
                         "BADGE": "BADGE",
                         "IN_GAME_ITEM": "DIRECT_ENTITLEMENT",
                     }.get(reward.kind or "", ""),

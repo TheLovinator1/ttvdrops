@@ -1,0 +1,21 @@
+<section class="campaign-overview" aria-label="Campaign summary">
+    <div class="overview-row">
+        <h2 class="overview-label">Summary</h2>
+        <div class="overview-value">
+            {% if campaign.description %}
+                <p class="overview-campaign-summary">{{ campaign.description_with_links|linebreaksbr }}</p>
+            {% else %}
+                <p><em>No summary.</em></p>
+            {% endif %}
+        </div>
+    </div>
+    {% include "facepunch/includes/campaign.html" with snapshots=facepunch_snapshots platform="twitch" campaign_id=campaign.twitch_id only %}
+    {% if campaign.allow_is_enabled and allowed_channels|length == 1 %}
+        <div class="overview-row" id="allowed-channels">
+            <h2 class="overview-label">Allowed channel</h2>
+            <div class="overview-value">
+                <p><a href="{% url 'twitch:channel_detail' allowed_channels.0.twitch_id %}">{{ allowed_channels.0.names_display }}</a></p>
+            </div>
+        </div>
+    {% endif %}
+</section>

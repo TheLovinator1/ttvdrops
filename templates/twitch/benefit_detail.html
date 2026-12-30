@@ -12,9 +12,9 @@
         </ol>
     </nav>
     <header class="benefit-detail-hero">
-        {% if benefit.image_best_url %}
+        {% if benefit.image_best_url or benefit.facepunch_video %}
             <div class="benefit-detail-art">
-                {% picture benefit.image_best_url alt="Artwork for "|add:benefit.name width=160 height=160 loading="eager" %}
+                {% reward_art benefit.image_best_url benefit.facepunch_video alt="Artwork for "|add:benefit.name width=160 height=160 loading="eager" %}
             </div>
         {% endif %}
         <div>
@@ -58,15 +58,15 @@
             {% endif %}
         </div>
     </header>
+    {% include "facepunch/includes/campaign.html" with snapshots=facepunch_snapshots platform="twitch" benefit_id=benefit.twitch_id claimed=benefit.facepunch_claimed only %}
     <section aria-labelledby="benefit-campaigns-heading">
-        <h2 id="benefit-campaigns-heading">
-            Campaigns{% if campaign_count %} ({{ campaign_count }}){% endif %}
-        </h2>
+        <h2 id="benefit-campaigns-heading">Campaigns{% if campaign_count %} ({{ campaign_count }}){% endif %}</h2>
         {% if campaign_entries %}
             <div class="benefit-campaigns" id="benefit-campaigns-list">
                 {% for entry in campaign_entries_pagination.page %}
                     {% ifchanged entry.group %}
-                        <h3 class="benefit-campaign-group" data-infinite-scroll-group="{{ entry.group }}">{{ entry.group }}</h3>
+                        <h3 class="benefit-campaign-group"
+                            data-infinite-scroll-group="{{ entry.group }}">{{ entry.group }}</h3>
                     {% endifchanged %}
                     {% with campaign=entry.campaign %}
                         <article class="benefit-campaign{% if entry.available %} has-available-drop{% endif %}">
@@ -128,7 +128,8 @@
             <p>This benefit has not been linked to any campaigns yet.</p>
         {% endif %}
     </section>
-    <section class="benefit-source-details" aria-labelledby="benefit-details-heading">
+    <section class="benefit-source-details"
+             aria-labelledby="benefit-details-heading">
         <h2 id="benefit-details-heading">Reward details</h2>
         <dl>
             {% if benefit.created_at %}
@@ -143,22 +144,30 @@
             {% if benefit.distribution_type %}
                 <div>
                     <dt>Distribution</dt>
-                    <dd>{{ benefit.distribution_type|humanize_code }}</dd>
+                    <dd>
+                        {{ benefit.distribution_type|humanize_code }}
+                    </dd>
                 </div>
             {% endif %}
             <div>
                 <dt>Entitlement limit</dt>
-                <dd>{{ benefit.entitlement_limit }}</dd>
+                <dd>
+                    {{ benefit.entitlement_limit }}
+                </dd>
             </div>
             {% if benefit.is_ios_available %}
                 <div>
                     <dt>Platform support</dt>
-                    <dd>iOS available</dd>
+                    <dd>
+                        iOS available
+                    </dd>
                 </div>
             {% endif %}
             <div class="benefit-source-id">
                 <dt>Twitch ID</dt>
-                <dd><code>{{ benefit.twitch_id }}</code></dd>
+                <dd>
+                    <code>{{ benefit.twitch_id }}</code>
+                </dd>
             </div>
         </dl>
         {% include "twitch/includes/external_site_links.html" with external_site_links=benefit.external_site_links %}

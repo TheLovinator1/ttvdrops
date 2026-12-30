@@ -84,6 +84,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     ),
     # Core app
     path(route="", view=include("core.urls", namespace="core")),
+    path(route="facepunch/", view=include("facepunch.urls", namespace="facepunch")),
     # Twitch app
     path(route="twitch/", view=include("twitch.urls", namespace="twitch")),
     # Kick app
@@ -94,9 +95,13 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path(route="youtube/", view=include("youtube.urls", namespace="youtube")),
 ]
 
-# Serve media in development
+# Match nginx's browsable public media directory during local development.
 if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    urlpatterns += static(
+        settings.MEDIA_URL,
+        document_root=settings.MEDIA_ROOT,
+        show_indexes=True,
+    )
 
 if not settings.TESTING:
     from debug_toolbar.toolbar import debug_toolbar_urls

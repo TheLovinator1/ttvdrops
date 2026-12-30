@@ -12,6 +12,7 @@ minute and the request is served uncached.
 
 import gzip
 import logging
+import operator
 import re
 import time
 import uuid
@@ -64,7 +65,9 @@ _ROUTE_TABLE: tuple[tuple[str, RouteSpec], ...] = (
     (r"^/terms/$", RouteSpec("terms", 86400)),
     (r"^/docs/rss/$", RouteSpec("docs-rss", 86400)),
     (r"^/docs/mcp/$", RouteSpec("docs-mcp", 86400)),
-    (r"^/datasets/$", RouteSpec("datasets", 300)),
+    (r"^/datasets/$", RouteSpec("datasets", 300, ("datasets",))),
+    (r"^/facepunch/$", RouteSpec("facepunch-list", 60, ("facepunch",))),
+    (r"^/facepunch/\d+/$", RouteSpec("facepunch-detail", 60, ("facepunch",))),
     (r"^/youtube/", RouteSpec("youtube", 86400)),
     (r"^/sitemap\.xml$", RouteSpec("sitemap-index", 3600, ("twitch", "kick", "chzzk"))),
     (r"^/sitemap-twitch", RouteSpec("sitemap-twitch", 3600, ("twitch",))),
@@ -132,6 +135,7 @@ _ROUTE_TABLE: tuple[tuple[str, RouteSpec], ...] = (
     (r"^/api/v1/twitch/", RouteSpec("api-twitch", 60, ("twitch",))),
     (r"^/api/v1/kick/", RouteSpec("api-kick", 60, ("kick",))),
     (r"^/api/v1/chzzk/", RouteSpec("api-chzzk", 60, ("chzzk",))),
+    (r"^/api/v1/facepunch/", RouteSpec("api-facepunch", 60, ("facepunch",))),
 )
 
 _COMPILED_ROUTES: tuple[tuple[Pattern[str], RouteSpec], ...] = tuple(
@@ -244,7 +248,11 @@ def is_excluded(path: str) -> bool:
         "/search/",
         "/static/",
     )
-    if path in excluded_paths:
+    # Original archive downloads stream their own attachment and security headers.
+    if path in excluded_paths or re.fullmatch(
+        r"/facepunch/\d+/(?:html|data|files/\d+)/",
+        path,
+    ):
         return True
     return path.startswith(excluded_prefixes)
 
@@ -286,6 +294,7 @@ def normalize_query(query_string: str) -> str | None:
     allowed_query_params: frozenset[str] = frozenset({
         "page",
         "page_size",
+        "platform",
         "status",
         "game",
         "organization",
@@ -314,9 +323,12 @@ def normalize_query(query_string: str) -> str | None:
             return None
         if key == "tab" and value not in allowed_tab_values:
             return None
+        if key == "platform" and value not in {"kick", "twitch"}:
+            return None
         kept.append((key, value))
 
-    kept.sort()
+    # Preserve the order of repeated keys. Django uses the last supplied value.
+    kept.sort(key=operator.itemgetter(0))
     return urlencode(kept)
 
 

@@ -48,6 +48,7 @@ from core.seo import build_image_object
 from core.seo import build_meta_description
 from core.seo import truncate_description
 from core.seo import truncate_title
+from facepunch.links import recent_captures
 from twitch.history import MODEL_FILTER_LABELS
 from twitch.history import HistoryPage
 from twitch.history import build_event_detail
@@ -1236,7 +1237,8 @@ def organization_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespon
 
     gallery_items: list[dict[str, str]] = []
     org_benefits: QuerySet[DropBenefit, DropBenefit] = (
-        DropBenefit.objects
+        DropBenefit
+        .with_facepunch_video()
         .filter(drops__campaign__game__owners=organization)
         .distinct()
         .only(
@@ -1250,10 +1252,11 @@ def organization_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespon
     )
     for benefit in org_benefits:
         benefit_image: str = benefit.image_best_url or benefit.image_asset_url
-        if not benefit_image:
+        if not benefit_image and not benefit.facepunch_video:
             continue
         gallery_items.append({
             "image_url": benefit_image,
+            "video": benefit.facepunch_video or "",
             "title": benefit.name,
             "kind": "Benefit",
             "url": reverse(
@@ -1618,7 +1621,7 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
                 continue
             seen_benefit_ids.add(benefit_key)
             benefit_image: str = benefit.image_best_url or benefit.image_asset_url
-            if not benefit_image:
+            if not benefit_image and not benefit.facepunch_video:
                 continue
             display_name: str = benefit_display_names.get(
                 benefit_key,
@@ -1626,6 +1629,7 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
             )
             gallery_items.append({
                 "image_url": benefit_image,
+                "video": benefit.facepunch_video or "",
                 "title": display_name,
                 "alt_text": (
                     f"{display_name} Twitch drop reward for {campaign.clean_name}"
@@ -1948,6 +1952,14 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
     )
     context.update(seo_context)
 
+    context["facepunch_snapshots"] = recent_captures(
+        campaign.facepunch_snapshots,
+        (
+            benefit
+            for drop in campaign.time_based_drops.all()
+            for benefit in drop.benefits.all()
+        ),
+    )
     return render(request, "twitch/campaign_detail.html", context)
 
 
@@ -2092,8 +2104,9 @@ class GameDetailView(DetailView):
             title: str,
             kind: str,
             url: str,
+            video: str = "",
         ) -> None:
-            if not image_url:
+            if not image_url and not video:
                 return
             key = (image_url, url)
             if key in seen_gallery_keys:
@@ -2101,6 +2114,7 @@ class GameDetailView(DetailView):
             seen_gallery_keys.add(key)
             gallery_items.append({
                 "image_url": image_url,
+                "video": video,
                 "title": title,
                 "kind": kind,
                 "url": url,
@@ -2124,6 +2138,7 @@ class GameDetailView(DetailView):
                             "twitch:benefit_detail",
                             args=[benefit.twitch_id],
                         ),
+                        video=benefit.facepunch_video or "",
                     )
         for reward_campaign in all_reward_campaigns:
             for reward in reward_campaign.rewards.all():  # pyright: ignore[reportAttributeAccessIssue]
@@ -3175,7 +3190,7 @@ def reward_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRes
             group.repeat_times,
             category_ids,
         )
-        entry = merged_groups.get(merge_key)
+        entry: dict[str, Any] | None = merged_groups.get(merge_key)
         if entry is None:
             repeat_parts: list[str] = []
             if group.repeat_every_hours:
@@ -3747,7 +3762,7 @@ def benefit_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-
     if sort not in sort_order:
         sort = "created"
     per_page: int = 200
-    queryset: QuerySet[DropBenefit] = DropBenefit.objects.annotate(
+    queryset: QuerySet[DropBenefit] = DropBenefit.with_facepunch_video().annotate(
         campaign_count=Count("drops__campaign", distinct=True),
         drop_count=Count("drops", distinct=True),
     )
@@ -3856,8 +3871,13 @@ def benefit_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
         Http404: If the benefit is not found.
     """
     try:
-        benefit: DropBenefit = DropBenefit.objects.select_related("game").get(
-            twitch_id=twitch_id,
+        benefit: DropBenefit = (
+            DropBenefit
+            .with_facepunch_video()
+            .select_related("game")
+            .get(
+                twitch_id=twitch_id,
+            )
         )
     except DropBenefit.DoesNotExist as exc:
         msg = "No benefit found matching the query"
@@ -4015,6 +4035,7 @@ def benefit_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
 
     context: dict[str, Any] = {
         "benefit": benefit,
+        "facepunch_snapshots": recent_captures(benefit.facepunch_snapshots, [benefit]),
         "campaign_entries": campaign_entries,
         "campaign_entries_pagination": campaign_entries_pagination,
         "campaign_count": campaign_count,

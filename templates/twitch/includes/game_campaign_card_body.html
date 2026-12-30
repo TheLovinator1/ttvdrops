@@ -7,17 +7,20 @@
         <div class="game-campaign-heading">
             <h3>
                 <a href="{{ detail_url }}">
-                    {% if kind == "rewards" and entry.brand %}{{ entry.brand }} · {% endif %}
+                    {% if kind == "rewards" and entry.brand %}{{ entry.brand }} ·{% endif %}
                     {{ name }}
                 </a>
             </h3>
             <p class="campaign-hero-meta">
                 {% if status == "upcoming" %}
-                    <span>Starts <time datetime="{{ starts_at|date:'c' }}" data-inline-timezone>{{ starts_at|date:"M j, Y H:i" }} UTC</time></span>
+                    <span>Starts <time datetime="{{ starts_at|date:'c' }}"
+                                       data-inline-timezone>{{ starts_at|date:"M j, Y H:i" }} UTC</time></span>
                 {% elif status == "active" %}
-                    <span>Ends <time datetime="{{ ends_at|date:'c' }}" data-inline-timezone>{{ ends_at|date:"M j, Y H:i" }} UTC</time></span>
+                    <span>Ends <time datetime="{{ ends_at|date:'c' }}"
+                                     data-inline-timezone>{{ ends_at|date:"M j, Y H:i" }} UTC</time></span>
                 {% else %}
-                    <span>Ended <time datetime="{{ ends_at|date:'c' }}" data-inline-timezone>{{ ends_at|date:"M j, Y H:i" }} UTC</time></span>
+                    <span>Ended <time datetime="{{ ends_at|date:'c' }}"
+                                      data-inline-timezone>{{ ends_at|date:"M j, Y H:i" }} UTC</time></span>
                 {% endif %}
                 {% if kind == "rewards" and entry.is_sitewide %}<span class="badge">Sitewide reward</span>{% endif %}
                 {% if kind == "campaigns" and entry.allow_is_enabled %}<span class="badge">Selected channels</span>{% endif %}
@@ -26,10 +29,13 @@
     </div>
     {% if summary %}<p class="game-campaign-summary">{{ summary|truncatewords:24 }}</p>{% endif %}
     {% if benefits %}
-        <ul class="benefit-chip-list game-campaign-benefits" aria-label="Drop rewards">
+        <ul class="benefit-chip-list game-campaign-benefits"
+            aria-label="Drop rewards">
             {% for benefit in benefits %}
                 <li class="benefit-chip">
-                    {% if benefit.image_best_url %}{% picture benefit.image_best_url alt="" width=48 height=48 css_class="benefit-thumb" %}{% endif %}
+                    {% if benefit.image_best_url or benefit.facepunch_video %}
+                        {% reward_art benefit.image_best_url benefit.facepunch_video alt="" width=48 height=48 css_class="benefit-thumb" %}
+                    {% endif %}
                     <span>{{ benefit.name }}</span>
                 </li>
             {% endfor %}
@@ -40,7 +46,8 @@
             {% if details_url and details_url == action_url %}
                 <a class="campaign-action" href="{{ details_url }}">{{ details_label }} and {{ action_label|lower }}</a>
             {% else %}
-                {% if details_url %}<a class="campaign-action" href="{{ details_url }}">{{ details_label }}</a>{% endif %}
+                {% if details_url %}<a class="campaign-action"
+                                       href="{{ details_url }}">{{ details_label }}</a>{% endif %}
                 {% if action_url %}<a class="campaign-action" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
             {% endif %}
         </div>

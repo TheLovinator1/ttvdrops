@@ -1117,38 +1117,37 @@ class ChzzkCampaignFeed(TTVDropsBaseFeed):
     link: str = "/chzzk/campaigns/"
     description: str = "Latest chzzk campaigns"
 
-    _limit: int | None = None
-
-    def __call__(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
-        """Allow an optional 'limit' query parameter to specify the number of items in the feed.
-
-        Args:
-            request (HttpRequest): The incoming HTTP request.
-            *args: Additional positional arguments.
-            **kwargs: Additional keyword arguments.
+    def get_object(self, request: HttpRequest) -> HttpRequest:
+        """Pass the current request to the feed's item selector.
 
         Returns:
-            HttpResponse: The HTTP response containing the feed.
+            HttpRequest: The current request.
         """
-        if request.GET.get("limit"):
-            try:
-                self._limit = int(request.GET.get("limit", 50))
-            except ValueError, TypeError:
-                self._limit = None
-        return super().__call__(request, *args, **kwargs)
+        return request
 
-    def items(self) -> QuerySet[models.ChzzkCampaign, models.ChzzkCampaign]:
+    def items(
+        self,
+        request: HttpRequest,
+    ) -> QuerySet[models.ChzzkCampaign, models.ChzzkCampaign]:
         """Return the latest chzzk campaigns with raw_json data, ordered by start date.
 
         Returns:
             QuerySet: A queryset of ChzzkCampaign objects.
         """
-        limit: int = self._limit if self._limit is not None else 50
-        return models.ChzzkCampaign.objects.filter(
-            Q(raw_json_v1__isnull=False) | Q(raw_json_v2__isnull=False),
-        ).order_by(
-            "-start_date",
-        )[:limit]
+        try:
+            limit = max(0, int(request.GET.get("limit", 50)))
+        except ValueError, TypeError:
+            limit = 50
+        return (
+            models.ChzzkCampaign.objects
+            .filter(
+                Q(raw_json_v1__isnull=False) | Q(raw_json_v2__isnull=False),
+            )
+            .exclude(state="TESTING")
+            .order_by(
+                "-start_date",
+            )[:limit]
+        )
 
     def item_title(self, item: models.ChzzkCampaign) -> str:
         """Return the title of the feed item, which is the campaign title.
@@ -1200,7 +1199,15 @@ class ChzzkCampaignFeed(TTVDropsBaseFeed):
         Returns:
             str: The URL for the feed item.
         """
-        return reverse("chzzk:campaign_detail", args=[item.pk])
+        return reverse("chzzk:campaign_detail", args=[item.campaign_no])
+
+    def item_guid(self, item: models.ChzzkCampaign) -> str:
+        """Keep existing feed identifiers stable after fixing detail links.
+
+        Returns:
+            str: The existing identifier based on the database primary key.
+        """
+        return self._feed_id_url(reverse("chzzk:campaign_detail", args=[item.pk]))
 
     def item_pubdate(self, item: models.ChzzkCampaign) -> datetime.datetime:
         """Return the publication date of the feed item, which is the campaign start date.

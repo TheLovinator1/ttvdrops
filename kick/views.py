@@ -13,6 +13,7 @@ from django.core.paginator import PageNotAnInteger
 from django.core.paginator import Paginator
 from django.db.models import Count
 from django.db.models import Max
+from django.db.models import Prefetch
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import render
@@ -32,12 +33,16 @@ from core.seo import build_image_object
 from core.seo import build_meta_description
 from core.seo import truncate_title
 from core.tabs import get_selected_tab
+from facepunch.links import recent_captures
+from facepunch.models import FacepunchSnapshot
 from kick.models import KickCategory
 from kick.models import KickDropCampaign
 from kick.models import KickOrganization
+from kick.models import KickReward
 
 if TYPE_CHECKING:
     import datetime
+    from typing import TypedDict
 
     from django.core.paginator import Page
     from django.db.models import QuerySet
@@ -46,7 +51,14 @@ if TYPE_CHECKING:
 
     from core.seo import SeoMeta
     from kick.models import KickChannel
-    from kick.models import KickReward
+
+    class _DashboardGame(TypedDict):
+        name: str
+        image: str
+        kick_id: int | None
+        campaigns: list[dict[str, object]]
+        organizations: list[KickOrganization]
+
 
 logger: logging.Logger = logging.getLogger("ttvdrops.kick.views")
 
@@ -491,11 +503,14 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         KickDropCampaign.objects
         .filter(starts_at__lte=now, ends_at__gte=now, is_fully_imported=True)
         .select_related("organization", "category")
-        .prefetch_related("channels__user", "rewards")
+        .prefetch_related(
+            "channels__user",
+            Prefetch("rewards", queryset=KickReward.with_facepunch_video()),
+        )
         .order_by("-starts_at")
     )
 
-    kick_campaigns_by_game: OrderedDict[str, dict[str, object]] = OrderedDict()
+    kick_campaigns_by_game: OrderedDict[str, _DashboardGame] = OrderedDict()
     for campaign in active_campaigns:
         if campaign.category is None:
             game_key = "unknown"
@@ -627,7 +642,9 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too
         KickDropCampaign.objects
         .filter(is_fully_imported=True)
         .select_related("organization", "category")
-        .prefetch_related("rewards")
+        .prefetch_related(
+            Prefetch("rewards", queryset=KickReward.with_facepunch_video()),
+        )
         .order_by("-starts_at")
     )
 
@@ -792,7 +809,26 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         campaign: KickDropCampaign = (
             KickDropCampaign.objects
             .select_related("organization", "category")
-            .prefetch_related("channels__user", "rewards__category")
+            .prefetch_related(
+                "channels__user",
+                Prefetch(
+                    "rewards",
+                    queryset=KickReward
+                    .with_facepunch_video()
+                    .select_related("category")
+                    .order_by("required_units", "pk")
+                    .prefetch_related(
+                        Prefetch(
+                            "facepunch_snapshots",
+                            queryset=FacepunchSnapshot.objects.only(
+                                "pk",
+                                "captured_at",
+                            )[:1],
+                            to_attr="latest_facepunch",
+                        ),
+                    ),
+                ),
+            )
             .get(kick_id=kick_id)
         )
     except KickDropCampaign.DoesNotExist as exc:
@@ -800,10 +836,8 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         raise Http404(msg) from exc
 
     now: datetime.datetime = timezone.now()
-    rewards: list[KickReward] = list(
-        campaign.rewards.order_by("required_units").select_related("category"),  # type: ignore[union-attr]
-    )
-    channels: list[KickChannel] = list(campaign.channels.select_related("user"))
+    rewards: list[KickReward] = list(campaign.rewards.all())
+    channels: list[KickChannel] = list(campaign.channels.all())
     channels_pagination = paginate(
         request,
         channels,
@@ -1044,6 +1078,10 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         "kick/campaign_detail.html",
         {
             "campaign": campaign,
+            "facepunch_snapshots": recent_captures(
+                campaign.facepunch_snapshots,
+                rewards,
+            ),
             "rewards": rewards,
             "channels": channels,
             "channels_pagination": channels_pagination,
@@ -1235,7 +1273,10 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
         KickDropCampaign.objects
         .filter(category=category)
         .select_related("organization")
-        .prefetch_related("channels__user", "rewards")
+        .prefetch_related(
+            "channels__user",
+            Prefetch("rewards", queryset=KickReward.with_facepunch_video()),
+        )
         .order_by("-starts_at"),
     )
 
@@ -1279,10 +1320,11 @@ def category_detail_view(  # ruff:ignore[too-many-locals]
                 continue
             seen_reward_ids.add(reward.kick_id)
             reward_image: str = reward.image_best_url
-            if not reward_image:
+            if not reward_image and not reward.facepunch_video:
                 continue
             gallery_items.append({
                 "image_url": reward_image,
+                "video": reward.facepunch_video or "",
                 "title": reward.name,
                 "kind": reward.in_app_reward_type_label or "Reward",
                 "url": (
@@ -1567,7 +1609,10 @@ def organization_detail_view(  # ruff:ignore[too-many-locals]
         KickDropCampaign.objects
         .filter(organization=org)
         .select_related("category")
-        .prefetch_related("rewards", "channels__user")
+        .prefetch_related(
+            Prefetch("rewards", queryset=KickReward.with_facepunch_video()),
+            "channels__user",
+        )
         .order_by("-starts_at"),
     )
     campaigns_pagination = paginate(

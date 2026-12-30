@@ -1,11 +1,13 @@
-import io
 import json
 import os
 import shutil
 import subprocess  # ruff:ignore[suspicious-subprocess-import]
 from compression import zstd
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from tempfile import TemporaryFile
 from typing import TYPE_CHECKING
 from typing import Protocol
 
@@ -14,10 +16,16 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from django.db import connection as django_connection
+from django.db import transaction
 from django.utils import timezone
+from psycopg import sql
+
+from core.cache import bump_version
 
 if TYPE_CHECKING:
     from argparse import ArgumentParser
+    from collections.abc import Generator
+    from collections.abc import Iterator
 
 
 class SupportsStr(Protocol):
@@ -30,13 +38,14 @@ DATASET_TABLE_PREFIXES: tuple[str, ...] = (
     "twitch_",
     "kick_",
     "chzzk_",
+    "facepunch_",
 )
 
 
 class Command(BaseCommand):
-    """Create a compressed SQL dump of the public dataset tables."""
+    """Create compressed SQL and JSON copies of the public dataset tables."""
 
-    help = "Create a compressed SQL dump of the public dataset tables."
+    help = "Back up public dataset tables as compressed SQL and JSON."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         """Define arguments for the backup command."""
@@ -52,27 +61,24 @@ class Command(BaseCommand):
         )
 
     def handle(self, **options: str) -> None:
-        """Run the backup command and write a zstd SQL dump.
+        """Create a matching set of zstd-compressed backups.
 
         Args:
             **options: Command-line options for output directory and filename prefix.
 
         Raises:
-            CommandError: When the database connection fails or pg_dump is not available.
+            CommandError: When the database cannot be backed up.
         """
         output_dir: Path = Path(options["output_dir"]).expanduser()
         prefix: str = str(options["prefix"]).strip() or "ttvdrops"
+        if Path(prefix).name != prefix:
+            msg = "The backup prefix must be a filename, without directories."
+            raise CommandError(msg)
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        # Use Django's database connection to ensure we connect to the test DB during tests
-        django_connection.ensure_connection()
-        connection = django_connection.connection
-        if connection is None:
-            msg = "Database connection could not be established."
+        if django_connection.vendor != "postgresql":
+            msg = f"Unsupported database backend: {django_connection.vendor}"
             raise CommandError(msg)
-
-        timestamp: str = timezone.localtime(timezone.now()).strftime("%Y%m%d-%H%M%S")
-        output_path: Path = output_dir / f"{prefix}-{timestamp}.sql.zst"
 
         allowed_tables = _get_dataset_tables()
         if not allowed_tables:
@@ -81,14 +87,25 @@ class Command(BaseCommand):
             )
             return
 
-        if django_connection.vendor == "postgresql":
-            _write_postgres_dump(output_path, allowed_tables)
-        else:
-            msg = f"Unsupported database backend: {django_connection.vendor}"
-            raise CommandError(msg)
+        stamp = f"{prefix}-{timezone.localtime():%Y%m%d-%H%M%S}"
+        output_path = output_dir / f"{stamp}.sql.zst"
+        json_path = output_dir / f"{stamp}.json.zst"
 
-        json_path: Path = output_dir / f"{prefix}-{timestamp}.json.zst"
-        _write_json_dump(json_path, allowed_tables)
+        # Only publish completed database exports on /datasets/.
+        with TemporaryDirectory(dir=output_dir) as temporary:
+            staging = Path(temporary)
+            with _database_snapshot() as snapshot:
+                _write_postgres_dump(
+                    staging / output_path.name,
+                    allowed_tables,
+                    snapshot=snapshot,
+                )
+                _write_json_dump(staging / json_path.name, allowed_tables)
+            (staging / json_path.name).replace(json_path)
+            (staging / output_path.name).replace(output_path)
+
+        if output_dir.resolve() == (settings.DATA_DIR / "datasets").resolve():
+            bump_version("datasets")
 
         created_at: datetime = datetime.fromtimestamp(
             output_path.stat().st_mtime,
@@ -101,6 +118,23 @@ class Command(BaseCommand):
         )
         self.stdout.write(self.style.SUCCESS(f"JSON backup created: {json_path}"))
         self.stdout.write(self.style.SUCCESS(f"Included tables: {len(allowed_tables)}"))
+
+
+@contextmanager
+def _database_snapshot() -> Generator[str | None]:
+    """Let pg_dump and the JSON export see the same committed data.
+
+    Yields:
+        The exported snapshot ID, or None inside a caller-managed transaction.
+    """
+    if django_connection.in_atomic_block:
+        # An existing transaction may have already queried or changed the database.
+        yield None
+        return
+    with transaction.atomic(), django_connection.cursor() as cursor:
+        cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        cursor.execute("SELECT pg_export_snapshot()")
+        yield cursor.fetchone()[0]
 
 
 def _get_pghistory_tables() -> set[str]:
@@ -142,25 +176,32 @@ def _get_allowed_tables(prefix: str) -> list[str]:
     """
     with django_connection.cursor() as cursor:
         cursor.execute(
-            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE %s ORDER BY tablename",
-            [f"{prefix}%"],
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND starts_with(tablename, %s) ORDER BY tablename",
+            [prefix],
         )
         return [row[0] for row in cursor.fetchall()]
 
 
-def _write_postgres_dump(output_path: Path, tables: list[str]) -> None:
+def _write_postgres_dump(
+    output_path: Path,
+    tables: list[str],
+    *,
+    snapshot: str | None = None,
+) -> None:
     """Write a PostgreSQL dump using pg_dump into a zstd-compressed file.
 
     Args:
         output_path: Destination path for the zstd file.
         tables: Table names to include.
+        snapshot: Optional PostgreSQL snapshot shared with the JSON dump.
 
     Raises:
-        CommandError: When pg_dump fails or is not found.
+        CommandError: When the PostgreSQL client tools fail or are missing.
     """
     pg_dump_path = shutil.which("pg_dump")
-    if not pg_dump_path:
-        msg = "pg_dump was not found. Install PostgreSQL client tools and retry."
+    pg_restore_path = shutil.which("pg_restore")
+    if not pg_dump_path or not pg_restore_path:
+        msg = "Install the PostgreSQL client tools (pg_dump and pg_restore) and retry."
         raise CommandError(msg)
 
     settings_dict = django_connection.settings_dict
@@ -171,11 +212,9 @@ def _write_postgres_dump(output_path: Path, tables: list[str]) -> None:
 
     cmd = [
         pg_dump_path,
-        "--format=plain",
-        "--no-owner",
+        "--format=custom",
+        "--compress=1",
         "--no-privileges",
-        "--clean",
-        "--if-exists",
         "--column-inserts",
         "--quote-all-identifiers",
         "--encoding=UTF8",
@@ -193,35 +232,78 @@ def _write_postgres_dump(output_path: Path, tables: list[str]) -> None:
         cmd.extend(["--port", str(port)])
     if user:
         cmd.extend(["--username", str(user)])
+    if snapshot:
+        cmd.extend(["--snapshot", snapshot])
 
     for table in tables:
         cmd.extend(["-t", f"public.{table}"])
 
-    process = subprocess.Popen(  # ruff:ignore[subprocess-without-shell-equals-true]
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env=env,
-    )
-    if process.stdout is None or process.stderr is None:
-        process.kill()
-        msg = "Failed to start pg_dump process."
-        raise CommandError(msg)
+    with TemporaryDirectory(dir=output_path.parent) as temp:
+        archive = Path(temp) / "dataset.dump"
+        catalog = Path(temp) / "dataset.list"
+        try:
+            subprocess.run(  # ruff:ignore[subprocess-without-shell-equals-true]
+                [*cmd, "--file", str(archive)],
+                env=env,
+                check=True,
+                capture_output=True,
+            )
+            listing = subprocess.run(  # ruff:ignore[subprocess-without-shell-equals-true]
+                [pg_restore_path, "--list", str(archive)],
+                check=True,
+                capture_output=True,
+            ).stdout
+        except subprocess.CalledProcessError as exc:
+            msg = exc.stderr.decode(errors="replace").strip()
+            raise CommandError(msg) from exc
 
-    if process.stdout is None or process.stderr is None:
-        process.kill()
-        msg = "pg_dump process did not provide stdout or stderr."
-        raise CommandError(msg)
+        # A table-only dump includes Django's history triggers but omits their
+        # functions and event tables. Filter the catalog, never the captured HTML.
+        catalog.write_bytes(
+            b"".join(
+                line
+                for line in listing.splitlines(keepends=True)
+                if not (b" TRIGGER " in line and b"pgtrigger_" in line)
+            ),
+        )
+        _render_sql(pg_restore_path, archive, catalog, output_path)
 
-    with output_path.open("wb") as raw_handle, zstd.open(raw_handle, "w") as compressed:
-        for chunk in iter(lambda: process.stdout.read(64 * 1024), b""):  # pyright: ignore[reportOptionalMemberAccess]
-            compressed.write(chunk)
 
-    stderr_output = process.stderr.read().decode("utf-8", errors="replace")
-    return_code = process.wait()
-    if return_code != 0:
-        msg = f"pg_dump failed with exit code {return_code}: {stderr_output.strip()}"
-        raise CommandError(msg)
+def _render_sql(
+    pg_restore: str,
+    archive: Path,
+    catalog: Path,
+    output_path: Path,
+) -> None:
+    cmd = [
+        pg_restore,
+        "--clean",
+        "--if-exists",
+        "--no-owner",
+        "--no-privileges",
+        "--use-list",
+        str(catalog),
+        "--file=-",
+        str(archive),
+    ]
+    with (
+        TemporaryFile() as errors,
+        subprocess.Popen(  # ruff:ignore[subprocess-without-shell-equals-true]
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+        ) as process,
+        zstd.open(output_path, "wb") as compressed,
+    ):
+        if process.stdout is None:
+            process.kill()
+            msg = "pg_restore did not open an output stream."
+            raise CommandError(msg)
+        shutil.copyfileobj(process.stdout, compressed)
+        if process.wait():
+            errors.seek(0)
+            msg = errors.read().decode(errors="replace").strip()
+            raise CommandError(msg)
 
 
 def _json_default(value: bytes | SupportsStr) -> str:
@@ -238,6 +320,22 @@ def _json_default(value: bytes | SupportsStr) -> str:
     return str(value)
 
 
+def _json_records(table: str) -> Iterator[dict]:
+    # Avoid loading the entire dataset into memory, especially captured pages.
+    with django_connection.chunked_cursor() as cursor:
+        cursor.execute(
+            sql.SQL("SELECT * FROM {}").format(sql.Identifier("public", table)),
+        )
+        columns = [col[0] for col in cursor.description]
+        while rows := cursor.fetchmany(20 if table == "facepunch_snapshot" else 500):
+            for row in rows:
+                record = dict(zip(columns, row, strict=True))
+                if table == "facepunch_snapshot" and isinstance(record["content"], str):
+                    # The raw PostgreSQL cursor returns JSONB as text.
+                    record["content"] = json.loads(record["content"])
+                yield record
+
+
 def _write_json_dump(output_path: Path, tables: list[str]) -> None:
     """Write a JSON dump of all tables into a zstd-compressed file.
 
@@ -245,17 +343,15 @@ def _write_json_dump(output_path: Path, tables: list[str]) -> None:
         output_path: Destination path for the zstd file.
         tables: Table names to include.
     """
-    data: dict[str, list[dict]] = {}
-    with django_connection.cursor() as cursor:
-        for table in tables:
-            cursor.execute(f'SELECT * FROM "{table}"')  # ruff:ignore[suspicious-sql-string-construction]
-            columns: list[str] = [col[0] for col in cursor.description]
-            rows = cursor.fetchall()
-            data[table] = [dict(zip(columns, row, strict=False)) for row in rows]
-
-    with (
-        output_path.open("wb") as raw_handle,
-        zstd.open(raw_handle, "w") as compressed,
-        io.TextIOWrapper(compressed, encoding="utf-8") as handle,
-    ):
-        json.dump(data, handle, default=_json_default)
+    with zstd.open(output_path, "wt", encoding="utf-8") as handle:
+        handle.write("{")
+        for index, table in enumerate(tables):
+            if index:
+                handle.write(",")
+            handle.write(json.dumps(table) + ":[")
+            for position, record in enumerate(_json_records(table)):
+                if position:
+                    handle.write(",")
+                handle.write(json.dumps(record, default=_json_default))
+            handle.write("]")
+        handle.write("}")

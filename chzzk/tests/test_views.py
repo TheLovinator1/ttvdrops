@@ -410,6 +410,9 @@ class ChzzkDashboardViewTests(TestCase):
             raw_json_v2={"foo": "bar"},
         )
 
+        limited = self.client.get(reverse("chzzk:campaign_feed"), {"limit": 1})
+        assert included_v2.title not in limited.content.decode()
+
         response: _MonkeyPatchedWSGIResponse = self.client.get(
             reverse("chzzk:campaign_feed"),
         )
@@ -439,6 +442,22 @@ class ChzzkDashboardViewTests(TestCase):
             source_api="unit-test",
             raw_json_v1={"foo": "bar"},
         )
+        testing: ChzzkCampaign = ChzzkCampaign.objects.create(
+            campaign_no=549,
+            title="Testing campaign",
+            description="Hidden from feeds",
+            category_type="game",
+            category_id="1",
+            category_value="TestGame",
+            service_id="chzzk",
+            state="TESTING",
+            start_date=now,
+            end_date=now + timedelta(days=1),
+            has_ios_based_reward=False,
+            drops_campaign_not_started=False,
+            source_api="unit-test",
+            raw_json_v1={"foo": "bar"},
+        )
 
         for url_name in (
             "chzzk:campaign_feed",
@@ -447,9 +466,12 @@ class ChzzkDashboardViewTests(TestCase):
         ):
             response: _MonkeyPatchedWSGIResponse = self.client.get(
                 reverse(url_name),
+                {"limit": 1},
             )
             assert response.status_code == 200, url_name
             content: str = response.content.decode()
+            assert testing.title not in content
+            assert campaign.title in content
 
             guids: list[str] = re.findall(r"<guid[^>]*>([^<]+)</guid>", content)
             assert guids, f"Expected GUIDs in {url_name}"
@@ -467,6 +489,9 @@ class ChzzkDashboardViewTests(TestCase):
             assert all(link.startswith("https://ttvdrops.org/") for link in links), (
                 f"Expected new-domain links in {url_name}, got: {links}"
             )
+            detail_url = reverse("chzzk:campaign_detail", args=[campaign.campaign_no])
+            assert f"https://ttvdrops.org{detail_url}" in links
+            assert self.client.get(detail_url).status_code == 200
 
 
 class ChzzkCategoryViewTests(TestCase):

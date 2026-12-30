@@ -145,7 +145,7 @@ class ChzzkCampaign(models.Model):
         """
         names: list[str] = []
         seen: set[str] = set()
-        for reward in self.rewards.all():  # pyright: ignore[reportAttributeAccessIssue]
+        for reward in self.rewards.all():
             name: str = " ".join((reward.title or "").split())
             key: str = name.casefold()
             if not name or key in seen:

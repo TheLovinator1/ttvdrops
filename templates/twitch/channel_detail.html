@@ -124,8 +124,8 @@
                                 <td>
                                     {% if campaign.time_based_drops.all %}
                                         {% for benefit in campaign.sorted_benefits %}
-                                            {% if benefit.image_best_url or benefit.image_asset_url %}
-                                                {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
+                                            {% if benefit.image_best_url or benefit.image_asset_url or benefit.facepunch_video %}
+                                                {% reward_art benefit.image_best_url|default:benefit.image_asset_url benefit.facepunch_video alt=benefit.name width=20 height=20 %}
                                             {% endif %}
                                             <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
                                         {% endfor %}
@@ -172,8 +172,8 @@
                                 <td>
                                     {% if campaign.time_based_drops.all %}
                                         {% for benefit in campaign.sorted_benefits %}
-                                            {% if benefit.image_best_url or benefit.image_asset_url %}
-                                                {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
+                                            {% if benefit.image_best_url or benefit.image_asset_url or benefit.facepunch_video %}
+                                                {% reward_art benefit.image_best_url|default:benefit.image_asset_url benefit.facepunch_video alt=benefit.name width=20 height=20 %}
                                             {% endif %}
                                             <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
                                         {% endfor %}
@@ -220,8 +220,8 @@
                                 <td>
                                     {% if campaign.time_based_drops.all %}
                                         {% for benefit in campaign.sorted_benefits %}
-                                            {% if benefit.image_best_url or benefit.image_asset_url %}
-                                                {% picture benefit.image_best_url|default:benefit.image_asset_url alt=benefit.name width=20 height=20 %}
+                                            {% if benefit.image_best_url or benefit.image_asset_url or benefit.facepunch_video %}
+                                                {% reward_art benefit.image_best_url|default:benefit.image_asset_url benefit.facepunch_video alt=benefit.name width=20 height=20 %}
                                             {% endif %}
                                             <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">{{ benefit.name }}</a>{% if not forloop.last %},{% endif %}
                                         {% endfor %}

@@ -6,6 +6,7 @@
     - API docs: https://ttvdrops.org/api/v1/docs/
     - MCP server: https://ttvdrops.org/mcp
     - MCP docs: https://ttvdrops.org/docs/mcp/
+    - RSS docs: https://ttvdrops.org/docs/rss/
     - Datasets: https://ttvdrops.org/datasets/
 -->
 <!DOCTYPE html>
@@ -47,7 +48,6 @@
         {% include "includes/meta_tags.html" %}
         {% discord_component_embed %}
         <!-- Feed discovery links -->
-        <!-- Read {% url 'core:docs_rss' %} for more details on available feeds -->
         <link rel="alternate"
               type="application/rss+xml"
               title="All campaigns (RSS)"
@@ -132,7 +132,6 @@
               type="application/atom+xml"
               title="All Kick organizations (Discord-flavored)"
               href="{% url 'kick:organization_feed_discord' %}" />
-        <!-- Read {% url 'core:docs_mcp' %} for MCP server documentation -->
         <link rel="alternate"
               type="application/json"
               title="TTVDrops MCP server card"
@@ -271,7 +270,7 @@
                 height: 100%;
             }
 
-            .reward-tile-media img {
+            .reward-tile-media :is(img, video) {
                 display: block;
                 width: 100%;
                 height: 100%;
@@ -424,7 +423,7 @@
                 background-color: color-mix(in srgb, Canvas 92%, CanvasText 8%);
             }
 
-            .dashboard-reward img {
+            .dashboard-reward :is(img, video) {
                 flex: 0 0 auto;
                 width: 32px;
                 height: 32px;
@@ -612,7 +611,7 @@
                 flex: none;
             }
 
-            .benefit-detail-art img {
+            .benefit-detail-art :is(img, video) {
                 display: block;
                 width: clamp(4.5rem, 19vw, 10rem);
                 height: auto;
@@ -1101,7 +1100,7 @@
                 border-color: color-mix(in srgb, CanvasText 30%, transparent 70%);
             }
 
-            .overview-reward-card img {
+            .overview-reward-card :is(img, video) {
                 width: 160px;
                 height: 140px;
                 max-width: 100%;
@@ -1126,6 +1125,10 @@
                 .overview-row {
                     grid-template-columns: minmax(0, 1fr);
                     gap: 0.35rem;
+                }
+
+                .overview-reward-grid:has(video[data-reward-video]) {
+                    grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
                 }
             }
 
@@ -1801,12 +1804,14 @@
 
             .dataset-list {
                 display: grid;
+                grid-template-columns: minmax(0, 1fr);
                 gap: 0.4rem;
             }
 
             .dataset-row {
                 display: flex;
                 flex-wrap: wrap;
+                overflow-wrap: anywhere;
                 align-items: center;
                 gap: 0.3rem 0.75rem;
                 padding: 0.45rem 0.65rem;
@@ -1821,6 +1826,7 @@
 
             .dataset-updated {
                 margin-left: auto;
+                text-wrap: balance;
                 color: color-mix(in srgb, CanvasText 65%, transparent 35%);
             }
 
@@ -2070,7 +2076,7 @@
                 line-height: 0;
             }
 
-            .benefit-media img {
+            .benefit-media :is(img, video) {
                 display: block;
                 width: 112px;
                 height: 112px;
@@ -2206,7 +2212,7 @@
                 background-color: color-mix(in srgb, Canvas 90%, CanvasText 10%);
             }
 
-            .image-gallery-media img {
+            .image-gallery-media :is(img, video) {
                 display: block;
                 width: 100%;
                 height: 100%;
@@ -2846,6 +2852,7 @@
                             if (window.applyLocalTimezones) {
                                 window.applyLocalTimezones(target);
                             }
+                            window.observeRewardVideos?.(target);
                             const fetchedNextLink = nextNav?.querySelector('a[rel="next"]');
                             if (nextNav?.dataset.infiniteScrollEnd) {
                                 nav.dataset.infiniteScrollEnd = nextNav.dataset.infiniteScrollEnd;
@@ -2914,6 +2921,7 @@
                 }
             });
         </script>
+        <script src="{% static 'facepunch/reward-videos.js' %}" defer></script>
         {% block extra_scripts %}
         {% endblock extra_scripts %}
     </body>

@@ -152,6 +152,7 @@ INSTALLED_APPS: list[str] = [
     # Internal apps
     "chzzk.apps.ChzzkConfig",
     "core.apps.CoreConfig",
+    "facepunch.apps.FacepunchConfig",
     "kick.apps.KickConfig",
     "twitch.apps.TwitchConfig",
     "youtube.apps.YoutubeConfig",
@@ -299,10 +300,30 @@ CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
     "chzzk.tasks.import_chzzk_campaign_task": {"queue": "imports"},
     "chzzk.tasks.download_all_chzzk_images": {"queue": "image-downloads"},
     "core.tasks.submit_indexnow_task": {"queue": "default"},
+    "facepunch.tasks.capture_facepunch": {"queue": "api-fetches"},
+    "facepunch.tasks.relink_facepunch": {"queue": "default"},
     "core.tasks.publish_bluesky_post": {"queue": "default"},
 }
 
 CELERY_BEAT_SCHEDULE: dict[str, Any] = {
+    # Stagger the two sites and expire stale polls during worker downtime.
+    "capture-facepunch-kick": {
+        "task": "facepunch.tasks.capture_facepunch",
+        "schedule": crontab(minute=6),
+        "kwargs": {"platform": "kick"},
+        "options": {"queue": "api-fetches", "expires": 1800},
+    },
+    "capture-facepunch-twitch": {
+        "task": "facepunch.tasks.capture_facepunch",
+        "schedule": crontab(minute=11),
+        "kwargs": {"platform": "twitch"},
+        "options": {"queue": "api-fetches", "expires": 1800},
+    },
+    "relink-facepunch": {
+        "task": "facepunch.tasks.relink_facepunch",
+        "schedule": crontab(minute=21, hour="*/6"),
+        "options": {"queue": "default"},
+    },
     # Scan for new Twitch JSON drops every 10 seconds.
     "scan-pending-twitch-files": {
         "task": "twitch.tasks.scan_pending_twitch_files",

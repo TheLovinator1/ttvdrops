@@ -14,8 +14,16 @@ if TYPE_CHECKING:
     from twitch.models import Game
 
 
+def _restore_migrations() -> None:
+    # Rolling back Twitch also rolls back dependent apps, including Facepunch.
+    executor = MigrationExecutor(connection)
+    executor.migrate(executor.loader.graph.leaf_nodes())
+
+
 @pytest.mark.django_db(transaction=True)
-def test_0021_backfills_allowed_campaign_count() -> None:  # ruff:ignore[too-many-locals]
+def test_0021_backfills_allowed_campaign_count(  # ruff:ignore[too-many-locals]
+    request: pytest.FixtureRequest,
+) -> None:
     """Migration 0021 should backfill cached allowed campaign counts."""
     migrate_from: list[tuple[str, str]] = [
         ("twitch", "0020_rewardcampaign_tw_reward_ends_starts_idx"),
@@ -24,41 +32,42 @@ def test_0021_backfills_allowed_campaign_count() -> None:  # ruff:ignore[too-man
         ("twitch", "0021_channel_allowed_campaign_count_cache"),
     ]
 
+    request.addfinalizer(_restore_migrations)
     executor = MigrationExecutor(connection)
     executor.migrate(migrate_from)
     old_apps: StateApps = executor.loader.project_state(migrate_from).apps
 
-    Game: type[Game] = old_apps.get_model("twitch", "Game")
-    Channel: type[Channel] = old_apps.get_model("twitch", "Channel")
-    DropCampaign: type[DropCampaign] = old_apps.get_model("twitch", "DropCampaign")
+    old_game: type[Game] = old_apps.get_model("twitch", "Game")
+    old_channel: type[Channel] = old_apps.get_model("twitch", "Channel")
+    old_campaign: type[DropCampaign] = old_apps.get_model("twitch", "DropCampaign")
 
-    game = Game.objects.create(
+    game = old_game.objects.create(
         twitch_id="migration_backfill_game",
         name="Migration Backfill Game",
         display_name="Migration Backfill Game",
     )
-    channel1 = Channel.objects.create(
+    channel1 = old_channel.objects.create(
         twitch_id="migration_backfill_channel_1",
         name="migrationbackfillchannel1",
         display_name="Migration Backfill Channel 1",
     )
-    channel2 = Channel.objects.create(
+    channel2 = old_channel.objects.create(
         twitch_id="migration_backfill_channel_2",
         name="migrationbackfillchannel2",
         display_name="Migration Backfill Channel 2",
     )
-    _channel3 = Channel.objects.create(
+    _channel3 = old_channel.objects.create(
         twitch_id="migration_backfill_channel_3",
         name="migrationbackfillchannel3",
         display_name="Migration Backfill Channel 3",
     )
-    campaign1 = DropCampaign.objects.create(
+    campaign1 = old_campaign.objects.create(
         twitch_id="migration_backfill_campaign_1",
         name="Migration Backfill Campaign 1",
         game=game,
         operation_names=["DropCampaignDetails"],
     )
-    campaign2 = DropCampaign.objects.create(
+    campaign2 = old_campaign.objects.create(
         twitch_id="migration_backfill_campaign_2",
         name="Migration Backfill Campaign 2",
         game=game,
@@ -83,11 +92,3 @@ def test_0021_backfills_allowed_campaign_count() -> None:  # ruff:ignore[too-man
         "migration_backfill_channel_2": 1,
         "migration_backfill_channel_3": 0,
     }
-
-    # Restore database to the latest migration so subsequent tests don't
-    # encounter missing columns.
-    executor = MigrationExecutor(connection)
-    latest: list[tuple[str, str]] = [
-        node for node in executor.loader.graph.leaf_nodes() if node[0] == "twitch"
-    ]
-    executor.migrate(latest)

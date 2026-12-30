@@ -67,13 +67,13 @@
                             {% with benefit=reward_data.benefit %}
                                 <div class="reward-tile">
                                     <span class="reward-tile-media">
-                                        {% if benefit.image_best_url %}
+                                        {% if benefit.image_best_url or benefit.facepunch_video %}
                                             <a class="reward-tile-image-link"
                                                href="{{ reward_data.url }}"
                                                title="{{ benefit.name }}"
                                                aria-hidden="true"
                                                tabindex="-1">
-                                                {% picture benefit.image_best_url alt="Reward artwork for "|add:benefit.name width=164 height=164 %}
+                                                {% reward_art benefit.image_best_url benefit.facepunch_video alt="Reward artwork for "|add:benefit.name width=164 height=164 %}
                                             </a>
                                         {% endif %}
                                         {% if reward_data.watch_minutes %}

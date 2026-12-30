@@ -918,6 +918,7 @@ class SunkwiBotDropRewardSchema(BaseModel):
     name: str
     image_url: str = Field(alias="imageUrl")
     claim_limit: int | None = Field(default=None, alias="claimLimit")
+    distribution_type: str | None = Field(default=None, alias="distributionType")
     is_ios_available: bool | None = Field(default=None, alias="isIosAvailable")
     kind: str | None = None
     game: SunkwiBotDropGameSchema | None = None

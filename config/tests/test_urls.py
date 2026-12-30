@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 import pytest
 from django.conf import settings
 from django.test.utils import override_settings
+from django.urls import clear_url_caches
 from django.urls import resolve
 from django.urls import reverse
 
@@ -11,6 +12,7 @@ from config.urls import urlpatterns
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from pathlib import Path
     from types import ModuleType
 
     from django.test import Client
@@ -122,10 +124,25 @@ def test_app_url_inclusion() -> None:
     assert any("youtube.urls" in str(pattern) for pattern in urlpatterns)
 
 
-def test_media_serving_in_development() -> None:
-    """Test that media URLs are served in development mode."""
-    if settings.DEBUG:
-        assert any("MEDIA_URL" in str(pattern) for pattern in urlpatterns)
+def test_media_serving_in_development(client: Client, tmp_path: Path) -> None:
+    """Local directory links work with the same media paths used by nginx."""
+    media = tmp_path / "media"
+    videos = media / "facepunch" / "media"
+    videos.mkdir(parents=True)
+    (videos / "hammer.mp4").write_bytes(b"saved video")
+    urls = importlib.import_module("config.urls")
+    try:
+        with override_settings(DEBUG=True, MEDIA_ROOT=media):
+            importlib.reload(urls)
+            clear_url_caches()
+            assert b"facepunch/" in client.get("/media/").content
+            assert b"hammer.mp4" in client.get("/media/facepunch/media/").content
+            response = client.get("/media/facepunch/media/hammer.mp4")
+            assert response["Content-Type"] == "video/mp4"
+            assert b"".join(response) == b"saved video"
+    finally:
+        importlib.reload(urls)
+        clear_url_caches()
 
 
 def test_debug_toolbar_urls() -> None:

@@ -14,6 +14,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from collections.abc import Sequence
 
+    from django.db.models import Model
+    from django.db.models import QuerySet
     from django.http import HttpRequest
 
 T = TypeVar("T")
@@ -30,16 +32,16 @@ class PaginationContext[T]:
 
 def paginate[T](
     request: HttpRequest,
-    items: Sequence[T],
+    items: Sequence[T] | QuerySet[Model, T],
     *,
     param: str = "page",
     per_page: int = 25,
 ) -> PaginationContext[T]:
-    """Paginate an in-memory sequence using a named query parameter.
+    """Paginate a sequence or queryset using a named query parameter.
 
     Args:
         request: The current HTTP request, used to preserve existing query params.
-        items: The sequence to split into pages.
+        items: The sequence or queryset to split into pages.
         param: Query parameter holding the requested page number.
         per_page: Maximum number of items to show on one page.
 

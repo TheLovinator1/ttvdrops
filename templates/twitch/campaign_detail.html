@@ -46,11 +46,7 @@
                         {% if time_left_badge %}
                             <span>·</span>
                             <span class="time-left-badge{% if time_left_badge_class %} {{ time_left_badge_class }}{% endif %}"
-                                  {% if campaign.start_at and campaign.end_at %}
-                                      data-countdown-label
-                                      data-countdown-start="{{ campaign.start_at|date:'c' }}"
-                                      data-countdown-end="{{ campaign.end_at|date:'c' }}"
-                                  {% endif %}>{{ time_left_badge }}</span>
+                                  {% if campaign.start_at and campaign.end_at %} data-countdown-label data-countdown-start="{{ campaign.start_at|date:'c' }}" data-countdown-end="{{ campaign.end_at|date:'c' }}" {% endif %}>{{ time_left_badge }}</span>
                         {% endif %}
                         <span>·</span>
                         <span>
@@ -204,26 +200,7 @@
              role="tabpanel"
              aria-labelledby="campaign-tab"
              {% if selected_tab != "campaign" %}hidden{% endif %}>
-            <section class="campaign-overview" aria-label="Campaign summary">
-                <div class="overview-row">
-                    <h2 class="overview-label">Summary</h2>
-                    <div class="overview-value">
-                        {% if campaign.description %}
-                            <p class="overview-campaign-summary">{{ campaign.description_with_links|linebreaksbr }}</p>
-                        {% else %}
-                            <p><em>No summary.</em></p>
-                        {% endif %}
-                    </div>
-                </div>
-                {% if campaign.allow_is_enabled and allowed_channels|length == 1 %}
-                    <div class="overview-row" id="allowed-channels">
-                        <h2 class="overview-label">Allowed channel</h2>
-                        <div class="overview-value">
-                            <p><a href="{% url 'twitch:channel_detail' allowed_channels.0.twitch_id %}">{{ allowed_channels.0.names_display }}</a></p>
-                        </div>
-                    </div>
-                {% endif %}
-            </section>
+            {% include "twitch/includes/campaign_summary.html" with campaign=campaign facepunch_snapshots=facepunch_snapshots allowed_channels=allowed_channels only %}
             <section class="campaign-overview" aria-labelledby="campaign-rewards-heading">
                 <div class="overview-row">
                     <h2 id="campaign-rewards-heading" class="overview-label">Rewards</h2>
@@ -280,7 +257,7 @@
                                href="{{ item.url }}"
                                title="{{ item.kind }}: {{ item.title }}">
                                 <div class="image-gallery-media">
-                                    {% picture item.image_url alt=item.alt_text|default:item.title width=200 height=200 %}
+                                    {% reward_art item.image_url item.video alt=item.alt_text|default:item.title width=200 height=200 %}
                                 </div>
                                 <div class="image-gallery-caption">
                                     <span class="image-gallery-kind">{{ item.kind }}</span>
@@ -335,7 +312,9 @@
                         {% endif %}
                         {% if campaign.version %}
                             <dt>Source version</dt>
-                            <dd>{{ campaign.version }}</dd>
+                            <dd>
+                                {{ campaign.version }}
+                            </dd>
                         {% endif %}
                     </dl>
                 {% endif %}

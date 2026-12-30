@@ -1941,11 +1941,12 @@ class NewDropsFormatTests(TestCase):
                         "rewards": [
                             {
                                 "claimLimit": 1,
+                                "distributionType": "DIRECT_ENTITLEMENT",
                                 "game": {"id": "27471", "name": "Minecraft"},
                                 "id": "benefit-new-1",
                                 "imageUrl": "https://example.com/benefit.png",
                                 "isIosAvailable": False,
-                                "kind": "IN_GAME_ITEM",
+                                "kind": "COSMETIC",
                                 "name": "Test Cape",
                                 "owner": {
                                     "id": "org-mojang",
@@ -2063,7 +2064,7 @@ class NewDropsFormatTests(TestCase):
         assert benefit.image_asset_url == "https://example.com/benefit.png"
         assert benefit.entitlement_limit == 1
         assert benefit.distribution_type == "DIRECT_ENTITLEMENT"
-        assert benefit.kind == "IN_GAME_ITEM"
+        assert benefit.kind == "COSMETIC"
         assert benefit.is_ios_available is False
         assert benefit.game == game
         assert benefit.owner_organization == campaign.owner

@@ -173,6 +173,8 @@ class TestRouteTable:
             ("/docs/rss/", "docs-rss"),
             ("/docs/mcp/", "docs-mcp"),
             ("/datasets/", "datasets"),
+            ("/facepunch/", "facepunch-list"),
+            ("/facepunch/123/", "facepunch-detail"),
             ("/youtube/", "youtube"),
             ("/sitemap.xml", "sitemap-index"),
             ("/sitemap-twitch-channels.xml", "sitemap-twitch"),
@@ -198,6 +200,7 @@ class TestRouteTable:
             ("/api/v1/twitch/campaigns/", "api-twitch"),
             ("/api/v1/kick/campaigns/", "api-kick"),
             ("/api/v1/chzzk/campaigns/", "api-chzzk"),
+            ("/api/v1/facepunch/snapshots/", "api-facepunch"),
         ],
     )
     def test_route_specs(self, path: str, name: str) -> None:
@@ -211,6 +214,9 @@ class TestRouteTable:
         [
             "/search/",
             "/datasets/download/file.json/",
+            "/facepunch/123/html/",
+            "/facepunch/123/data/",
+            "/facepunch/123/files/45/",
             "/favicon.ico",
             "/channels/",
             "/games/",
@@ -278,6 +284,13 @@ class TestQueryNormalization:
         """Server-rendered tabs have different bodies and separate cache entries."""
         assert normalize_query("?tab=benefits") == "tab=benefits"
         assert normalize_query("?tab=history&page=2") == "page=2&tab=history"
+
+    def test_platform_filters_have_distinct_keys(self) -> None:
+        assert normalize_query("?platform=kick&page=2") == "page=2&platform=kick"
+        assert normalize_query("?platform=unknown") is None
+        assert normalize_query("?platform=kick&platform=twitch") != normalize_query(
+            "?platform=twitch&platform=kick",
+        )
 
     def test_unknown_parameter_bypasses(self) -> None:
         """Unknown parameters disable caching for the request."""

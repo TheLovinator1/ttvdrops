@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% load static %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'facepunch/archive.css' %}" />
+{% endblock extra_head %}
+{% block content %}
+    <article>
+        <header>
+            <nav aria-label="Breadcrumb">
+                <ol>
+                    <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                    <li><a href="{% url 'facepunch:list' %}">Facepunch</a></li>
+                    <li aria-current="page">{% firstof campaign.title 'Campaign capture' %}</li>
+                </ol>
+            </nav>
+            <div class="detail-header campaign-hero facepunch-hero">
+                {% if campaign.hero_image.file %}
+                    <div class="detail-media">
+                        <img src="{{ campaign.hero_image.file.url }}"
+                             alt="Campaign artwork"
+                             width="160"
+                             height="160" />
+                    </div>
+                {% endif %}
+                <div class="detail-body">
+                    <h1>{% firstof campaign.title 'Facepunch campaign capture' %}</h1>
+                    <p class="campaign-hero-meta">
+                        <span>{{ snapshot.platform|title }} drops archive</span>
+                        {% if campaign.subtitle %}<span>·</span><span>{{ campaign.subtitle }}</span>{% endif %}
+                    </p>
+                    {% if campaign.dates %}
+                        <div class="campaign-hero-when">
+                            <p class="overview-dates">{% for date in campaign.dates %}{{ date }}{% if not forloop.last %} – {% endif %}{% endfor %}</p>
+                        </div>
+                    {% endif %}
+                    <p class="overview-muted">
+                        Captured <time datetime="{{ snapshot.captured_at|date:'c' }}"
+                                       data-inline-timezone>{{ snapshot.captured_at|date:"DATETIME_FORMAT" }} UTC</time>
+                    </p>
+                    <footer class="detail-links" aria-label="Links">
+                        <div class="detail-links-grid">
+                            <div>
+                                <div class="detail-links-title">Archive</div>
+                                <div>
+                                    <a href="{% url 'facepunch:html' snapshot.pk %}">Download original HTML</a>
+                                    · <a href="{% url 'facepunch:data' snapshot.pk %}">Download data (JSON)</a>
+                                    · <a href="{% url 'api-v1:facepunch-api-v1_get_snapshot' snapshot.pk %}">API</a>
+                                    {% if snapshot.archive_url %} · <a href="{{ snapshot.archive_url }}">Internet Archive source</a>{% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            </div>
+        </header>
+        <section class="campaign-overview" aria-label="Archived campaign overview">
+            <div class="overview-row">
+                <div class="overview-label">Campaign</div>
+                <div class="overview-value">
+                    {% if snapshot.kick_campaigns.all or snapshot.twitch_campaigns.all %}
+                        {% for linked in snapshot.kick_campaigns.all %}<p><a href="{% url 'kick:campaign_detail' linked.kick_id %}">{{ linked.name }}</a></p>{% endfor %}
+                        {% for linked in snapshot.twitch_campaigns.all %}<p><a href="{% url 'twitch:campaign_detail' linked.twitch_id %}">{{ linked.name }}</a></p>{% endfor %}
+                    {% else %}
+                        <p class="overview-muted">No matching campaign is linked to this capture yet.</p>
+                    {% endif %}
+                </div>
+            </div>
+            {% if campaign.metrics or snapshot.content.stats_error %}
+                <div class="overview-row">
+                    <div class="overview-label">Statistics</div>
+                    <div class="overview-value">
+                        {% if campaign.metrics %}
+                            <p class="overview-muted">At the time of capture</p>
+                            <ul>{% for metric in campaign.metrics %}<li><strong>{{ metric.value }}</strong> {{ metric.label }}</li>{% endfor %}</ul>
+                        {% endif %}
+                        {% if snapshot.content.stats_error %}
+                            <p class="overview-muted">Facepunch’s live counters were unavailable for this capture.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+            {% for group in campaign.groups %}
+                <div class="overview-row">
+                    <h2 class="overview-label">{{ group.title }}</h2>
+                    <div class="overview-value">
+                        <div class="overview-reward-grid">
+                            {% for reward in group.rewards %}
+                                <article class="overview-reward-card facepunch-reward"
+                                         {% if reward.anchor %}id="{{ reward.anchor }}"{% endif %}>
+                                    {% if reward.video.file %}
+                                        <video data-reward-video
+                                               muted
+                                               loop
+                                               playsinline
+                                               preload="{% if reward.image.file %}none{% else %}metadata{% endif %}"
+                                               {% if reward.image.file %}poster="{{ reward.image.file.url }}"{% endif %}
+                                               aria-label="{{ reward.name }} video">
+                                            <source src="{{ reward.video.file.url }}"
+                                                    type="{{ reward.video.content_type }}" />
+                                        </video>
+                                    {% elif reward.image.file %}
+                                        <img src="{{ reward.image.file.url }}"
+                                             alt="{{ reward.name }}"
+                                             loading="lazy" />
+                                    {% else %}<small>No media available</small>{% endif %}
+                                    <span class="overview-reward-name">
+                                        {% if reward.link %}<a href="{{ reward.link }}">{{ reward.name }}</a>{% else %}{{ reward.name }}{% endif %}
+                                    </span>
+                                    {% if reward.streamer %}<small class="overview-reward-subtitle">{{ reward.streamer }}</small>{% endif %}
+                                    {% if reward.watch_time %}<small class="overview-reward-subtitle">{{ reward.watch_time }} watch time</small>{% endif %}
+                                    {% if reward.claimed %}<small class="overview-reward-subtitle"><strong>{{ reward.claimed }}</strong> claimed</small>{% endif %}
+                                </article>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <div class="overview-row">
+                    <div class="overview-label">Rewards</div>
+                    <div class="overview-value">
+                        <p>Reward details could not be organized from this capture. The original text and files are available below.</p>
+                    </div>
+                </div>
+            {% endfor %}
+            <div class="overview-row">
+                <div class="overview-label">Source data</div>
+                <div class="overview-value">
+                    <details>
+                        <summary>Original captured page text</summary>
+                        <p class="overview-muted">Text is shown in source order and may include navigation and FAQ content.</p>
+                        <p>{% for fragment in text_fragments %}{{ fragment }} {% endfor %}</p>
+                    </details>
+                    {% if assets %}
+                        <details>
+                            <summary>Archived files ({{ assets|length }})</summary>
+                            <ul class="facepunch-files">
+                                {% for asset in assets %}
+                                    <li>
+                                        {% with download=asset.download_url %}
+                                            {% if download %}
+                                                <a href="{{ download }}"
+                                                   download="{{ asset.download_name }}">{{ asset.url }}</a>
+                                            {% else %}
+                                                {{ asset.url }} — unavailable
+                                            {% endif %}
+                                        {% endwith %}
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </details>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+    </article>
+{% endblock content %}

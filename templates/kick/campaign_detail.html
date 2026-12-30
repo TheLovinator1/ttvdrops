@@ -187,6 +187,7 @@
                         {% endwith %}
                     </div>
                 </div>
+                {% include "facepunch/includes/campaign.html" with snapshots=facepunch_snapshots platform="kick" campaign_id=campaign.kick_id only %}
                 <div class="overview-row">
                     <div class="overview-label">Rewards</div>
                     <div class="overview-value">

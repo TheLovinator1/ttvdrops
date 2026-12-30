@@ -71,8 +71,8 @@
                     <tr>
                         <td>
                             <a href="{% url 'twitch:benefit_detail' benefit.twitch_id %}">
-                                {% if benefit.image_best_url %}
-                                    {% picture benefit.image_best_url alt=benefit.name width=32 height=32 %}
+                                {% if benefit.image_best_url or benefit.facepunch_video %}
+                                    {% reward_art benefit.image_best_url benefit.facepunch_video alt=benefit.name width=32 height=32 %}
                                 {% endif %}
                                 <strong>{{ benefit.name }}</strong>
                             </a>

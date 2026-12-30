@@ -1,0 +1,18 @@
+{% load image_tags %}
+{% if video %}
+    <video data-reward-video="{{ video }}"
+           autoplay
+           muted
+           loop
+           playsinline
+           preload="none"
+           width="{{ width }}"
+           {% if height %}height="{{ height }}"{% endif %}
+           {% if src %}poster="{{ src }}"{% endif %}
+           {% if css_class %}class="{{ css_class }}"{% endif %}
+           {% if alt %}aria-label="{{ alt }}"{% else %}aria-hidden="true"{% endif %}>
+        {% picture src alt=alt width=width height=height loading=loading css_class=css_class %}
+    </video>
+{% else %}
+    {% picture src alt=alt width=width height=height loading=loading css_class=css_class %}
+{% endif %}

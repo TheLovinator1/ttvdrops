@@ -461,7 +461,7 @@ def sitemap_twitch_channels_view(request: HttpRequest) -> HttpResponse:
     ).order_by()
     for channel in channels:
         full_url: str = f"{base_url}{channel_detail_prefix}{channel.twitch_id}/"
-        entry: dict[str, str] = {"loc": full_url}
+        entry: SitemapUrlEntry = {"loc": full_url}
         if channel.updated_at:
             entry["lastmod"] = channel.updated_at.isoformat()
         sitemap_urls.append(entry)
@@ -1702,6 +1702,21 @@ def _llms_full_text() -> str:
         ),
         "- `GET /api/v1/chzzk/campaigns/{campaign_no}/` - one campaign with its rewards.",
         "",
+        "### Facepunch API endpoints",
+        "",
+        f"- [Rust campaign archive]({build_absolute_uri(reverse('facepunch:list'))})",
+        "- `GET /api/v1/facepunch/` - capture totals and unique file and video counts.",
+        (
+            "- `GET /api/v1/facepunch/snapshots/` - newest captures first. "
+            "Use `page`, `page_size` and filters for `platform`, `campaign` "
+            "(platform ID), `benefit` (Twitch ID) or `reward` (Kick ID)."
+        ),
+        "- `GET /api/v1/facepunch/snapshots/latest/` - latest capture matching the same filters.",
+        (
+            "- `GET /api/v1/facepunch/snapshots/{snapshot_id}/` - one capture with "
+            "claim counts, campaign IDs and links to the original HTML and saved files."
+        ),
+        "",
         "## MCP server",
         "",
         f"- [MCP endpoint]({build_absolute_uri('/mcp')})",
@@ -1857,8 +1872,9 @@ def _llms_full_text() -> str:
         (
             "Historical database backups are available at the "
             f"[datasets page]({build_absolute_uri(reverse('core:dataset_backups'))}) "
-            "under CC0. Files are compressed SQL/JSON backups (`.zst`) covering "
-            "historical drop data from 2024 onward; download links are listed "
+            "under CC0. Compressed SQL and JSON backups (`.zst`) cover "
+            "historical drop data from 2024 onward. Facepunch images and videos "
+            "are served under `/media/facepunch/media/`. Download links are listed "
             "dynamically on the datasets page and served under "
             "`/datasets/download/<relative_path>/`. They are the recommended "
             "way to analyze bulk or historical campaign data. Campaign metadata "
@@ -2022,60 +2038,49 @@ def dataset_backups_view(request: HttpRequest) -> HttpResponse:
     Returns:
         HttpResponse: The rendered dataset backups page.
     """
-    # TODO(TheLovinator): Instead of only using sql we should also support other formats like parquet, csv, or json.  # ruff:ignore[missing-todo-link]
     # TODO(TheLovinator): Upload to s3 instead.  # ruff:ignore[missing-todo-link]
     # TODO(TheLovinator): https://developers.google.com/search/docs/appearance/structured-data/dataset#json-ld
-    datasets_root: Path = settings.DATA_DIR / "datasets"
-    search_dirs: list[Path] = [datasets_root]
-    seen_paths: set[str] = set()
+    datasets_root: Path = (settings.DATA_DIR / "datasets").resolve()
+    seen_paths: set[Path] = set()
     datasets: list[dict[str, Any]] = []
 
-    for folder in search_dirs:
-        if not folder.exists() or not folder.is_dir():
+    for path in datasets_root.glob("*.zst"):
+        resolved = path.resolve()
+        if resolved in seen_paths or not resolved.is_file():
             continue
-
-        # Only include .zst files
-        for path in folder.glob("*.zst"):
-            if not path.is_file():
-                continue
-            key = str(path.resolve())
-            if key in seen_paths:
-                continue
-            seen_paths.add(key)
-            stat: stat_result = path.stat()
-            updated_at: datetime.datetime = datetime.datetime.fromtimestamp(
+        if not resolved.is_relative_to(datasets_root):
+            continue
+        seen_paths.add(resolved)
+        stat: stat_result = resolved.stat()
+        stem, _, extension = path.name.partition(".")
+        datasets.append({
+            "name": path.name,
+            "stem": stem,
+            "extension": extension,
+            "download_path": path.name,
+            "size": filesizeformat(stat.st_size),
+            "updated_at": datetime.datetime.fromtimestamp(
                 stat.st_mtime,
                 tz=timezone.get_current_timezone(),
-            )
-            try:
-                display_path = str(path.relative_to(datasets_root))
-                download_path: str | None = display_path
-            except ValueError:
-                display_path: str = path.name
-                download_path: str | None = None
-            datasets.append({
-                "name": path.name,
-                "display_path": display_path,
-                "download_path": download_path,
-                "size": filesizeformat(stat.st_size),
-                "updated_at": updated_at,
-            })
+            ),
+        })
 
     datasets.sort(key=operator.itemgetter("updated_at"), reverse=True)
 
-    dataset_distributions: list[dict[str, str]] = []
-    for dataset in datasets:
-        download_path: str | None = dataset.get("download_path")
-        if not download_path:
-            continue
-        dataset_distributions.append({
+    dataset_distributions: list[dict[str, str]] = [
+        {
             "@type": "DataDownload",
             "name": dataset["name"],
             "contentUrl": build_absolute_uri(
-                reverse("core:dataset_backup_download", args=[download_path]),
+                reverse(
+                    "core:dataset_backup_download",
+                    args=[dataset["download_path"]],
+                ),
             ),
             "encodingFormat": "application/zstd",
-        })
+        }
+        for dataset in datasets
+    ]
 
     dataset_schema: dict[str, Any] = {
         "@context": "https://schema.org",
@@ -2087,12 +2092,14 @@ def dataset_backups_view(request: HttpRequest) -> HttpResponse:
         "license": "https://creativecommons.org/publicdomain/zero/1.0/",
         "isAccessibleForFree": True,
         "description": (
-            "Historical data on Twitch, Kick, and Chzzk drops, campaigns, rewards, and more, available for download as compressed SQL files or JSON."
+            "Twitch, Kick, and Chzzk campaign data in SQL and JSON, including "
+            "Facepunch Rust captures, claim statistics and paths to archived reward files."
         ),
         "keywords": [
             "Twitch drops",
             "Kick drops",
             "Chzzk drops",
+            "Facepunch Rust drops",
         ],
         "creator": {
             "@type": "Person",
@@ -2112,7 +2119,7 @@ def dataset_backups_view(request: HttpRequest) -> HttpResponse:
 
     seo_context: dict[str, Any] = _build_seo_context(
         page_title="Download Twitch, Kick, and Chzzk Drops Datasets (JSON, SQL)",
-        page_description="Twitch/Kick/Chzzk datasets available for download, including historical drop campaign data and more.",
+        page_description="Download Twitch, Kick, and Chzzk datasets and browse the Facepunch Rust campaign archive.",
         page_url=build_absolute_uri(reverse("core:dataset_backups")),
         schema_data=dataset_schema,
     )
@@ -2463,7 +2470,7 @@ def _twitch_campaigns_for_dashboard_games(
                 ).prefetch_related(
                     Prefetch(
                         "benefits",
-                        queryset=DropBenefit.objects.only(
+                        queryset=DropBenefit.with_facepunch_video().only(
                             "twitch_id",
                             "name",
                             "image_asset_url",
@@ -2624,7 +2631,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too-many-loc
         .select_related("organization", "category")
         .prefetch_related(
             Prefetch("channels", queryset=KickChannel.objects.select_related("user")),
-            "rewards",
+            Prefetch("rewards", queryset=KickReward.with_facepunch_video()),
         )
         .order_by("-starts_at")
     )

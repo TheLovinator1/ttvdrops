@@ -248,7 +248,7 @@
                            href="{{ item.url }}"
                            title="{{ item.kind }}: {{ item.title }}">
                             <div class="image-gallery-media">
-                                {% picture item.image_url alt=item.title width=200 height=200 %}
+                                {% reward_art item.image_url item.video alt=item.title width=200 height=200 %}
                             </div>
                             <div class="image-gallery-caption">
                                 <span class="image-gallery-kind">{{ item.kind }}</span>
@@ -271,7 +271,9 @@
             <h3 id="technical-heading">Technical details</h3>
             <dl class="technical-meta">
                 <dt>Kick ID</dt>
-                <dd><code>{{ category.kick_id }}</code></dd>
+                <dd>
+                    <code>{{ category.kick_id }}</code>
+                </dd>
                 <dt>Added</dt>
                 <dd>
                     <time datetime="{{ category.added_at|date:'c' }}"

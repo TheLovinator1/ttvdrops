@@ -1,0 +1,18 @@
+{% if snapshots %}
+    <div class="overview-row">
+        <h2 class="overview-label">Facepunch</h2>
+        <div class="overview-value">
+            {% if claimed %}<strong>{{ claimed }} claimed</strong> ·{% endif %}
+            <a href="{% url 'facepunch:detail' snapshots.0.pk %}{% if benefit_id %}#benefit-{{ benefit_id|urlencode }}{% endif %}">Archived videos and claim statistics</a>
+            <p class="overview-muted">
+                <small>Captured <time datetime="{{ snapshots.0.captured_at|date:'c' }}"
+                                      data-inline-timezone>{{ snapshots.0.captured_at|date:"M j, Y H:i" }} UTC</time></small>
+            </p>
+            {% if snapshots|length > 1 %}
+                <p>
+                    <a href="{% url 'facepunch:list' %}?platform={{ platform }}&amp;{% if campaign_id %}campaign={{ campaign_id|urlencode }}{% else %}benefit={{ benefit_id|urlencode }}{% endif %}">View all captures</a>
+                </p>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}

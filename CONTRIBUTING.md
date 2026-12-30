@@ -16,6 +16,7 @@ jobs, and management commands.
   - [Background jobs (Celery)](#background-jobs-celery)
   - [Management commands](#management-commands)
     - [Import drops](#import-drops)
+    - [Archive Facepunch campaigns](#archive-facepunch-campaigns)
     - [Post to Bluesky](#post-to-bluesky)
     - [Build history from old response files](#build-history-from-old-response-files)
       - [Backfill history only](#backfill-history-only)
@@ -272,6 +273,8 @@ Periodic tasks configured via `CELERY_BEAT_SCHEDULE`:
 | `twitch.tasks.scan_pending_twitch_files` | every 10 s       | `imports`         |
 | `kick.tasks.import_kick_drops`           | :01/:16/:31/:46  | `api-fetches`     |
 | `chzzk.tasks.discover_chzzk_campaigns`   | every 1 h        | `api-fetches`     |
+| `facepunch.tasks.capture_facepunch`      | :06/:11 hourly   | `api-fetches`     |
+| `facepunch.tasks.relink_facepunch`       | every 6 h at :21 | `default`         |
 | `twitch.tasks.backup_database`           | daily 02:15 UTC  | `default`         |
 | `twitch.tasks.download_all_images`       | Sunday 04:00 UTC | `image-downloads` |
 | `twitch.tasks.import_chat_badges`        | Sunday 03:00 UTC | `api-fetches`     |
@@ -290,6 +293,79 @@ Historical replay via `build_history` suppresses these jobs automatically.
 ```bash
 uv run python manage.py better_import_drops <file|dir> [--recursive] [--verbose] [--crash-on-error] [--skip-broken-moves] [--keep-files]
 ```
+
+### Archive Facepunch campaigns
+
+The `facepunch` Django app owns the archive, import commands and Celery tasks.
+Browse Rust captures at `/facepunch/` or follow the Facepunch link on a matched
+campaign or reward. The archive keeps the original HTML, the document structure,
+claim counts, and a list of referenced files for each capture. Download the
+original HTML and the JSON data separately. The JSON includes the reward cards,
+file links and any statistics fetched separately from the page.
+
+The **Other → Facepunch** menu opens the history. Its API link keeps
+the current filters. All four public endpoints are read-only.
+
+| GET path                                     | Result                                                                        |
+| -------------------------------------------- | ----------------------------------------------------------------------------- |
+| `/api/v1/facepunch/`                         | Capture totals and unique saved file and video counts                         |
+| `/api/v1/facepunch/snapshots/`               | Newest captures first, with `page` and `page_size` (default 100, maximum 500) |
+| `/api/v1/facepunch/snapshots/latest/`        | Most recent matching capture                                                  |
+| `/api/v1/facepunch/snapshots/{snapshot_id}/` | One capture by archive ID                                                     |
+
+Filter the history or latest capture by `platform` (`kick` or `twitch`),
+`campaign` (platform campaign ID), `benefit` (Twitch benefit ID), or `reward`
+(Kick reward ID). For example, `/api/v1/facepunch/snapshots/latest/?platform=twitch`
+returns the same data as that capture's JSON download. Each reward includes
+`video_download` and `image_download` with absolute URLs when saved, or `null`
+when unavailable.
+
+Celery Beat checks Kick and Twitch hourly. The scheduled job skips pages without
+active drops. You can also import the current page or supply a saved HTML file.
+
+```bash
+uv run python manage.py import_facepunch twitch
+uv run python manage.py import_facepunch kick --html page.html --captured-at 2024-01-02T03:04:05Z
+uv run python manage.py import_facepunch kick --retry 123
+```
+
+Local HTML imports resolve file links against the platform's public site. They
+keep the counts in the file and skip live statistics. Use `--retry` with the
+snapshot ID to recover missing files while preserving the original page and
+capture time.
+
+For Internet Archive history, omit `--platform` to check both sites. Use
+`--limit` to bound the number of captures per platform.
+
+```bash
+uv run python manage.py import_facepunch_wayback --platform twitch --from 2024 --to 20251231 --limit 50
+```
+
+The backfill follows the Wayback index across pages. It requests every historical
+file from Wayback and records missing files. Historical statistics must match
+the page's capture time. If Wayback rate-limits a run, wait for the requested
+delay and rerun the command. Saved pages and completed files are reused.
+
+Automatic linking checks the platform, Rust category, campaign dates, and
+Twitch item IDs or normalized reward names. Campaign cards show claim counts
+from the latest capture and link to that reward in the archive. Where available,
+the latest saved MP4 plays while the reward is visible. The regular image stays
+in place for data saving or missing videos.
+
+A six-hour job rechecks unlinked captures after platform imports. To recheck
+all captures manually or associate one capture with a known platform campaign
+ID, run either command below.
+
+```bash
+uv run python manage.py link_facepunch
+uv run python manage.py link_facepunch --snapshot 123 --campaign CAMPAIGN_ID
+```
+
+nginx serves verified images and videos from `MEDIA_ROOT/facepunch/media/`
+through the same `/media/` location as Twitch. The archive and API link
+directly to those files. Identical files share one copy. Keep scripts, SVGs,
+and other sources in `DATA_DIR/facepunch/source/` outside the public web root.
+Django serves these files and the original HTML as attachments.
 
 ### Post to Bluesky
 
@@ -414,13 +490,37 @@ Requires `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` environment variables to 
 
 ### Create a DB backup
 
-Create a zstd-compressed SQL and JSON dump of the platform dataset tables (`twitch_`, `kick_`, and `chzzk_`, excluding pghistory event tables) in the datasets directory:
+Run the same backup command as the nightly task to create compressed datasets
+under `DATA_DIR/datasets/`. The site publishes completed files on `/datasets/`.
+Install the PostgreSQL client tools (`pg_dump` and `pg_restore`) for your
+server version. The Docker image includes both.
 
 ```bash
 uv run python manage.py backup_db
 ```
 
-Optional arguments:
+The SQL and JSON dumps include `twitch_`, `kick_`, `chzzk_`, and `facepunch_`
+tables, excluding pghistory events. The Facepunch tables include the original
+HTML, parsed content, counters, asset metadata, and links to campaigns and
+rewards. Decode `facepunch_snapshot.html` in the JSON file with
+`bytes.fromhex(row["html"])`.
+
+The SQL export keeps indexes and foreign keys and omits the application's
+history triggers. To inspect it in an empty PostgreSQL database, replace
+the filename below with the timestamped SQL file. Use a separate database
+because the dump drops and recreates the included tables.
+
+```bash
+createdb ttvdrops_dataset
+zstd -dc ttvdrops-YYYYMMDD-HHMMSS.sql.zst | psql -X -1 -v ON_ERROR_STOP=1 -d ttvdrops_dataset -f -
+```
+
+The dumps contain database records only. For a saved image or video, append
+`facepunch_asset.file` to `/media/` to get its nginx URL. The capture API
+provides absolute download URLs, including attachment links for source files.
+For a full site restore, retain the media and source directories separately.
+
+To change the output directory or filename prefix, run
 
 ```bash
 uv run python manage.py backup_db --output-dir "<path>" --prefix "ttvdrops"

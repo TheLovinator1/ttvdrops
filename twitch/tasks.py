@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
     from django.db.models.fields.files import ImageFieldFile
     from PIL.Image import Image
+    from PIL.ImageFile import ImageFile
 
 logger: logging.Logger = logging.getLogger("ttvdrops.tasks")
 
@@ -131,7 +132,7 @@ def _open_and_prepare_image(source: Path) -> Image:
             raw.mode == "P" and "transparency" in raw.info
         ):
             background: Image = Image.new("RGB", raw.size, (255, 255, 255))
-            rgba: Image = raw.convert("RGBA") if raw.mode == "P" else raw
+            rgba: Image | ImageFile = raw.convert("RGBA") if raw.mode == "P" else raw
             mask: Image | None = (
                 rgba.split()[-1] if rgba.mode in {"RGBA", "LA"} else None
             )
@@ -269,5 +270,5 @@ def import_chat_badges(self) -> None:  # ruff:ignore[unannotated-parameter]
 
 @shared_task
 def backup_database() -> None:
-    """Create a zstd-compressed SQL backup of the dataset tables."""
+    """Back up the public dataset tables as compressed SQL and JSON."""
     call_command("backup_db")

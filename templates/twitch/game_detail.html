@@ -78,7 +78,8 @@
                            href="{{ twitch_watch_url }}">Watch on Twitch</a>
                     {% endif %}
                     {% if common_details_url and common_details_url == common_connect_url %}
-                        <a class="campaign-action" href="{{ common_details_url }}">Campaign details and account linking</a>
+                        <a class="campaign-action"
+                           href="{{ common_details_url }}">Campaign details and account linking</a>
                     {% else %}
                         {% if common_details_url %}
                             <a class="campaign-action" href="{{ common_details_url }}">Official campaign details</a>
@@ -95,7 +96,9 @@
                 <dl>
                     <div>
                         <dt>{% if total_rewards %}Drops campaigns{% else %}Campaigns{% endif %} on record</dt>
-                        <dd>{{ total_campaigns }}</dd>
+                        <dd>
+                            {{ total_campaigns }}
+                        </dd>
                     </div>
                     {% if first_campaign_date %}
                         <div>
@@ -241,7 +244,8 @@
             {% if selected_status == "upcoming" %}
                 <span class="page-tab" aria-current="page">Upcoming ({{ upcoming_count }})</span>
             {% else %}
-                <a class="page-tab" href="{% querystring tab=None status='upcoming' %}">Upcoming ({{ upcoming_count }})</a>
+                <a class="page-tab"
+                   href="{% querystring tab=None status='upcoming' %}">Upcoming ({{ upcoming_count }})</a>
             {% endif %}
             {% if selected_status == "expired" %}
                 <span class="page-tab" aria-current="page">Past ({{ past_count }})</span>
@@ -292,7 +296,7 @@
                            href="{{ item.url }}"
                            title="{{ item.kind }}: {{ item.title }}">
                             <div class="image-gallery-media">
-                                {% picture item.image_url alt=item.title width=200 height=200 %}
+                                {% reward_art item.image_url item.video alt=item.title width=200 height=200 %}
                             </div>
                             <div class="image-gallery-caption">
                                 <span class="image-gallery-kind">{{ item.kind }}</span>

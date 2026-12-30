@@ -9,6 +9,7 @@ from django.core.files.storage import default_storage
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
+from facepunch.storage import MEDIA_PREFIX
 from twitch.utils import normalize_twitch_image_url
 
 register = template.Library()
@@ -29,6 +30,37 @@ def _media_exists(name: str) -> bool:
     except (ValueError, OSError) as exc:
         logger.debug("Error while resolving media file %s: %s", name, exc)
         return False
+
+
+@register.inclusion_tag("facepunch/includes/reward_art.html")
+def reward_art(
+    src: str,
+    video: str,
+    *,
+    alt: str = "",
+    width: int,
+    height: int | None = None,
+    loading: str = "lazy",
+    css_class: str = "",
+) -> dict:
+    """Return artwork with a local, verified MP4 when the reward has one."""
+    video_url = ""
+    if (
+        video
+        and video.startswith(MEDIA_PREFIX)
+        and video.endswith(".mp4")
+        and _media_exists(video)
+    ):
+        video_url = default_storage.url(video)
+    return {
+        "src": src,
+        "video": video_url,
+        "alt": alt,
+        "width": width,
+        "height": height,
+        "loading": loading,
+        "css_class": css_class,
+    }
 
 
 def _media_name(path: str, media_url: str) -> str | None:

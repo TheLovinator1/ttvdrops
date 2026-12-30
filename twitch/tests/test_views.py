@@ -43,6 +43,7 @@ from twitch.views import _truncate_description
 
 if TYPE_CHECKING:
     from collections import OrderedDict
+    from typing import TypedDict
 
     from django.core.handlers.wsgi import WSGIRequest
     from django.db.models import QuerySet
@@ -52,6 +53,19 @@ if TYPE_CHECKING:
 
     from core.types import JsonObject
     from twitch.views import Page
+
+    class _SearchData(TypedDict):
+        org: Organization
+        game: Game
+        campaign: DropCampaign
+        drop: TimeBasedDrop
+        benefit: DropBenefit
+
+    class _ChannelData(TypedDict):
+        channel: Channel
+        campaigns: list[DropCampaign]
+        game: Game
+        org: Organization
 
 
 def _force_index_plans() -> None:
@@ -101,7 +115,7 @@ class TestSearchView:
     @pytest.fixture
     def sample_data(
         self,
-    ) -> dict[str, Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit]:
+    ) -> _SearchData:
         """Create sample data for testing.
 
         Returns:
@@ -161,10 +175,7 @@ class TestSearchView:
     def test_empty_query(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
     ) -> None:
         """Test search with empty query returns no results."""
         response: _MonkeyPatchedWSGIResponse = client.get("/search/?q=")
@@ -177,10 +188,7 @@ class TestSearchView:
     def test_no_query_parameter(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
     ) -> None:
         """Test search with no query parameter returns no results."""
         response: _MonkeyPatchedWSGIResponse = client.get("/search/")
@@ -196,10 +204,7 @@ class TestSearchView:
     def test_short_query_istartswith(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
         model_key: Literal["org", "game", "campaign", "drop", "benefit"],
     ) -> None:
         """Test short query (< 3 chars) uses istartswith for all models."""
@@ -222,10 +227,7 @@ class TestSearchView:
     def test_short_query_matches_inside_benefit_name(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
     ) -> None:
         """Short queries should match inside benefit names, ignoring trailing spaces."""
         sample_data["benefit"].name = "Secret Crate:S15\uff08Epic\uff09"
@@ -247,10 +249,7 @@ class TestSearchView:
     def test_long_query_icontains(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
         model_key: Literal["org", "game", "campaign", "drop", "benefit"],
     ) -> None:
         """Test long query (>= 3 chars) uses icontains for all models."""
@@ -273,10 +272,7 @@ class TestSearchView:
     def test_campaign_description_search(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
     ) -> None:
         """Test that campaign description is searchable."""
         response: _MonkeyPatchedWSGIResponse = client.get("/search/?q=campaign")
@@ -288,10 +284,7 @@ class TestSearchView:
     def test_game_display_name_search(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
     ) -> None:
         """Test that game display_name is searchable."""
         response: _MonkeyPatchedWSGIResponse = client.get("/search/?q=Game")
@@ -303,10 +296,7 @@ class TestSearchView:
     def test_query_no_matches(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
     ) -> None:
         """Test search with query that has no matches."""
         response: _MonkeyPatchedWSGIResponse = client.get("/search/?q=xyz")
@@ -319,10 +309,7 @@ class TestSearchView:
     def test_context_contains_query(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
     ) -> None:
         """Test that context contains the search query."""
         query = "Test"
@@ -338,10 +325,7 @@ class TestSearchView:
     def test_select_related_optimization(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
         model_key: str,
         related_field: str,
     ) -> None:
@@ -367,10 +351,7 @@ class TestSearchView:
     def test_search_by_twitch_id_short(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
         model_key: Literal["org", "game", "campaign", "drop", "benefit"],
     ) -> None:
         """Short query can find results by twitch_id prefix."""
@@ -406,10 +387,7 @@ class TestSearchView:
     def test_search_by_twitch_id_long(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
         model_key: Literal["org", "game", "campaign", "drop", "benefit"],
     ) -> None:
         """Long query can find results by full twitch_id."""
@@ -440,13 +418,10 @@ class TestSearchView:
     def test_search_by_primary_key(
         self,
         client: Client,
-        sample_data: dict[
-            str,
-            Organization | Game | DropCampaign | TimeBasedDrop | DropBenefit,
-        ],
+        sample_data: _SearchData,
     ) -> None:
         """Numeric query can find results by database primary key."""
-        org: Organization = sample_data["org"]  # type: ignore[assignment]
+        org: Organization = sample_data["org"]
         response: _MonkeyPatchedWSGIResponse = client.get(f"/search/?q={org.pk}")
         context: ContextList | dict[str, Any] = self._get_context(response)
 
@@ -473,7 +448,7 @@ class TestChannelListView:
     @pytest.fixture
     def channel_with_campaigns(
         self,
-    ) -> dict[str, Channel | Game | Organization | list[DropCampaign]]:
+    ) -> _ChannelData:
         """Create a channel with multiple campaigns for testing.
 
         Returns:
@@ -519,14 +494,11 @@ class TestChannelListView:
     def test_campaign_count_annotation(
         self,
         client: Client,
-        channel_with_campaigns: dict[
-            str,
-            Channel | Game | Organization | list[DropCampaign],
-        ],
+        channel_with_campaigns: _ChannelData,
     ) -> None:
         """Test that campaign_count is correctly annotated for channels."""
-        channel: Channel = channel_with_campaigns["channel"]  # type: ignore[assignment]
-        campaigns: list[DropCampaign] = channel_with_campaigns["campaigns"]  # type: ignore[assignment]
+        channel: Channel = channel_with_campaigns["channel"]
+        campaigns: list[DropCampaign] = channel_with_campaigns["campaigns"]
 
         response: _MonkeyPatchedWSGIResponse = client.get("/twitch/channels/")
         context: ContextList | dict[str, Any] = response.context  # type: ignore[assignment]
@@ -581,13 +553,10 @@ class TestChannelListView:
     def test_channels_ordered_by_campaign_count(
         self,
         client: Client,
-        channel_with_campaigns: dict[
-            str,
-            Channel | Game | Organization | list[DropCampaign],
-        ],
+        channel_with_campaigns: _ChannelData,
     ) -> None:
         """Test that channels are ordered by campaign_count descending."""
-        game: Game = channel_with_campaigns["game"]  # type: ignore[assignment]
+        game: Game = channel_with_campaigns["game"]
 
         # Create another channel with more campaigns
         channel2: Channel = Channel.objects.create(
@@ -632,13 +601,10 @@ class TestChannelListView:
     def test_channel_search_filters_correctly(
         self,
         client: Client,
-        channel_with_campaigns: dict[
-            str,
-            Channel | Game | Organization | list[DropCampaign],
-        ],
+        channel_with_campaigns: _ChannelData,
     ) -> None:
         """Test that search parameter filters channels correctly."""
-        channel: Channel = channel_with_campaigns["channel"]  # type: ignore[assignment]
+        channel: Channel = channel_with_campaigns["channel"]
 
         # Create another channel that won't match the search
         Channel.objects.create(
@@ -2814,14 +2780,22 @@ class TestChannelListView:
             name="Game Detail Index Game",
             display_name="Game Detail Index Game",
         )
+        other_game = Game.objects.create(
+            twitch_id="game_detail_idx_other",
+            name="Other Game",
+            display_name="Other Game",
+        )
 
         campaigns: list[DropCampaign] = []
         for i in range(200):
+            # With just one game a backward end_at scan is equally useful.
+            # Keep the game predicate selective and the end dates interleaved.
+            campaign_game = game if i % 20 == 0 else other_game
             campaigns.extend((
                 DropCampaign(
                     twitch_id=f"game_detail_idx_old_{i}",
                     name=f"Old campaign {i}",
-                    game=game,
+                    game=campaign_game,
                     operation_names=["DropCampaignDetails"],
                     start_at=now - timedelta(days=90),
                     end_at=now - timedelta(days=60),
@@ -2829,7 +2803,7 @@ class TestChannelListView:
                 DropCampaign(
                     twitch_id=f"game_detail_idx_future_{i}",
                     name=f"Future campaign {i}",
-                    game=game,
+                    game=campaign_game,
                     operation_names=["DropCampaignDetails"],
                     start_at=now + timedelta(days=60),
                     end_at=now + timedelta(days=90),
@@ -2847,6 +2821,11 @@ class TestChannelListView:
         )
         DropCampaign.objects.bulk_create(campaigns)
 
+        with connection.cursor() as cursor:
+            cursor.execute("ANALYZE twitch_dropcampaign (game_id, end_at)")
+            # Test that the composite index can also supply the requested order.
+            # Sorting this tiny fixture after a game_id scan can otherwise win.
+            cursor.execute("SET LOCAL enable_sort = off")
         _force_index_plans()
         plan: str = DropCampaign.for_game_detail(game).explain().lower()
 
@@ -5148,10 +5127,10 @@ class TestSitemapView:
         sample_entities: dict[str, Any],
     ) -> None:
         """Test sitemap includes badge detail pages."""
-        badge: ChatBadge = sample_entities["badge"]
+        badge: ChatBadgeSet = sample_entities["badge"]
         response: _MonkeyPatchedWSGIResponse = client.get("/sitemap-twitch-others.xml")
         content: str = response.content.decode()
-        assert f"/badges/{badge.set_id}/" in content  # pyright: ignore[reportAttributeAccessIssue]
+        assert f"/badges/{badge.set_id}/" in content
 
     def test_sitemap_contains_youtube_pages(
         self,
@@ -6842,7 +6821,9 @@ class TestTwitchEndpointSEO:
         """Titles, descriptions, canonicals and structured data are present."""
         obj = seo_objects[object_key] if object_key else None
         identifier: str = (
-            obj.set_id if name == "badge_set_detail" else getattr(obj, "twitch_id", "")
+            obj.set_id
+            if isinstance(obj, ChatBadgeSet)
+            else getattr(obj, "twitch_id", "")
         )
         response: _MonkeyPatchedWSGIResponse = client.get(
             reverse(f"twitch:{name}", args=[identifier] if identifier else []),

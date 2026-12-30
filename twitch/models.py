@@ -29,12 +29,14 @@ from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 from django.utils.timesince import timesince
 
+from facepunch.models import FacepunchAsset
 from twitch.utils import normalize_twitch_image_url
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from django.db.models import QuerySet
+
 
 logger: logging.Logger = logging.getLogger("ttvdrops")
 
@@ -97,10 +99,10 @@ def _external_tracker_links(
     ]
 
 
-def _track_history(
+def _track_history[T: models.Model](
     *,
     exclude: list[str] | None = None,
-) -> Callable[[type[models.Model]], type[models.Model]]:
+) -> Callable[[type[T]], type[T]]:
     """Track insert/update/delete snapshots for an archive model.
 
     Args:
@@ -1168,7 +1170,12 @@ class DropCampaign(auto_prefetch.Model):
                 ),
                 models.Prefetch(
                     "time_based_drops",
-                    queryset=TimeBasedDrop.objects.prefetch_related("benefits"),
+                    queryset=TimeBasedDrop.objects.prefetch_related(
+                        Prefetch(
+                            "benefits",
+                            queryset=DropBenefit.with_facepunch_video(),
+                        ),
+                    ),
                 ),
             )
             .order_by("-start_at")
@@ -1224,14 +1231,17 @@ class DropCampaign(auto_prefetch.Model):
                     ).prefetch_related(
                         Prefetch(
                             "benefits",
-                            queryset=DropBenefit.objects.only(
+                            queryset=DropBenefit
+                            .with_facepunch_video()
+                            .only(
                                 "twitch_id",
                                 "name",
                                 "image_asset_url",
                                 "image_file",
                                 "image_width",
                                 "image_height",
-                            ).order_by("name"),
+                            )
+                            .order_by("name"),
                         ),
                     ),
                 ),
@@ -1317,7 +1327,7 @@ class DropCampaign(auto_prefetch.Model):
                     .prefetch_related(
                         Prefetch(
                             "benefits",
-                            queryset=DropBenefit.objects.only(
+                            queryset=DropBenefit.with_facepunch_video().only(
                                 "twitch_id",
                                 "name",
                                 "kind",
@@ -1371,14 +1381,17 @@ class DropCampaign(auto_prefetch.Model):
                     ).prefetch_related(
                         Prefetch(
                             "benefits",
-                            queryset=DropBenefit.objects.only(
+                            queryset=DropBenefit
+                            .with_facepunch_video()
+                            .only(
                                 "twitch_id",
                                 "name",
                                 "image_asset_url",
                                 "image_file",
                                 "image_width",
                                 "image_height",
-                            ).order_by("name"),
+                            )
+                            .order_by("name"),
                         ),
                     ),
                 ),
@@ -2626,6 +2639,13 @@ class DropBenefit(auto_prefetch.Model):
     def __str__(self) -> str:
         """Return a string representation of the drop benefit."""
         return self.name
+
+    @classmethod
+    def with_facepunch_video(cls) -> models.QuerySet[DropBenefit]:
+        """Return benefits with their latest archived reward video, when available."""
+        return cls.objects.annotate(
+            facepunch_video=FacepunchAsset.latest_video_for("twitch_benefits"),
+        )
 
     @classmethod
     def emotes_for_gallery(cls) -> list[dict[str, str | DropCampaign]]:

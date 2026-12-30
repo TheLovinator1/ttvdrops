@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block content %}
     <article>
         <header>
@@ -10,14 +11,16 @@
             </nav>
             <h1>Dataset Backups</h1>
             <p>
-                Current Twitch, Kick, and Chzzk drop campaign data. Source data is scraped from
-                platform APIs and may be incomplete or change upstream.
+                Twitch, Kick, and Chzzk campaign data, including data from
+                <a href="{% url 'facepunch:list' %}">Facepunch</a>.
+                Source data may be incomplete or change upstream.
             </p>
             <p class="campaign-hero-meta">
-                <span>License: CC0</span>
+                <span>Campaign data is CC0. Archived pages and media retain their original rights.</span>
             </p>
         </header>
-        <section class="campaign-overview dataset-overview" aria-label="Dataset information">
+        <section class="campaign-overview dataset-overview"
+                 aria-label="Dataset information">
             <div class="overview-row">
                 <div class="overview-label">Downloads</div>
                 <div class="overview-value">
@@ -25,7 +28,7 @@
                         <div class="dataset-list">
                             {% for dataset in datasets %}
                                 <div class="dataset-row">
-                                    <a href="{% url 'core:dataset_backup_download' dataset.download_path %}">{{ dataset.name }}</a>
+                                    <a href="{% url 'core:dataset_backup_download' dataset.download_path %}">{{ dataset.stem }}<wbr />.{{ dataset.extension }}</a>
                                     <span class="dataset-size">{{ dataset.size }}</span>
                                     <small class="dataset-updated">
                                         Updated
@@ -39,16 +42,21 @@
                         <p class="overview-muted dataset-note">
                             {{ dataset_count }} dataset{{ dataset_count|pluralize }} available.
                         </p>
+                        <p class="overview-muted dataset-note">
+                            SQL and JSON include the original Facepunch HTML, claim counts, campaign links, and saved file paths.
+                        </p>
                     {% else %}
                         <p class="overview-muted">No dataset backups found.</p>
                     {% endif %}
                 </div>
             </div>
             <div class="overview-row">
-                <div class="overview-label">Images</div>
+                <div class="overview-label">Media</div>
                 <div class="overview-value">
+                    {% get_media_prefix as media_url %}
                     <p>
-                        Images are available <a href="/media/">here</a>.
+                        Browse <a href="{{ media_url }}">all media</a> or
+                        <a href="{{ media_url }}facepunch/media/">Facepunch images and videos</a>.
                     </p>
                 </div>
             </div>
@@ -78,6 +86,14 @@
                                 <li>Campaigns and rewards</li>
                             </ul>
                         </article>
+                        <article class="dataset-endpoint">
+                            <h3><a href="{% url 'api-v1:facepunch-api-v1_list_snapshots' %}">Facepunch</a></h3>
+                            <ul>
+                                <li><a href="{% url 'api-v1:facepunch-api-v1_stats' %}">Archive totals</a></li>
+                                <li><a href="{% url 'api-v1:facepunch-api-v1_latest_snapshot' %}?platform=twitch">Latest Twitch capture</a></li>
+                                <li><a href="{% url 'api-v1:facepunch-api-v1_latest_snapshot' %}?platform=kick">Latest Kick capture</a></li>
+                            </ul>
+                        </article>
                     </div>
                     <p class="overview-muted dataset-note">
                         See the <a href="{% url 'api-v1:openapi-view' %}">API docs</a> for details.
@@ -97,6 +113,10 @@
                         <span>·</span>
                         <span>Chzzk:</span>
                         <a href="https://api.chzzk.naver.com/service/v2/drops/campaigns">Campaigns API</a>
+                        <span>·</span>
+                        <span>Facepunch:</span>
+                        <a href="https://twitch.facepunch.com/">Twitch</a>
+                        <a href="https://kick.facepunch.com/">Kick</a>
                     </p>
                 </div>
             </div>
