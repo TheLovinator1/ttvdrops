@@ -72,6 +72,7 @@ class FacepunchAsset(models.Model):
     url = models.URLField(max_length=2048)
     file = models.FileField(storage=FacepunchStorage(), blank=True)
     content_type = models.CharField(max_length=255, blank=True)
+    download_source = models.CharField(max_length=10, blank=True)
     error = models.TextField(blank=True)
     twitch_benefits = models.ManyToManyField(
         "twitch.DropBenefit",

@@ -7,12 +7,16 @@ from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
 from html.parser import HTMLParser
+from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import httpx
 import pytest
+from django.apps import apps
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
@@ -20,6 +24,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from facepunch.capture import PageParser
+from facepunch.capture import _save_live_asset
 from facepunch.capture import import_snapshot
 from facepunch.capture import retry_assets
 from facepunch.display import visible_text
@@ -32,6 +37,8 @@ from facepunch.management.commands.import_facepunch_wayback import CDX
 from facepunch.management.commands.import_facepunch_wayback import _retry_delay
 from facepunch.models import FacepunchAsset
 from facepunch.models import FacepunchSnapshot
+from facepunch.storage import PLACEHOLDER_DIGESTS
+from facepunch.storage import save_content
 from facepunch.tasks import capture_facepunch
 from facepunch.tasks import relink_facepunch
 from kick.models import KickCategory
@@ -845,12 +852,118 @@ def test_wayback_resumes_and_preserves_original_http_urls() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("live_available", [True, False])
+def test_wayback_prefers_live_facepunch_file_and_falls_back(
+    live_available: bool,
+) -> None:
+    snapshot = FacepunchSnapshot.objects.create(
+        platform="kick",
+        captured_at=CAPTURED,
+        source_url=SITES["kick"],
+        archive_url=archive_location(CAPTURED, SITES["kick"]),
+        html=f'<video src="{VIDEO}"></video>'.encode(),
+    )
+    asset = FacepunchAsset.objects.create(
+        snapshot=snapshot,
+        url=VIDEO,
+        error="Expected a complete download, got a partial response",
+    )
+    requests = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        if str(request.url) == VIDEO:
+            if not live_available:
+                return httpx.Response(404)
+            return httpx.Response(
+                200,
+                content=MP4,
+                headers={"Content-Type": "video/mp4"},
+            )
+        assert str(request.url) == archive_location(CAPTURED, VIDEO)
+        return httpx.Response(200, content=MP4, headers={"Content-Type": "video/mp4"})
+
+    with httpx.Client(transport=httpx.MockTransport(serve)) as client:
+        retry_assets(snapshot, client, retry_partial=not live_available)
+        retry_assets(snapshot, client)
+    asset.refresh_from_db()
+    assert asset.file
+    assert asset.download_source == ("live" if live_available else "wayback")
+    assert requests == (
+        [VIDEO] if live_available else [VIDEO, archive_location(CAPTURED, VIDEO)]
+    )
+
+
+def test_live_facepunch_asset_uses_verified_host() -> None:
+    asset = MagicMock()
+    asset.url = VIDEO
+    requests = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        return httpx.Response(200, content=MP4, headers={"Content-Type": "video/mp4"})
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(serve)) as client,
+        patch("facepunch.capture.save_content") as save,
+    ):
+        assert _save_live_asset(asset, client, {})
+        save.assert_called_once_with(asset, MP4, "video/mp4")
+        asset.url = "https://files.facepunch.com.evil.example/reward.mp4"
+        assert not _save_live_asset(asset, client, {})
+    assert requests == [VIDEO]
+    assert asset.download_source == "live"
+
+
+@pytest.mark.parametrize("digest", sorted(PLACEHOLDER_DIGESTS))
+def test_known_placeholder_media_is_rejected(digest: str) -> None:
+    asset = MagicMock()
+    with patch("facepunch.storage.hashlib.sha256") as sha256:
+        sha256.return_value.hexdigest.return_value = digest
+        with pytest.raises(ValueError, match="known placeholder"):
+            save_content(asset, MP4, "video/mp4")
+    asset.file.storage.save.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_placeholder_migration_and_repair_missing_assets() -> None:
+    snapshot = FacepunchSnapshot.objects.create(
+        platform="kick",
+        captured_at=CAPTURED,
+        source_url=SITES["kick"],
+        html=PAGE,
+        content={"tag": "document", "children": []},
+    )
+    asset = FacepunchAsset.objects.create(
+        snapshot=snapshot,
+        url=VIDEO,
+        file="facepunch/media/ac4f6afec890106808ce1c24c5b7db67553d2a9316f7fb438f9e35b02f705560.mp4",
+        content_type="video/mp4",
+    )
+    migration = import_module("facepunch.migrations.0003_clear_placeholder_media")
+    migration.clear_placeholders(
+        apps,
+        SimpleNamespace(connection=SimpleNamespace(alias="default")),
+    )
+    asset.refresh_from_db()
+    assert not asset.file
+    assert "placeholder" in asset.error
+    with _http(_video):
+        call_command("repair_facepunch_assets")
+    asset.refresh_from_db()
+    assert Path(asset.file.path).read_bytes() == MP4
+    assert not asset.error
+
+
+@pytest.mark.django_db
 def test_wayback_file_never_follows_redirect_to_live_site() -> None:
     original = SITES["twitch"]
     replay = archive_location(CAPTURED, original)
 
     def serve(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
+        if url == VIDEO:
+            return httpx.Response(404)
         assert request.url.host == "web.archive.org"
         if url.startswith(CDX):
             return httpx.Response(
@@ -925,7 +1038,7 @@ def test_wayback_connection_failure_stops_and_retries_assets() -> None:
             "1",
             "--no-wait",
         )
-    assert len(requests) == 6
+    assert len(requests) == 7
     assert FacepunchAsset.objects.get().error == "Connection refused"
     unavailable = False
     with _http(serve):
@@ -1215,6 +1328,12 @@ def test_wayback_retries_rate_limited_stats_at_original_time() -> None:
     def serve(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         requests.append(url)
+        if url == VIDEO:
+            return httpx.Response(
+                200,
+                content=MP4,
+                headers={"Content-Type": "video/mp4"},
+            )
         assert request.url.host == "web.archive.org"
         if url.startswith(CDX):
             return httpx.Response(

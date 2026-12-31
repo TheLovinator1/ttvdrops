@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from html.parser import HTMLParser
 from typing import TYPE_CHECKING
@@ -191,13 +192,59 @@ def _fetch_stats(
         snapshot.save(update_fields=["content"])
 
 
+def _save_live_asset(
+    asset: FacepunchAsset,
+    client: httpx.Client,
+    rate_limits: dict[str, str],
+) -> bool:
+    target = httpx.URL(asset.url)
+    if (
+        target.scheme not in {"http", "https"}
+        or target.host != "files.facepunch.com"
+        or target.port
+        or target.userinfo
+    ):
+        return False
+    data, mime = download(
+        client,
+        str(target.copy_with(scheme="https")),
+        limit=ASSET_LIMIT,
+        hosts=frozenset({"files.facepunch.com"}),
+        rate_limits=rate_limits,
+    )
+    save_content(asset, data, mime)
+    asset.download_source = "live"
+    asset.save(update_fields=["file", "content_type", "error", "download_source"])
+    return True
+
+
 def _save_asset(
     asset: FacepunchAsset,
     client: httpx.Client,
     snapshot: FacepunchSnapshot,
     rate_limits: dict[str, str],
+    *,
+    retry_partial: bool = True,
 ) -> None:
     url = asset.url
+    if snapshot.archive_url:
+        try:
+            if _save_live_asset(asset, client, rate_limits):
+                return
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+            logging.getLogger(__name__).info("Live asset %s unavailable: %s", url, exc)
+        except OSError as exc:
+            FacepunchAsset.objects.filter(pk=asset.pk, file=asset.file.name).update(
+                error=str(exc),
+            )
+            return
+        if not retry_partial and (
+            asset.error.startswith(
+                "Expected a complete download, got a partial response",
+            )
+            or asset.error == "Expected a complete download, got HTTP 206"
+        ):
+            return
     if snapshot.archive_url:
         url = archive_location(snapshot.captured_at, url)
     elif url.startswith("http:"):
@@ -222,7 +269,8 @@ def _save_asset(
         ):
             raise
     else:
-        asset.save(update_fields=["file", "content_type", "error"])
+        asset.download_source = "wayback" if snapshot.archive_url else "live"
+        asset.save(update_fields=["file", "content_type", "error", "download_source"])
 
 
 def retry_assets(
@@ -248,14 +296,13 @@ def retry_assets(
                     asset.error = ""
                     asset.save(update_fields=["error"])
                 continue
-            if not retry_partial and (
-                asset.error.startswith(
-                    "Expected a complete download, got a partial response",
-                )
-                or asset.error == "Expected a complete download, got HTTP 206"
-            ):
-                continue
-            _save_asset(asset, client, snapshot, rate_limits)
+            _save_asset(
+                asset,
+                client,
+                snapshot,
+                rate_limits,
+                retry_partial=retry_partial,
+            )
     finally:
         transaction.on_commit(lambda: bump_version("facepunch"))
 

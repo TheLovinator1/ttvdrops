@@ -138,6 +138,7 @@ class ArchivedFile(Schema):
     id: int
     url: str
     content_type: str
+    download_source: str
     download: str | None
 
 

@@ -31,6 +31,12 @@ MEDIA_TYPES = {
 }
 PRIVATE_PREFIX = "facepunch/source/"
 MEDIA_PREFIX = "facepunch/media/"
+# Facepunch's generic placeholder media can be returned with a successful HTTP
+# status for many unrelated rewards. Do not treat those bytes as reward artwork.
+PLACEHOLDER_DIGESTS = frozenset({
+    "ac4f6afec890106808ce1c24c5b7db67553d2a9316f7fb438f9e35b02f705560",
+    "88a82a1fec4c8833ded9ac00147b2656cbf53b08edb2b22627c13dccc5ff3176",
+})
 
 
 @deconstructible
@@ -118,6 +124,9 @@ def save_content(asset: FacepunchAsset, data: bytes, content_type: str) -> None:
         else ""
     )
     digest = hashlib.sha256(data).hexdigest()
+    if digest in PLACEHOLDER_DIGESTS:
+        msg = "Facepunch returned known placeholder media."
+        raise ValueError(msg)
     if detected:
         name = f"{MEDIA_PREFIX}{digest}{MEDIA_TYPES[detected]}"
     elif content_type in MEDIA_TYPES:

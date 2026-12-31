@@ -151,6 +151,7 @@
                                                 {{ asset.url }} — unavailable
                                             {% endif %}
                                         {% endwith %}
+                                        {% if asset.download_source == 'live' and snapshot.archive_url %}<small> (current Facepunch file; historical match unverified)</small>{% endif %}
                                     </li>
                                 {% endfor %}
                             </ul>

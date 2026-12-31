@@ -341,8 +341,10 @@ For Internet Archive history, omit `--platform` to check both sites. Use
 uv run python manage.py import_facepunch_wayback --platform twitch --from 2024 --to 20251231 --limit 50
 ```
 
-The backfill follows the Wayback index across pages. It requests every historical
-referenced media file from Wayback and records missing files. Scripts, stylesheets,
+The backfill follows the Wayback index across pages. For files.facepunch.com media,
+it tries the current file first and falls back to Wayback. Other media comes from
+Wayback. Current files are identified in the archive and may differ from the
+historical version. Missing files are recorded. Scripts, stylesheets,
 and page icons are not collected. Historical statistics must match
 the page's capture time. On rate limits, connection errors or timeouts, the
 command logs the error and waits before continuing; it honors Retry-After when
@@ -354,6 +356,16 @@ redirects may select a different capture date from the page. Partial responses
 are saved only if they contain the entire file. Previously incomplete files are
 reported but skipped on subsequent runs; use `--retry-partial` to try them again.
 Missing historical statistics also cause the command to fail.
+
+To retry missing files across all saved Facepunch captures, including live
+captures and files missing from storage, run:
+
+```bash
+uv run python manage.py repair_facepunch_assets
+```
+
+Known generic placeholder images and videos are
+rejected so that they can be recovered from their original URLs.
 
 Automatic linking checks the platform, Rust category, campaign dates, and
 Twitch item IDs or normalized reward names. Campaign cards show claim counts

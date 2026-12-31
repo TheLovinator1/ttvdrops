@@ -182,6 +182,7 @@ def snapshot_payload(
                 "id": asset.pk,
                 "url": asset.url,
                 "content_type": asset.content_type,
+                "download_source": asset.download_source,
                 "download": downloads[asset.pk],
             }
             for asset in assets
