@@ -48,18 +48,43 @@ def archive_list(request: HttpRequest) -> HttpResponse:
     snapshots = filtered_snapshots(**filters)
     filtered = filters["campaign"] or filters["benefit"] or filters["reward"]
     if filtered:
-        pagination = paginate(request, summaries(snapshots), per_page=50)
+        pagination = paginate(
+            request,
+            summaries(snapshots).prefetch_related(
+                "kick_campaigns",
+                "twitch_campaigns",
+            ),
+            per_page=50,
+        )
         fill_missing_summaries(pagination.page)
+        for snapshot in pagination.page:
+            campaigns = (
+                snapshot.kick_campaigns.all()
+                if snapshot.platform == "kick"
+                else snapshot.twitch_campaigns.all()
+            )
+            matches = [
+                campaign
+                for campaign in campaigns
+                if not filters["campaign"]
+                or (
+                    campaign.kick_id
+                    if snapshot.platform == "kick"
+                    else campaign.twitch_id
+                )
+                == filters["campaign"]
+            ]
+            snapshot.linked_campaign_name = matches[0].name if len(matches) == 1 else ""
     else:
         rows = list(
             summaries(snapshots).prefetch_related(
                 Prefetch(
                     "kick_campaigns",
-                    queryset=KickDropCampaign.objects.only("pk", "kick_id"),
+                    queryset=KickDropCampaign.objects.only("pk", "kick_id", "name"),
                 ),
                 Prefetch(
                     "twitch_campaigns",
-                    queryset=DropCampaign.objects.only("pk", "twitch_id"),
+                    queryset=DropCampaign.objects.only("pk", "twitch_id", "name"),
                 ),
             ),
         )
@@ -68,21 +93,25 @@ def archive_list(request: HttpRequest) -> HttpResponse:
         for snapshot in rows:
             campaigns = (
                 [
-                    ("kick", campaign.kick_id)
+                    ("kick", campaign.kick_id, campaign.name)
                     for campaign in snapshot.kick_campaigns.all()
                 ]
                 if snapshot.platform == "kick"
                 else [
-                    ("twitch", campaign.twitch_id)
+                    ("twitch", campaign.twitch_id, campaign.name)
                     for campaign in snapshot.twitch_campaigns.all()
                 ]
             )
-            for key in campaigns or [(snapshot.platform, f"unlinked:{snapshot.pk}")]:
+            for platform, campaign_id, name in campaigns or [
+                (snapshot.platform, f"unlinked:{snapshot.pk}", ""),
+            ]:
+                key = (platform, campaign_id)
                 if key not in groups:
                     groups[key] = {
                         "snapshot": snapshot,
                         "count": 0,
                         "campaign_id": key[1] if campaigns else "",
+                        "campaign_name": name,
                     }
                 groups[key]["count"] += 1
         pagination = paginate(request, list(groups.values()), per_page=50)
@@ -106,6 +135,13 @@ def archive_list(request: HttpRequest) -> HttpResponse:
 def archive_detail(request: HttpRequest, pk: int) -> HttpResponse:
     """Return campaign metrics, reward previews and links to the original files."""
     snapshot, assets, campaign = load_capture(FacepunchSnapshot.objects.filter(pk=pk))
+    linked = list(
+        snapshot.kick_campaigns.all()
+        if snapshot.platform == "kick"
+        else snapshot.twitch_campaigns.all(),
+    )
+    if not campaign["title"] and len(linked) == 1:
+        campaign["title"] = linked[0].name
     return render(
         request,
         "facepunch/detail.html",

@@ -283,6 +283,7 @@ def test_late_campaign_reconciliation_and_bounded_history(client: Client) -> Non
     assert latest in detail.content
     assert first not in detail.content
     archive = client.get(history_url)
+    assert b"Rust campaign" in archive.content
     assert latest in archive.content
     assert first not in archive.content
     assert b"3 captures" in archive.content
@@ -291,6 +292,27 @@ def test_late_campaign_reconciliation_and_bounded_history(client: Client) -> Non
     assert first in history.content
     assert b"9,999" in history.content
     assert reverse("facepunch:detail", args=[other.pk]).encode() not in history.content
+
+
+@pytest.mark.django_db
+def test_missing_facepunch_title_uses_linked_campaign_name(client: Client) -> None:
+    snapshot = FacepunchSnapshot.objects.create(
+        platform="kick",
+        captured_at=CAPTURED,
+        source_url=SITES["kick"],
+        html=b"<p>Archived page</p>",
+        content={"tag": "document", "children": []},
+    )
+    campaign = _kick_campaign()
+    snapshot.kick_campaigns.add(campaign)
+    for url, params in (
+        (reverse("facepunch:list"), {}),
+        (reverse("facepunch:list"), {"platform": "kick", "campaign": campaign.kick_id}),
+        (reverse("facepunch:detail", args=[snapshot.pk]), {}),
+    ):
+        response = client.get(url, params)
+        assert b"Rust campaign" in response.content
+        assert b"Facepunch campaign capture" not in response.content
 
 
 @pytest.mark.django_db

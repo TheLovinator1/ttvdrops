@@ -47,7 +47,7 @@
                     {% for item in page_obj %}
                         {% if grouped %}{% with snapshot=item.snapshot %}
                             <tr>
-                                <td><a href="{% url 'facepunch:detail' snapshot.pk %}">{% firstof snapshot.summary.title 'Facepunch campaign capture' %}</a></td>
+                                <td><a href="{% url 'facepunch:detail' snapshot.pk %}">{% firstof item.campaign_name snapshot.summary.title 'Facepunch campaign capture' %}</a></td>
                                 <td>{{ snapshot.platform|title }}</td>
                                 <td class="facepunch-time"><time datetime="{{ snapshot.captured_at|date:'c' }}">{{ snapshot.captured_at|date:"DATETIME_FORMAT" }}</time></td>
                                 <td class="facepunch-metrics">{% for metric in snapshot.summary.metrics %}<div><strong>{{ metric.value }}</strong> {{ metric.label }}</div>{% empty %}—{% endfor %}</td>
@@ -55,7 +55,7 @@
                             </tr>
                         {% endwith %}{% else %}{% with snapshot=item %}
                         <tr>
-                            <td><a href="{% url 'facepunch:detail' snapshot.pk %}">{% firstof snapshot.summary.title 'Facepunch campaign capture' %}</a></td>
+                            <td><a href="{% url 'facepunch:detail' snapshot.pk %}">{% firstof snapshot.linked_campaign_name snapshot.summary.title 'Facepunch campaign capture' %}</a></td>
                             <td>{{ snapshot.platform|title }}</td>
                             <td class="facepunch-time"><time datetime="{{ snapshot.captured_at|date:'c' }}">{{ snapshot.captured_at|date:"DATETIME_FORMAT" }}</time></td>
                             <td class="facepunch-metrics">
