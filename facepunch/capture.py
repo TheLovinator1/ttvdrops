@@ -284,13 +284,15 @@ def retry_assets(
     rate_limits: dict[str, str] = {}
     wanted = _parse(snapshot.source_url, bytes(snapshot.html)).assets
     # Drop obsolete failed manifest entries without deleting previously saved files.
-    snapshot.assets.filter(file="").exclude(url__in=wanted).delete()
+    FacepunchAsset.objects.filter(snapshot=snapshot, file="").exclude(
+        url__in=wanted,
+    ).delete()
     # Never fetch current counts for an old local page or a retry. Wayback can
     # safely retry the statistics request at the original timestamp.
     try:
         if live or snapshot.archive_url:
             _fetch_stats(client, snapshot, rate_limits)
-        for asset in snapshot.assets.order_by("pk"):
+        for asset in FacepunchAsset.objects.filter(snapshot=snapshot).order_by("pk"):
             if asset.file and asset.file.storage.exists(asset.file.name):
                 if asset.error:
                     asset.error = ""
