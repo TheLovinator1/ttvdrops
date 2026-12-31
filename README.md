@@ -24,6 +24,32 @@ RSS/Atom feeds. Historical campaign data is available as
 - **Open data**: All data is freely available under CC0
 - **Installable app**: Install the site as a progressive web app from your browser
 
+## Campaign URLs
+
+Use the [read-only API](https://ttvdrops.org/api/v1/docs/) to collect links for
+archiving. Each request returns the full list, including expired campaigns.
+Add `?platform=twitch`, `?platform=kick`, or `?platform=chzzk` to limit the results.
+
+| GET path                         | Links                                                               |
+| -------------------------------- | ------------------------------------------------------------------- |
+| `/api/v1/campaign-urls/details/` | Official campaign details, including Chzzk desktop and mobile pages |
+| `/api/v1/campaign-urls/connect/` | Account linking pages                                               |
+| `/api/v1/campaign-urls/rewards/` | Twitch reward information and redemption pages                      |
+| `/api/v1/campaign-urls/`         | All of the above plus source websites for Twitch campaigns          |
+
+By default, the response contains a `total` and an `items` array sorted by URL.
+Each distinct HTTP(S) URL appears once, with its query string and fragment
+preserved. Its `sources` list identifies the platform, campaign kind, campaign
+ID, original field, and reward ID when applicable.
+
+Add `?urls_only=true` or just `?urls_only` to any of these endpoints for a JSON
+array of strings such as `["https://example.com/drops"]`. An empty result is `[]`.
+
+```bash
+curl -fsS 'https://ttvdrops.org/api/v1/campaign-urls/?urls_only' -o campaign-urls.json
+curl -fsS 'https://ttvdrops.org/api/v1/campaign-urls/details/?platform=twitch&urls_only=true'
+```
+
 ## MCP server
 
 The site exposes an [MCP](https://modelcontextprotocol.io/) server at

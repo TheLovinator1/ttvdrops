@@ -12,6 +12,7 @@ from chzzk.api import api as chzzk_router
 from core.api import LatestDropSchema
 from core.api import latest_drop
 from core.base_url import build_absolute_uri
+from core.campaign_urls import api as campaign_urls_router
 from core.discord_embed import DEFAULT_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from facepunch.api import api as facepunch_router
@@ -101,6 +102,7 @@ api_v1.add_router("/twitch/", twitch_router, url_name_prefix="twitch-api-v1")
 api_v1.add_router("/kick/", kick_router, url_name_prefix="kick-api-v1")
 api_v1.add_router("/chzzk/", chzzk_router, url_name_prefix="chzzk-api-v1")
 api_v1.add_router("/facepunch/", facepunch_router, url_name_prefix="facepunch-api-v1")
+api_v1.add_router("/campaign-urls/", campaign_urls_router)
 
 api_v1.api_operation(
     ["GET", "HEAD"],

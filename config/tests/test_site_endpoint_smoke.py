@@ -380,8 +380,12 @@ class SiteEndpointSmokeTest(TestCase):
             ("twitch:export_games_json", {}, 200),
             ("twitch:export_organizations_csv", {}, 200),
             ("twitch:export_organizations_json", {}, 200),
-            # Cross-platform API endpoint
+            # Cross-platform API endpoints
             ("api-v1:latest-drop", {}, 200),
+            ("api-v1:campaign-urls", {}, 200),
+            ("api-v1:campaign-details-urls", {}, 200),
+            ("api-v1:campaign-connect-urls", {}, 200),
+            ("api-v1:campaign-reward-urls", {}, 200),
             # Kick endpoints
             ("api-v1:kick-api-v1_list_campaigns", {}, 200),
             (

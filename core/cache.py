@@ -132,6 +132,10 @@ _ROUTE_TABLE: tuple[tuple[str, RouteSpec], ...] = (
         r"^/api/v1/latest-drop/$",
         RouteSpec("api-latest-drop", 60, ("twitch", "kick", "chzzk")),
     ),
+    (
+        r"^/api/v1/campaign-urls/",
+        RouteSpec("api-campaign-urls", 60, ("twitch", "kick", "chzzk")),
+    ),
     (r"^/api/v1/twitch/", RouteSpec("api-twitch", 60, ("twitch",))),
     (r"^/api/v1/kick/", RouteSpec("api-kick", 60, ("kick",))),
     (r"^/api/v1/chzzk/", RouteSpec("api-chzzk", 60, ("chzzk",))),
@@ -295,6 +299,7 @@ def normalize_query(query_string: str) -> str | None:
         "page",
         "page_size",
         "platform",
+        "urls_only",
         "status",
         "game",
         "organization",
@@ -323,8 +328,13 @@ def normalize_query(query_string: str) -> str | None:
             return None
         if key == "tab" and value not in allowed_tab_values:
             return None
-        if key == "platform" and value not in {"kick", "twitch"}:
+        if key == "platform" and value not in {"all", "twitch", "kick", "chzzk"}:
             return None
+        if key == "urls_only":
+            if value not in {"", "1", "true", "0", "false"}:
+                return None
+            kept.append((key, "false" if value in {"0", "false"} else "true"))
+            continue
         kept.append((key, value))
 
     # Preserve the order of repeated keys. Django uses the last supplied value.

@@ -1651,6 +1651,17 @@ def _llms_full_text() -> str:
         "### Cross-platform API endpoints",
         "",
         "- `GET /api/v1/latest-drop/` - the most recently added drop or reward campaign and when it was added; optional `platform` filter: `all`, `twitch`, `kick`, `chzzk`.",
+        (
+            "- `GET /api/v1/campaign-urls/` - all distinct external campaign URLs, "
+            "including source websites. By default, each item has a `url` and its "
+            "`sources` with campaign IDs and fields. Add `?urls_only=true` or "
+            "`?urls_only` for a JSON array of URL strings. All URL lists include expired campaigns, "
+            "return all results in one response and accept the same `platform` "
+            "filter as `latest-drop`."
+        ),
+        "- `GET /api/v1/campaign-urls/details/` - official details pages, including Chzzk desktop and mobile links.",
+        "- `GET /api/v1/campaign-urls/connect/` - account linking pages.",
+        "- `GET /api/v1/campaign-urls/rewards/` - Twitch reward information and redemption pages.",
         "",
         "### Twitch API endpoints",
         "",
