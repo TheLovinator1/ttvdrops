@@ -6,7 +6,9 @@ import json
 from datetime import UTC
 from datetime import date
 from datetime import datetime
+from email.utils import parsedate_to_datetime
 from itertools import islice
+from time import sleep
 from typing import TYPE_CHECKING
 from typing import TypedDict
 from typing import Unpack
@@ -40,6 +42,24 @@ class WaybackOptions(TypedDict):
     from_date: str | None
     to_date: str | None
     limit: int | None
+    retry_partial: bool
+    no_wait: bool
+
+
+def _retry_delay(exc: Exception, attempt: int) -> int:
+    delay = min(60 * 2 ** min(attempt, 3), 300)
+    if isinstance(exc, RateLimitedError) and exc.retry_after:
+        value = exc.retry_after.strip()
+        if value.isdecimal():
+            return max(delay, int(value))
+        try:
+            until = parsedate_to_datetime(value)
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=UTC)
+            return max(delay, int((until - datetime.now(UTC)).total_seconds()) + 1)
+        except TypeError, ValueError, OverflowError:
+            pass
+    return delay
 
 
 def _index_page(data: bytes) -> tuple[list, str]:
@@ -132,7 +152,13 @@ def _date_bound(value: str | None, *, last: bool) -> date:
     raise CommandError(msg)
 
 
-def _restore(client: httpx.Client, platform: str, row: list) -> FacepunchSnapshot:
+def _restore(
+    client: httpx.Client,
+    platform: str,
+    row: list,
+    *,
+    retry_partial: bool,
+) -> FacepunchSnapshot:
     captured_at, original = _parse_row(platform, row)
     snapshot = FacepunchSnapshot.objects.filter(
         platform=platform,
@@ -142,7 +168,7 @@ def _restore(client: httpx.Client, platform: str, row: list) -> FacepunchSnapsho
         if not snapshot.archive_url:
             msg = "A non-Wayback capture already exists at that time"
             raise ValueError(msg)
-        retry_assets(snapshot, client)
+        retry_assets(snapshot, client, retry_partial=retry_partial)
         return snapshot
 
     url = archive_location(captured_at, original)
@@ -188,6 +214,16 @@ class Command(BaseCommand):
             type=int,
             help="Process at most this many captures per platform.",
         )
+        parser.add_argument(
+            "--retry-partial",
+            action="store_true",
+            help="Retry previously incomplete archived files.",
+        )
+        parser.add_argument(
+            "--no-wait",
+            action="store_true",
+            help="Exit on a temporary Wayback outage.",
+        )
 
     def _platform(
         self,
@@ -198,7 +234,12 @@ class Command(BaseCommand):
         failures = 0
         for row in islice(_captures(client, platform, options), options["limit"]):
             try:
-                snapshot = _restore(client, platform, row)
+                snapshot = _restore(
+                    client,
+                    platform,
+                    row,
+                    retry_partial=options["retry_partial"],
+                )
             except RateLimitedError, httpx.ConnectError, httpx.TimeoutException:
                 raise
             except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
@@ -213,6 +254,8 @@ class Command(BaseCommand):
                 or not asset.file.storage.exists(asset.file.name)
             )
             failures += missing
+            for asset in snapshot.assets.exclude(error="").order_by("pk"):
+                self.stderr.write(f"Snapshot {snapshot.pk}, {asset.url}: {asset.error}")
             if error := snapshot.content.get("stats_error"):
                 failures += 1
                 self.stderr.write(
@@ -241,18 +284,40 @@ class Command(BaseCommand):
         failures = 0
         with httpx.Client(timeout=60) as client:
             for platform in dict.fromkeys(options["platform"] or SITES):
-                try:
-                    failures += self._platform(client, platform, options)
-                except (
-                    RateLimitedError,
-                    httpx.ConnectError,
-                    httpx.TimeoutException,
-                ) as exc:
-                    msg_0 = f"Wayback unavailable: {exc}. Rerun to retry."
-                    raise CommandError(msg_0) from exc
-                except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
-                    self.stderr.write(f"{platform}: CDX lookup failed: {exc}")
-                    failures += 1
+                attempt = 0
+                while True:
+                    try:
+                        failures += self._platform(client, platform, options)
+                        break
+                    except (
+                        RateLimitedError,
+                        httpx.ConnectError,
+                        httpx.TimeoutException,
+                    ) as exc:
+                        url = (
+                            f" at {exc.request.url}"
+                            if isinstance(exc, httpx.RequestError)
+                            else ""
+                        )
+                        message = f"{platform}: {type(exc).__name__}{url}: {exc}"
+                        if options["no_wait"]:
+                            msg_0 = f"{message}. Rerun to retry."
+                            raise CommandError(msg_0) from exc
+                        delay = _retry_delay(exc, attempt)
+                        self.stderr.write(
+                            f"{message}. Waiting {delay} seconds before resuming; Ctrl+C to stop.",
+                        )
+                        sleep(delay)
+                        attempt += 1
+                    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+                        self.stderr.write(
+                            f"{platform}: CDX lookup failed: {type(exc).__name__}: {exc}",
+                        )
+                        failures += 1
+                        break
         if failures:
-            msg = f"{failures} downloads or lookups failed. Rerun to retry."
+            msg = (
+                f"{failures} downloads or lookups failed. Rerun to retry; "
+                "use --retry-partial to retry incomplete responses."
+            )
             raise CommandError(msg)

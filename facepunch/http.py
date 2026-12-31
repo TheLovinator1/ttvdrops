@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from http import HTTPStatus
 from time import sleep
@@ -38,6 +39,10 @@ ARCHIVE_HOSTS = frozenset({ARCHIVE_HOST})
 class RateLimitedError(ValueError):
     """Stop a backfill instead of continuing to send requests after a 429."""
 
+    def __init__(self, message: str, retry_after: str | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
 
 def archive_location(captured_at: datetime, original: str) -> str:
     """Return a raw Wayback replay URL without the toolbar or rewritten links."""
@@ -53,10 +58,10 @@ def _check_destination(url: httpx.URL, hosts: frozenset[str]) -> None:
 def _read(response: httpx.Response, limit: int) -> bytes:
     if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
         retry_after = response.headers.get("retry-after")
-        msg = f"{response.url.host} returned HTTP 429"
+        msg = f"{response.url} returned HTTP 429"
         if retry_after:
             msg += f" (Retry-After: {retry_after})"
-        raise RateLimitedError(msg)
+        raise RateLimitedError(msg, retry_after)
     response.raise_for_status()
     expected_size = None
     if response.status_code == HTTPStatus.PARTIAL_CONTENT:
@@ -65,7 +70,10 @@ def _read(response: httpx.Response, limit: int) -> bytes:
             response.headers.get("content-range", ""),
         )
         if not match or int(match[1]) + 1 != int(match[2]):
-            msg = "Expected a complete download, got a partial response"
+            msg = (
+                "Expected a complete download, got a partial response"
+                f" (Content-Range: {response.headers.get('content-range', 'missing')})"
+            )
             raise ValueError(msg)
         expected_size = int(match[2])
         if expected_size > limit:
@@ -100,7 +108,7 @@ def download(
     Returns:
         Decoded bytes and the MIME type.
     """
-    for attempt in range(2 if hosts == ARCHIVE_HOSTS else 0):
+    for delay in (5, 15, 30) if hosts == ARCHIVE_HOSTS else ():
         try:
             return _download_once(
                 client,
@@ -110,8 +118,15 @@ def download(
                 exact_capture=exact_capture,
                 rate_limits=rate_limits,
             )
-        except httpx.ConnectError, httpx.TimeoutException:
-            sleep(2**attempt)
+        except (httpx.ConnectError, httpx.TimeoutException) as exc:
+            logging.getLogger(__name__).warning(
+                "Wayback request failed for %s: %s: %s; retrying in %s seconds",
+                exc.request.url,
+                type(exc).__name__,
+                exc,
+                delay,
+            )
+            sleep(delay)
     return _download_once(
         client,
         url,

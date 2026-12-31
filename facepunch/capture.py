@@ -230,6 +230,7 @@ def retry_assets(
     client: httpx.Client,
     *,
     live: bool = False,
+    retry_partial: bool = True,
 ) -> None:
     """Recover missing files from the original capture without replacing its data."""
     rate_limits: dict[str, str] = {}
@@ -246,6 +247,13 @@ def retry_assets(
                 if asset.error:
                     asset.error = ""
                     asset.save(update_fields=["error"])
+                continue
+            if not retry_partial and (
+                asset.error.startswith(
+                    "Expected a complete download, got a partial response",
+                )
+                or asset.error == "Expected a complete download, got HTTP 206"
+            ):
                 continue
             _save_asset(asset, client, snapshot, rate_limits)
     finally:

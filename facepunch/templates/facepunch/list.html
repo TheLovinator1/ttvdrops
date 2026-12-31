@@ -15,7 +15,7 @@
             <h1>Facepunch Campaign Archive</h1>
             <p>Saved Rust campaign pages, reward videos, and claim statistics from Twitch and Kick.</p>
             <p>
-                <small>{{ page_obj.paginator.count }} capture{{ page_obj.paginator.count|pluralize }}. Times in <span data-local-timezone>UTC</span>.</small>
+                <small>{{ page_obj.paginator.count }} {% if grouped %}entr{{ page_obj.paginator.count|pluralize:'y,ies' }}{% else %}capture{{ page_obj.paginator.count|pluralize }}{% endif %}. Times in <span data-local-timezone>UTC</span>.</small>
                 <a href="{% url 'api-v1:facepunch-api-v1_list_snapshots' %}{{ api_query }}">API</a>
                 {% if filtered %}<a href="{% url 'facepunch:list' %}">Show all captures</a>{% endif %}
             </p>
@@ -38,12 +38,22 @@
                     <tr>
                         <th scope="col">Campaign</th>
                         <th scope="col">Platform</th>
-                        <th scope="col">Captured</th>
+                        <th scope="col">{% if grouped %}Latest capture{% else %}Captured{% endif %}</th>
                         <th scope="col">Statistics</th>
+                        {% if grouped %}<th scope="col">History</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
-                    {% for snapshot in page_obj %}
+                    {% for item in page_obj %}
+                        {% if grouped %}{% with snapshot=item.snapshot %}
+                            <tr>
+                                <td><a href="{% url 'facepunch:detail' snapshot.pk %}">{% firstof snapshot.summary.title 'Facepunch campaign capture' %}</a></td>
+                                <td>{{ snapshot.platform|title }}</td>
+                                <td class="facepunch-time"><time datetime="{{ snapshot.captured_at|date:'c' }}">{{ snapshot.captured_at|date:"DATETIME_FORMAT" }}</time></td>
+                                <td class="facepunch-metrics">{% for metric in snapshot.summary.metrics %}<div><strong>{{ metric.value }}</strong> {{ metric.label }}</div>{% empty %}—{% endfor %}</td>
+                                <td>{% if item.campaign_id %}<a href="{% url 'facepunch:list' %}?platform={{ snapshot.platform }}&amp;campaign={{ item.campaign_id|urlencode }}">{{ item.count }} capture{{ item.count|pluralize }}</a>{% else %}Unlinked{% endif %}</td>
+                            </tr>
+                        {% endwith %}{% else %}{% with snapshot=item %}
                         <tr>
                             <td><a href="{% url 'facepunch:detail' snapshot.pk %}">{% firstof snapshot.summary.title 'Facepunch campaign capture' %}</a></td>
                             <td>{{ snapshot.platform|title }}</td>
@@ -54,6 +64,7 @@
                                 {% empty %}—{% endfor %}
                             </td>
                         </tr>
+                        {% endwith %}{% endif %}
                     {% endfor %}
                 </tbody>
             </table>

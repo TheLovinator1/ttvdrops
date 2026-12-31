@@ -24,10 +24,12 @@ from facepunch.capture import import_snapshot
 from facepunch.capture import retry_assets
 from facepunch.display import visible_text
 from facepunch.http import SITES
+from facepunch.http import RateLimitedError
 from facepunch.http import archive_location
 from facepunch.http import download
 from facepunch.links import recent_captures
 from facepunch.management.commands.import_facepunch_wayback import CDX
+from facepunch.management.commands.import_facepunch_wayback import _retry_delay
 from facepunch.models import FacepunchAsset
 from facepunch.models import FacepunchSnapshot
 from facepunch.tasks import capture_facepunch
@@ -280,6 +282,10 @@ def test_late_campaign_reconciliation_and_bounded_history(client: Client) -> Non
     first = reverse("facepunch:detail", args=[captures[0].pk]).encode()
     assert latest in detail.content
     assert first not in detail.content
+    archive = client.get(history_url)
+    assert latest in archive.content
+    assert first not in archive.content
+    assert b"3 captures" in archive.content
     history = client.get(history_url, {"platform": "kick", "campaign": "rust-kick"})
     assert latest in history.content
     assert first in history.content
@@ -889,8 +895,15 @@ def test_wayback_connection_failure_stops_and_retries_assets() -> None:
         patch("facepunch.http.sleep"),
         pytest.raises(CommandError, match="Connection refused"),
     ):
-        call_command("import_facepunch_wayback", "--platform", "kick", "--limit", "1")
-    assert len(requests) == 5
+        call_command(
+            "import_facepunch_wayback",
+            "--platform",
+            "kick",
+            "--limit",
+            "1",
+            "--no-wait",
+        )
+    assert len(requests) == 6
     assert FacepunchAsset.objects.get().error == "Connection refused"
     unavailable = False
     with _http(serve):
@@ -922,7 +935,57 @@ def test_wayback_retries_transient_connection_errors() -> None:
             == b"ok"
         )
     assert len(requests) == 3
-    assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
+    assert [call.args[0] for call in sleep.call_args_list] == [5, 15]
+
+
+def test_wayback_retry_delay_respects_retry_after() -> None:
+    assert _retry_delay(RateLimitedError("rate limited", "120"), 0) == 120
+    assert _retry_delay(RateLimitedError("rate limited", "invalid"), 1) == 120
+    assert _retry_delay(httpx.ConnectError("refused"), 20) == 300
+
+
+@pytest.mark.django_db
+def test_wayback_skips_previous_partial_assets_unless_requested() -> None:
+    original = SITES["kick"]
+    snapshot = FacepunchSnapshot.objects.create(
+        platform="kick",
+        captured_at=CAPTURED,
+        source_url=original,
+        archive_url=archive_location(CAPTURED, original),
+        html=b'<video src="/drop.mp4"></video>',
+    )
+    asset = FacepunchAsset.objects.create(
+        snapshot=snapshot,
+        url=f"{original}drop.mp4",
+        error="Expected a complete download, got a partial response",
+    )
+    requests = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if str(request.url).startswith(CDX):
+            return httpx.Response(
+                200,
+                json=[
+                    ["timestamp", "original"],
+                    [CAPTURED.strftime("%Y%m%d%H%M%S"), original],
+                ],
+            )
+        return httpx.Response(200, content=MP4, headers={"Content-Type": "video/mp4"})
+
+    with _http(serve), pytest.raises(CommandError, match="1 downloads"):
+        call_command("import_facepunch_wayback", "--platform", "kick")
+    assert len(requests) == 1
+    with _http(serve):
+        call_command(
+            "import_facepunch_wayback",
+            "--platform",
+            "kick",
+            "--retry-partial",
+        )
+    asset.refresh_from_db()
+    assert asset.file
+    assert not asset.error
 
 
 @pytest.mark.django_db
@@ -934,9 +997,28 @@ def test_wayback_rate_limit_stops_other_requests() -> None:
         return httpx.Response(429, headers={"Retry-After": "120"})
 
     with _http(serve), pytest.raises(CommandError, match=r"429.*120"):
-        call_command("import_facepunch_wayback")
+        call_command("import_facepunch_wayback", "--no-wait")
     assert len(requests) == 1
     assert not FacepunchSnapshot.objects.exists()
+
+
+@pytest.mark.django_db
+def test_wayback_waits_for_rate_limit_and_resumes() -> None:
+    requests = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(429, headers={"Retry-After": "120"})
+        return httpx.Response(200, json=[])
+
+    with (
+        _http(serve),
+        patch("facepunch.management.commands.import_facepunch_wayback.sleep") as wait,
+    ):
+        call_command("import_facepunch_wayback", "--platform", "kick")
+    wait.assert_called_once_with(120)
+    assert len(requests) == 2
 
 
 @pytest.mark.parametrize(
@@ -1134,7 +1216,7 @@ def test_wayback_retries_rate_limited_stats_at_original_time() -> None:
         return httpx.Response(200, content=MP4, headers={"Content-Type": "video/mp4"})
 
     with _http(serve), pytest.raises(CommandError, match="429"):
-        call_command("import_facepunch_wayback", "--platform", "twitch")
+        call_command("import_facepunch_wayback", "--platform", "twitch", "--no-wait")
     assert requests[-1] == stats_url
     assert "429" in FacepunchSnapshot.objects.get().content["stats_error"]
 

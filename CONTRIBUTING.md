@@ -344,15 +344,16 @@ uv run python manage.py import_facepunch_wayback --platform twitch --from 2024 -
 The backfill follows the Wayback index across pages. It requests every historical
 referenced media file from Wayback and records missing files. Scripts, stylesheets,
 and page icons are not collected. Historical statistics must match
-the page's capture time. If Wayback rate-limits a run, wait for the requested
-delay and rerun the command. Connection errors and timeouts are retried twice
-with short delays, then stop the run; rerun once the archive is reachable. The
+the page's capture time. On rate limits, connection errors or timeouts, the
+command logs the error and waits before continuing; it honors Retry-After when
+provided. Use Ctrl+C to stop or `--no-wait` to exit after the short retries. The
 index is scanned again on rerun, but saved pages and completed files are reused.
 The limit applies to captures scanned, including previously saved captures; use
 date filters to continue beyond a limited run. Asset
 redirects may select a different capture date from the page. Partial responses
-are saved only if they contain the entire file; incomplete files are reported
-for retry. Missing historical statistics also cause the command to fail.
+are saved only if they contain the entire file. Previously incomplete files are
+reported but skipped on subsequent runs; use `--retry-partial` to try them again.
+Missing historical statistics also cause the command to fail.
 
 Automatic linking checks the platform, Rust category, campaign dates, and
 Twitch item IDs or normalized reward names. Campaign cards show claim counts

@@ -7,6 +7,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
+from django.db.models import Prefetch
 from django.http import FileResponse
 from django.http import Http404
 from django.http import HttpResponseRedirect
@@ -24,6 +25,8 @@ from facepunch.display import visible_text
 from facepunch.models import FacepunchAsset
 from facepunch.models import FacepunchSnapshot
 from facepunch.storage import preview_kind
+from kick.models import KickDropCampaign
+from twitch.models import DropCampaign
 
 if TYPE_CHECKING:
     from typing import IO
@@ -43,8 +46,46 @@ def archive_list(request: HttpRequest) -> HttpResponse:
     if filters["platform"] not in {"kick", "twitch"}:
         filters["platform"] = None
     snapshots = filtered_snapshots(**filters)
-    pagination = paginate(request, summaries(snapshots), per_page=50)
-    fill_missing_summaries(pagination.page)
+    filtered = filters["campaign"] or filters["benefit"] or filters["reward"]
+    if filtered:
+        pagination = paginate(request, summaries(snapshots), per_page=50)
+        fill_missing_summaries(pagination.page)
+    else:
+        rows = list(
+            summaries(snapshots).prefetch_related(
+                Prefetch(
+                    "kick_campaigns",
+                    queryset=KickDropCampaign.objects.only("pk", "kick_id"),
+                ),
+                Prefetch(
+                    "twitch_campaigns",
+                    queryset=DropCampaign.objects.only("pk", "twitch_id"),
+                ),
+            ),
+        )
+        fill_missing_summaries(rows)
+        groups = {}
+        for snapshot in rows:
+            campaigns = (
+                [
+                    ("kick", campaign.kick_id)
+                    for campaign in snapshot.kick_campaigns.all()
+                ]
+                if snapshot.platform == "kick"
+                else [
+                    ("twitch", campaign.twitch_id)
+                    for campaign in snapshot.twitch_campaigns.all()
+                ]
+            )
+            for key in campaigns or [(snapshot.platform, f"unlinked:{snapshot.pk}")]:
+                if key not in groups:
+                    groups[key] = {
+                        "snapshot": snapshot,
+                        "count": 0,
+                        "campaign_id": key[1] if campaigns else "",
+                    }
+                groups[key]["count"] += 1
+        pagination = paginate(request, list(groups.values()), per_page=50)
     query = urlencode({key: value for key, value in filters.items() if value})
     return render(
         request,
@@ -53,7 +94,8 @@ def archive_list(request: HttpRequest) -> HttpResponse:
             "pagination": pagination,
             "page_obj": pagination.page,
             "platform": filters["platform"],
-            "filtered": filters["campaign"] or filters["benefit"] or filters["reward"],
+            "filtered": filtered,
+            "grouped": not filtered,
             "api_query": f"?{query}" if query else "",
             "page_title": "Facepunch campaign archive",
         },
