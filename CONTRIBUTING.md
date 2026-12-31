@@ -17,6 +17,7 @@ jobs, and management commands.
   - [Management commands](#management-commands)
     - [Import drops](#import-drops)
     - [Archive Facepunch campaigns](#archive-facepunch-campaigns)
+    - [Archive Overwatch rewards guides](#archive-overwatch-rewards-guides)
     - [Post to Bluesky](#post-to-bluesky)
     - [Build history from old response files](#build-history-from-old-response-files)
       - [Backfill history only](#backfill-history-only)
@@ -288,6 +289,30 @@ Historical replay via `build_history` suppresses these jobs automatically.
 
 ## Management commands
 
+### Archive Overwatch rewards guides
+
+The `overwatch` Django app captures the public
+`https://esports.overwatch.com/en-us/rewards` guide. It stores the immutable HTML,
+event reward groups, watch labels, FAQ, and original Storyblok artwork. The
+**Other → Overwatch** menu opens the capture history. The four read-only API
+endpoints under `/api/v1/overwatch/` mirror the Facepunch archive: totals,
+snapshots, latest, and one snapshot by ID. Filter by `campaign` or `benefit`
+Twitch IDs. Captures are refreshed hourly, and a six-hour job rechecks unlinked
+captures after Twitch campaign imports.
+
+```bash
+uv run python manage.py import_overwatch
+uv run python manage.py import_overwatch --html page.html --captured-at 2026-12-31T12:00:00Z
+uv run python manage.py import_overwatch --retry 123
+uv run python manage.py import_overwatch_wayback --from 2026 --to 20261231 --limit 50
+uv run python manage.py link_overwatch --snapshot 123 --campaign CAMPAIGN_ID
+uv run python manage.py repair_overwatch_assets
+```
+
+Automatic linking requires the Overwatch game, overlapping event dates, and
+matching normalized reward names and watch times. Use `--campaign` for manual
+override when the public guide and imported campaign differ.
+
 ### Import drops
 
 ```bash
@@ -520,10 +545,10 @@ server version. The Docker image includes both.
 uv run python manage.py backup_db
 ```
 
-The SQL and JSON dumps include `twitch_`, `kick_`, `chzzk_`, and `facepunch_`
-tables, excluding pghistory events. The Facepunch tables include the original
-HTML, parsed content, counters, asset metadata, and links to campaigns and
-rewards. Decode `facepunch_snapshot.html` in the JSON file with
+The SQL and JSON dumps include `twitch_`, `kick_`, `chzzk_`, `facepunch_`,
+and `overwatch_` tables, excluding pghistory events. The Facepunch and
+Overwatch tables include the original HTML, parsed content, asset metadata, and
+links to campaigns and rewards. Decode `facepunch_snapshot.html` in the JSON file with
 `bytes.fromhex(row["html"])`.
 
 The SQL export keeps indexes and foreign keys and omits the application's
@@ -537,7 +562,7 @@ zstd -dc ttvdrops-YYYYMMDD-HHMMSS.sql.zst | psql -X -1 -v ON_ERROR_STOP=1 -d ttv
 ```
 
 The dumps contain database records only. For a saved image or video, append
-`facepunch_asset.file` to `/media/` to get its nginx URL. The capture API
+`facepunch_asset.file` or `overwatch_asset.file` to `/media/` to get its nginx URL. The capture API
 provides absolute download URLs, including attachment links for source files.
 For a full site restore, retain the media and source directories separately.
 

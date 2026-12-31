@@ -10,6 +10,7 @@ import auto_prefetch
 import pghistory
 from django.conf import settings
 from django.contrib.postgres.indexes import GinIndex
+from django.core.files.storage import default_storage
 from django.db import models
 from django.db.models import Count
 from django.db.models import Exists
@@ -30,6 +31,7 @@ from django.utils.text import slugify
 from django.utils.timesince import timesince
 
 from facepunch.models import FacepunchAsset
+from overwatch.models import OverwatchAsset
 from twitch.utils import normalize_twitch_image_url
 
 if TYPE_CHECKING:
@@ -2642,10 +2644,16 @@ class DropBenefit(auto_prefetch.Model):
 
     @classmethod
     def with_facepunch_video(cls) -> models.QuerySet[DropBenefit]:
-        """Return benefits with their latest archived reward video, when available."""
+        """Return benefits with their latest archived reward media, when available."""
         return cls.objects.annotate(
             facepunch_video=FacepunchAsset.latest_video_for("twitch_benefits"),
+            overwatch_image=OverwatchAsset.latest_image_for("twitch_benefits"),
         )
+
+    @classmethod
+    def with_overwatch_image(cls) -> models.QuerySet[DropBenefit]:
+        """Return benefits with their latest archived Overwatch artwork, when available."""
+        return cls.with_facepunch_video()
 
     @classmethod
     def emotes_for_gallery(cls) -> list[dict[str, str | DropCampaign]]:
@@ -2699,7 +2707,16 @@ class DropBenefit(auto_prefetch.Model):
 
     @property
     def image_best_url(self) -> str:
-        """The best URL for the benefit image (local first)."""
+        """The best URL for the benefit image (archived artwork first)."""
+        overwatch_image: str = getattr(self, "overwatch_image", "") or ""
+        if overwatch_image:
+            try:
+                return default_storage.url(overwatch_image)
+            except (AttributeError, OSError, ValueError) as exc:
+                logger.debug(
+                    "Failed to resolve DropBenefit.overwatch_image url: %s",
+                    exc,
+                )
         try:
             if self.image_file:
                 file_name: str = getattr(self.image_file, "name", "")

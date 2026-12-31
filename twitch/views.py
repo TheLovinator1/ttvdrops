@@ -49,6 +49,7 @@ from core.seo import build_meta_description
 from core.seo import truncate_description
 from core.seo import truncate_title
 from facepunch.links import recent_captures
+from overwatch.links import recent_captures as recent_overwatch_captures
 from twitch.history import MODEL_FILTER_LABELS
 from twitch.history import HistoryPage
 from twitch.history import build_event_detail
@@ -1959,6 +1960,9 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
             for drop in campaign.time_based_drops.all()
             for benefit in drop.benefits.all()
         ),
+    )
+    context["overwatch_snapshots"] = recent_overwatch_captures(
+        campaign.overwatch_snapshots,
     )
     return render(request, "twitch/campaign_detail.html", context)
 
@@ -4036,6 +4040,7 @@ def benefit_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
     context: dict[str, Any] = {
         "benefit": benefit,
         "facepunch_snapshots": recent_captures(benefit.facepunch_snapshots, [benefit]),
+        "overwatch_snapshots": recent_overwatch_captures(benefit.overwatch_snapshots),
         "campaign_entries": campaign_entries,
         "campaign_entries_pagination": campaign_entries_pagination,
         "campaign_count": campaign_count,

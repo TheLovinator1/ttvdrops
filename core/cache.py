@@ -68,6 +68,8 @@ _ROUTE_TABLE: tuple[tuple[str, RouteSpec], ...] = (
     (r"^/datasets/$", RouteSpec("datasets", 300, ("datasets",))),
     (r"^/facepunch/$", RouteSpec("facepunch-list", 60, ("facepunch",))),
     (r"^/facepunch/\d+/$", RouteSpec("facepunch-detail", 60, ("facepunch",))),
+    (r"^/overwatch/$", RouteSpec("overwatch-list", 60, ("overwatch",))),
+    (r"^/overwatch/\d+/$", RouteSpec("overwatch-detail", 60, ("overwatch",))),
     (r"^/youtube/", RouteSpec("youtube", 86400)),
     (r"^/sitemap\.xml$", RouteSpec("sitemap-index", 3600, ("twitch", "kick", "chzzk"))),
     (r"^/sitemap-twitch", RouteSpec("sitemap-twitch", 3600, ("twitch",))),
@@ -140,6 +142,7 @@ _ROUTE_TABLE: tuple[tuple[str, RouteSpec], ...] = (
     (r"^/api/v1/kick/", RouteSpec("api-kick", 60, ("kick",))),
     (r"^/api/v1/chzzk/", RouteSpec("api-chzzk", 60, ("chzzk",))),
     (r"^/api/v1/facepunch/", RouteSpec("api-facepunch", 60, ("facepunch",))),
+    (r"^/api/v1/overwatch/", RouteSpec("api-overwatch", 60, ("overwatch",))),
 )
 
 _COMPILED_ROUTES: tuple[tuple[Pattern[str], RouteSpec], ...] = tuple(
@@ -254,7 +257,7 @@ def is_excluded(path: str) -> bool:
     )
     # Original archive downloads stream their own attachment and security headers.
     if path in excluded_paths or re.fullmatch(
-        r"/facepunch/\d+/(?:html|data|files/\d+)/",
+        r"/(?:facepunch|overwatch)/\d+/(?:html|data|files/\d+)/",
         path,
     ):
         return True

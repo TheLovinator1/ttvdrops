@@ -80,6 +80,8 @@ def test_sitemap_static_contains_expected_links(
         reverse("kick:game_feed"),
         reverse("kick:organization_feed"),
         reverse("chzzk:dashboard"),
+        reverse("facepunch:list"),
+        reverse("overwatch:list"),
         reverse("chzzk:campaign_list"),
         reverse("chzzk:game_list"),
         reverse("chzzk:game_list_table"),

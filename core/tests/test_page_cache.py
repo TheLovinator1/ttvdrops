@@ -175,6 +175,8 @@ class TestRouteTable:
             ("/datasets/", "datasets"),
             ("/facepunch/", "facepunch-list"),
             ("/facepunch/123/", "facepunch-detail"),
+            ("/overwatch/", "overwatch-list"),
+            ("/overwatch/123/", "overwatch-detail"),
             ("/youtube/", "youtube"),
             ("/sitemap.xml", "sitemap-index"),
             ("/sitemap-twitch-channels.xml", "sitemap-twitch"),
@@ -201,6 +203,7 @@ class TestRouteTable:
             ("/api/v1/kick/campaigns/", "api-kick"),
             ("/api/v1/chzzk/campaigns/", "api-chzzk"),
             ("/api/v1/facepunch/snapshots/", "api-facepunch"),
+            ("/api/v1/overwatch/snapshots/", "api-overwatch"),
         ],
     )
     def test_route_specs(self, path: str, name: str) -> None:
@@ -217,6 +220,9 @@ class TestRouteTable:
             "/facepunch/123/html/",
             "/facepunch/123/data/",
             "/facepunch/123/files/45/",
+            "/overwatch/123/html/",
+            "/overwatch/123/data/",
+            "/overwatch/123/files/45/",
             "/favicon.ico",
             "/channels/",
             "/games/",

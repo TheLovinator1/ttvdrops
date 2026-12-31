@@ -39,6 +39,7 @@ DATASET_TABLE_PREFIXES: tuple[str, ...] = (
     "kick_",
     "chzzk_",
     "facepunch_",
+    "overwatch_",
 )
 
 
@@ -327,10 +328,11 @@ def _json_records(table: str) -> Iterator[dict]:
             sql.SQL("SELECT * FROM {}").format(sql.Identifier("public", table)),
         )
         columns = [col[0] for col in cursor.description]
-        while rows := cursor.fetchmany(20 if table == "facepunch_snapshot" else 500):
+        snapshot_tables = {"facepunch_snapshot", "overwatch_snapshot"}
+        while rows := cursor.fetchmany(20 if table in snapshot_tables else 500):
             for row in rows:
                 record = dict(zip(columns, row, strict=True))
-                if table == "facepunch_snapshot" and isinstance(record["content"], str):
+                if table in snapshot_tables and isinstance(record["content"], str):
                     # The raw PostgreSQL cursor returns JSONB as text.
                     record["content"] = json.loads(record["content"])
                 yield record

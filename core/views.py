@@ -430,6 +430,8 @@ def sitemap_static_view(request: HttpRequest) -> HttpResponse:
         {"loc": f"{base_url}{reverse('chzzk:campaign_feed_atom')}"},
         {"loc": f"{base_url}{reverse('chzzk:campaign_feed_discord')}"},
         # YouTube
+        {"loc": f"{base_url}{reverse('facepunch:list')}"},
+        {"loc": f"{base_url}{reverse('overwatch:list')}"},
         {"loc": f"{base_url}{reverse('youtube:index')}"},
         # Misc/static
         {"loc": f"{base_url}/about/"},
@@ -1607,6 +1609,8 @@ def _llms_full_text() -> str:
         f"- [Twitch]({build_absolute_uri(reverse('twitch:dashboard'))})",
         f"- [Kick]({build_absolute_uri(reverse('kick:dashboard'))})",
         f"- [Chzzk]({build_absolute_uri(reverse('chzzk:dashboard'))})",
+        f"- [Facepunch archive]({build_absolute_uri(reverse('facepunch:list'))})",
+        f"- [Overwatch rewards archive]({build_absolute_uri(reverse('overwatch:list'))})",
         f"- [YouTube]({build_absolute_uri(reverse('youtube:index'))})",
         (
             f"- [Datasets]({build_absolute_uri(reverse('core:dataset_backups'))}): "
@@ -1726,6 +1730,20 @@ def _llms_full_text() -> str:
         (
             "- `GET /api/v1/facepunch/snapshots/{snapshot_id}/` - one capture with "
             "claim counts, campaign IDs and links to the original HTML and saved files."
+        ),
+        "",
+        "### Overwatch API endpoints",
+        "",
+        f"- [Overwatch rewards archive]({build_absolute_uri(reverse('overwatch:list'))})",
+        "- `GET /api/v1/overwatch/` - capture totals and unique image counts.",
+        (
+            "- `GET /api/v1/overwatch/snapshots/` - newest captures first. "
+            "Use `page`, `page_size` and filters for `campaign` or `benefit` IDs."
+        ),
+        "- `GET /api/v1/overwatch/snapshots/latest/` - latest capture matching the same filters.",
+        (
+            "- `GET /api/v1/overwatch/snapshots/{snapshot_id}/` - one capture with "
+            "dated reward groups, watch-time labels, FAQ and links to original media."
         ),
         "",
         "## MCP server",
@@ -1885,7 +1903,8 @@ def _llms_full_text() -> str:
             f"[datasets page]({build_absolute_uri(reverse('core:dataset_backups'))}) "
             "under CC0. Compressed SQL and JSON backups (`.zst`) cover "
             "historical drop data from 2024 onward. Facepunch images and videos "
-            "are served under `/media/facepunch/media/`. Download links are listed "
+            "are served under `/media/facepunch/media/` and Overwatch reward "
+            "artwork under `/media/overwatch/media/`. Download links are listed "
             "dynamically on the datasets page and served under "
             "`/datasets/download/<relative_path>/`. They are the recommended "
             "way to analyze bulk or historical campaign data. Campaign metadata "

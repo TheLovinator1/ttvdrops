@@ -17,6 +17,7 @@ from core.discord_embed import DEFAULT_ACCENT_COLOR
 from core.discord_embed import embed_buttons
 from facepunch.api import api as facepunch_router
 from kick.api import api as kick_router
+from overwatch.api import api as overwatch_router
 from twitch.api import api as twitch_router
 
 if TYPE_CHECKING:
@@ -52,7 +53,8 @@ class TTVDropsSwaggerDocs(Swagger):
             "page_description": (
                 "Interactive documentation for the TTVDrops API v1. Browse endpoints "
                 "for Twitch, Kick and Chzzk drop campaigns, games, benefits, "
-                "rewards, organizations, channels and the Facepunch archive. No authentication required."
+                "rewards, organizations, channels, the Facepunch archive and Overwatch "
+                "rewards guides. No authentication required."
             ),
             "page_url": build_absolute_uri("/api/v1/docs/"),
             "discord_embed_accent_color": DEFAULT_ACCENT_COLOR,
@@ -73,8 +75,8 @@ api_v1 = NinjaAPI(
     description=(
         "Track limited-time free rewards across Twitch, Kick, and Chzzk. "
         "All campaign, game, benefit, organization, and reward data is available "
-        "in structured JSON. Browse archived Facepunch Rust drops, claim counts "
-        "and reward media. No authentication required. "
+        "in structured JSON. Browse archived Facepunch Rust drops, claim counts, "
+        "Overwatch rewards guides and reward media. No authentication required. "
         "The datasets at /datasets/ are a better choice for bulk analysis."
     ),
     urls_namespace="api-v1",
@@ -102,6 +104,7 @@ api_v1.add_router("/twitch/", twitch_router, url_name_prefix="twitch-api-v1")
 api_v1.add_router("/kick/", kick_router, url_name_prefix="kick-api-v1")
 api_v1.add_router("/chzzk/", chzzk_router, url_name_prefix="chzzk-api-v1")
 api_v1.add_router("/facepunch/", facepunch_router, url_name_prefix="facepunch-api-v1")
+api_v1.add_router("/overwatch/", overwatch_router, url_name_prefix="overwatch-api-v1")
 api_v1.add_router("/campaign-urls/", campaign_urls_router)
 
 api_v1.api_operation(

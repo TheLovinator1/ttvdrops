@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% load static %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'overwatch/archive.css' %}" />
+{% endblock extra_head %}
+{% block content %}
+    <article>
+        <header>
+            <nav aria-label="Breadcrumb">
+                <ol>
+                    <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                    <li><a href="{% url 'overwatch:list' %}">Overwatch</a></li>
+                    <li aria-current="page">{% firstof campaign.title 'Rewards capture' %}</li>
+                </ol>
+            </nav>
+            <div class="detail-header campaign-hero overwatch-hero">
+                {% if campaign.hero_image %}
+                    <div class="detail-media">
+                        <img src="{{ campaign.hero_image.file.url }}"
+                             alt="Artwork for {{ campaign.title|default:'Overwatch rewards guide' }}"
+                             width="160"
+                             height="160" />
+                    </div>
+                {% endif %}
+                <div class="detail-body">
+                    <p class="overwatch-eyebrow">Overwatch esports · Rewards archive</p>
+                    <h1>{% firstof campaign.title 'Overwatch rewards capture' %}</h1>
+                    {% if campaign.intro_text %}<p>{{ campaign.intro_text }}</p>{% endif %}
+                    <p class="campaign-hero-meta">
+                        Archived guide · Captured <time datetime="{{ snapshot.captured_at|date:'c' }}"
+                                       data-inline-timezone>{{ snapshot.captured_at|date:"DATETIME_FORMAT" }} UTC</time>
+                    </p>
+                    <footer class="detail-links" aria-label="Links">
+                        <div class="detail-links-grid">
+                            <div>
+                                <div class="detail-links-title">Archive</div>
+                                <div>
+                                    <a href="{% url 'overwatch:html' snapshot.pk %}">Download original HTML</a>
+                                    · <a href="{% url 'overwatch:data' snapshot.pk %}">Download data (JSON)</a>
+                                    · <a href="{% url 'api-v1:overwatch-api-v1_get_snapshot' snapshot.pk %}">API</a>
+                                    {% if snapshot.archive_url %} · <a href="{{ snapshot.archive_url }}">Internet Archive source</a>{% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            </div>
+        </header>
+        <nav class="overwatch-jump" aria-label="On this page">
+            <span>On this page</span>
+            {% if campaign.steps or campaign.notes %}<a href="#how-it-works">How it works</a>{% endif %}
+            {% if campaign.groups %}<a href="#rewards">Rewards</a>{% endif %}
+            {% if campaign.faq %}<a href="#faq">FAQ</a>{% endif %}
+            <a href="#source-data">Source data</a>
+        </nav>
+        <section class="campaign-overview" aria-label="Archived guide overview">
+            <div class="overview-row">
+                <div class="overview-label">Campaign</div>
+                <div class="overview-value">
+                    {% if snapshot.twitch_campaigns.all %}
+                        {% for linked in snapshot.twitch_campaigns.all %}
+                            <p><a href="{% url 'twitch:campaign_detail' linked.twitch_id %}">{{ linked.name }}</a></p>
+                        {% endfor %}
+                    {% else %}
+                        <p class="overview-muted">No matching Twitch campaign is linked to this capture yet.</p>
+                    {% endif %}
+                </div>
+            </div>
+            {% if campaign.steps or campaign.notes %}
+                <div class="overview-row" id="how-it-works">
+                    <h2 class="overview-label">How it works</h2>
+                    <div class="overview-value">
+                        {% if campaign.steps %}
+                            <ol class="overwatch-steps">
+                                {% for step in campaign.steps %}
+                                    <li>
+                                        <strong>{{ step.title }}</strong>
+                                        <p>{{ step.body }}</p>
+                                        {% if step.links %}
+                                            <p>{% for link in step.links %}<a href="{{ link }}" rel="nofollow noopener">{{ link }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+                                        {% endif %}
+                                    </li>
+                                {% endfor %}
+                            </ol>
+                        {% endif %}
+                        {% for note in campaign.notes %}<p>{{ note.text }}</p>{% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+            {% if campaign.rewards_heading %}
+                <div class="overview-row">
+                    <h2 class="overview-label">{{ campaign.rewards_heading }}</h2>
+                    <div class="overview-value">
+                        {% if campaign.rewards_intro %}<p>{{ campaign.rewards_intro }}</p>{% endif %}
+                    </div>
+                </div>
+            {% endif %}
+            {% for group in campaign.groups %}
+                <div class="overview-row overwatch-group"{% if forloop.first %} id="rewards"{% endif %}>
+                    <h2 class="overview-label">{{ group.title }}</h2>
+                    <div class="overview-value">
+                        {% if group.description %}<p>{{ group.description }}</p>{% endif %}
+                        <div class="overview-reward-grid">
+                            {% for reward in group.rewards %}
+                                <article class="overview-reward-card overwatch-reward"{% if reward.anchor %} id="{{ reward.anchor }}"{% endif %}>
+                                    {% if reward.video and reward.video.file %}
+                                        <video controls
+                                               muted
+                                               loop
+                                               playsinline
+                                               preload="none"
+                                               {% if reward.image and reward.image.file %}poster="{{ reward.image.file.url }}"{% endif %}
+                                               aria-label="{{ reward.name }} video">
+                                            <source src="{{ reward.video.file.url }}"
+                                                    type="{{ reward.video.content_type }}" />
+                                        </video>
+                                    {% elif reward.image and reward.image.file %}
+                                        <img src="{{ reward.image.file.url }}"
+                                             alt="{{ reward.name }}"
+                                             loading="lazy" />
+                                    {% else %}<small>No media available</small>{% endif %}
+                                    <span class="overview-reward-name">
+                                        {% if reward.link %}<a href="{{ reward.link }}">{{ reward.name }}</a>{% else %}{{ reward.name }}{% endif %}
+                                    </span>
+                                    {% if reward.watch_time %}<small class="overview-reward-subtitle">{{ reward.watch_time }}</small>{% endif %}
+                                </article>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <div class="overview-row">
+                    <div class="overview-label">Rewards</div>
+                    <div class="overview-value">
+                        <p>Reward details could not be organized from this capture. The original page and files are available below.</p>
+                    </div>
+                </div>
+            {% endfor %}
+            {% if campaign.faq %}
+                <div class="overview-row">
+                    <h2 class="overview-label" id="faq">FAQ</h2>
+                    <div class="overview-value">
+                        <dl class="overwatch-faq">
+                            {% for item in campaign.faq %}
+                                <dt>{{ item.question }}</dt>
+                                <dd>
+                                    {{ item.answer_text }}
+                                </dd>
+                            {% endfor %}
+                        </dl>
+                    </div>
+                </div>
+            {% endif %}
+            <div class="overview-row">
+                <h2 class="overview-label" id="source-data">Source data</h2>
+                <div class="overview-value">
+                    {% if assets %}
+                        <details>
+                            <summary>Archived files ({{ assets|length }})</summary>
+                            <ul class="overwatch-files">
+                                {% for asset in assets %}
+                                    <li>
+                                        {% with download=asset.download_url %}
+                                            {% if download %}
+                                                <a href="{{ download }}"
+                                                   download="{{ asset.download_name }}">{{ asset.url }}</a>
+                                            {% else %}
+                                                {{ asset.url }} — unavailable
+                                            {% endif %}
+                                        {% endwith %}
+                                        {% if asset.download_source == "live" and snapshot.archive_url %}<small> (current Storyblok file; historical match unverified)</small>{% endif %}
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </details>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+    </article>
+{% endblock content %}

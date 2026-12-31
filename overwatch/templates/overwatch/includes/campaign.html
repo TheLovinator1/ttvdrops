@@ -1,0 +1,17 @@
+{% if snapshots %}
+    <div class="overview-row">
+        <h2 class="overview-label">Overwatch</h2>
+        <div class="overview-value">
+            <a href="{% url 'overwatch:detail' snapshots.0.pk %}{% if benefit_id %}#benefit-{{ benefit_id|urlencode }}{% endif %}">Archived reward guide and original artwork</a>
+            <p class="overview-muted">
+                <small>Captured <time datetime="{{ snapshots.0.captured_at|date:'c' }}"
+                                      data-inline-timezone>{{ snapshots.0.captured_at|date:"M j, Y H:i" }} UTC</time></small>
+            </p>
+            {% if snapshots|length > 1 %}
+                <p>
+                    <a href="{% url 'overwatch:list' %}?{% if campaign_id %}campaign={{ campaign_id|urlencode }}{% else %}benefit={{ benefit_id|urlencode }}{% endif %}">View all captures</a>
+                </p>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}

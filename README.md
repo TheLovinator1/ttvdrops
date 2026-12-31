@@ -50,6 +50,9 @@ curl -fsS 'https://ttvdrops.org/api/v1/campaign-urls/?urls_only' -o campaign-url
 curl -fsS 'https://ttvdrops.org/api/v1/campaign-urls/details/?platform=twitch&urls_only=true'
 ```
 
+The [campaign details archive research](docs/campaign-urls/README.md) lists
+publisher sites, their public data sources, and the text and artwork worth preserving.
+
 ## MCP server
 
 The site exposes an [MCP](https://modelcontextprotocol.io/) server at

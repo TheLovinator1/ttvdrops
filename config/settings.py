@@ -153,6 +153,7 @@ INSTALLED_APPS: list[str] = [
     "chzzk.apps.ChzzkConfig",
     "core.apps.CoreConfig",
     "facepunch.apps.FacepunchConfig",
+    "overwatch.apps.OverwatchConfig",
     "kick.apps.KickConfig",
     "twitch.apps.TwitchConfig",
     "youtube.apps.YoutubeConfig",
@@ -302,6 +303,8 @@ CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
     "core.tasks.submit_indexnow_task": {"queue": "default"},
     "facepunch.tasks.capture_facepunch": {"queue": "api-fetches"},
     "facepunch.tasks.relink_facepunch": {"queue": "default"},
+    "overwatch.tasks.capture_overwatch": {"queue": "api-fetches"},
+    "overwatch.tasks.relink_overwatch": {"queue": "default"},
     "core.tasks.publish_bluesky_post": {"queue": "default"},
 }
 
@@ -322,6 +325,16 @@ CELERY_BEAT_SCHEDULE: dict[str, Any] = {
     "relink-facepunch": {
         "task": "facepunch.tasks.relink_facepunch",
         "schedule": crontab(minute=21, hour="*/6"),
+        "options": {"queue": "default"},
+    },
+    "capture-overwatch": {
+        "task": "overwatch.tasks.capture_overwatch",
+        "schedule": crontab(minute=26),
+        "options": {"queue": "api-fetches", "expires": 1800},
+    },
+    "relink-overwatch": {
+        "task": "overwatch.tasks.relink_overwatch",
+        "schedule": crontab(minute=36, hour="*/6"),
         "options": {"queue": "default"},
     },
     # Scan for new Twitch JSON drops every 10 seconds.

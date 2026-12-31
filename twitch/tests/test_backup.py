@@ -275,6 +275,14 @@ class TestBackupHelperFunctions:
             "facepunch_snapshot_twitch_campaigns",
         }
         assert set(_get_allowed_tables("facepunch_")).issubset(tables)
+        assert set(_get_allowed_tables("overwatch_")) == {
+            "overwatch_asset",
+            "overwatch_asset_twitch_benefits",
+            "overwatch_snapshot",
+            "overwatch_snapshot_twitch_benefits",
+            "overwatch_snapshot_twitch_campaigns",
+        }
+        assert set(_get_allowed_tables("overwatch_")).issubset(tables)
         assert "core_blueskypost" not in tables
         assert "pghistory_context" not in tables
         assert "twitch_dropcampaignevent" not in tables
@@ -404,6 +412,7 @@ class TestDatasetBackupViews:
         assert b"ttvdrops-20260210-120000.sql.zst" in response.content
         assert b"1 datasets" in response.content or b"1 dataset" in response.content
         assert b'href="/api/v1/facepunch/snapshots/"' in response.content
+        assert b'href="/api/v1/overwatch/snapshots/"' in response.content
         assert (
             b'href="/api/v1/facepunch/snapshots/latest/?platform=kick"'
             in response.content

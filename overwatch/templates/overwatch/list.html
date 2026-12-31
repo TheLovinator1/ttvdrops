@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load static %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'overwatch/archive.css' %}" />
+{% endblock extra_head %}
+{% block content %}
+    <article>
+        <header>
+            <nav aria-label="Breadcrumb">
+                <ol>
+                    <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                    <li aria-current="page">Overwatch</li>
+                </ol>
+            </nav>
+            <h1>Overwatch Rewards Archive</h1>
+            <p>Saved Overwatch Esports rewards guides, dated event reward groups, FAQ text and original artwork.</p>
+            <p>
+                <small>{{ page_obj.paginator.count }} capture{{ page_obj.paginator.count|pluralize }}. Times in <span data-local-timezone>UTC</span>.</small>
+                <a href="{% url 'api-v1:overwatch-api-v1_list_snapshots' %}{{ api_query }}">API</a>
+                {% if filtered %}<a href="{% url 'overwatch:list' %}">Show all captures</a>{% endif %}
+            </p>
+        </header>
+        <section aria-label="Filter archive">
+            <form method="get" action="{% url 'overwatch:list' %}">
+                <label for="campaign-filter">Twitch campaign:</label>
+                <input id="campaign-filter"
+                       name="campaign"
+                       value="{{ filters.campaign|default:'' }}" />
+                <label for="benefit-filter">Twitch benefit:</label>
+                <input id="benefit-filter"
+                       name="benefit"
+                       value="{{ filters.benefit|default:'' }}" />
+                <button type="submit">Filter</button>
+            </form>
+        </section>
+        <hr />
+        {% if page_obj.object_list %}
+            <table class="overwatch-history">
+                <thead>
+                    <tr>
+                        <th scope="col">Guide</th>
+                        <th scope="col">Captured</th>
+                        <th scope="col">Content</th>
+                        <th scope="col">Campaign</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for snapshot in page_obj %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'overwatch:detail' snapshot.pk %}">{% firstof snapshot.linked_campaign_name snapshot.summary.title 'Overwatch rewards capture' %}</a>
+                                {% if snapshot.linked_campaign_name and snapshot.summary.title and snapshot.linked_campaign_name != snapshot.summary.title %}<small>{{ snapshot.summary.title }}</small>{% endif %}
+                            </td>
+                            <td class="overwatch-time"><time datetime="{{ snapshot.captured_at|date:'c' }}">{{ snapshot.captured_at|date:"DATETIME_FORMAT" }}</time></td>
+                            <td class="overwatch-metrics">
+                                <div><strong>{{ snapshot.summary.groups|default:0 }}</strong> event groups</div>
+                                <div><strong>{{ snapshot.summary.rewards|default:0 }}</strong> rewards · {{ snapshot.summary.faq|default:0 }} FAQ</div>
+                                {% if snapshot.summary.starts_on %}<div>{{ snapshot.summary.starts_on }} – {{ snapshot.summary.ends_on }}</div>{% endif %}
+                            </td>
+                            <td>{% firstof snapshot.linked_campaign_name '—' %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}<p>No Overwatch captures have been imported yet.</p>{% endif %}
+        {% include "includes/pagination_nav.html" with pagination=pagination aria_label="Archive pages" %}
+    </article>
+{% endblock content %}

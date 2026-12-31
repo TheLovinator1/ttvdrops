@@ -1,0 +1,128 @@
+.overwatch-reward video,
+.overwatch-reward img {
+    max-width: 100%;
+    height: auto;
+}
+
+.overwatch-reward video {
+    border-radius: 6px;
+}
+
+.overwatch-hero .detail-media img {
+    object-fit: cover;
+}
+
+.overwatch-files,
+.overwatch-history,
+.overwatch-reward,
+.overwatch-steps,
+.overwatch-faq {
+    overflow-wrap: anywhere;
+}
+
+.overwatch-faq dt {
+    font-weight: bold;
+    margin-top: 0.75rem;
+}
+
+.overwatch-faq dd {
+    margin-left: 0;
+}
+
+@media (max-width: 700px) {
+    .overwatch-hero .detail-media img {
+        width: 9rem;
+        height: 5rem;
+    }
+
+    .overwatch-history thead {
+        position: absolute;
+        clip-path: inset(50%);
+    }
+
+    .overwatch-history tbody {
+        display: block;
+    }
+
+    .overwatch-history tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding: 0.6rem;
+        gap: 0.25rem 0.75rem;
+    }
+
+    .overwatch-history td {
+        padding: 0;
+    }
+
+    .overwatch-time,
+    .overwatch-metrics {
+        grid-column: 1 / -1;
+        font-size: 0.9em;
+    }
+}
+
+.overwatch-eyebrow {
+    margin: 0 0 0.4rem;
+    color: color-mix(in srgb, CanvasText 65%, transparent);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.overwatch-jump {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-top: 1.5rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, CanvasText 5%, Canvas);
+    font-size: 0.9rem;
+}
+
+.overwatch-jump span {
+    font-weight: 600;
+}
+
+.overwatch-steps {
+    display: grid;
+    gap: 1rem;
+    padding-left: 1.5rem;
+}
+
+.overwatch-steps p {
+    margin: 0.25rem 0 0;
+}
+
+.overwatch-faq dt {
+    margin-top: 1.25rem;
+}
+
+.overwatch-faq dt:first-child {
+    margin-top: 0;
+}
+
+.overwatch-faq dd {
+    margin-top: 0.35rem;
+}
+
+.overwatch-files {
+    padding-left: 1.25rem;
+}
+
+.overwatch-group {
+    display: block;
+}
+
+.overwatch-group .overview-label {
+    margin-bottom: 0.75rem;
+    font-size: 1.15rem;
+}
+
+.overwatch-group .overview-reward-grid {
+    margin-top: 0.75rem;
+}

@@ -220,6 +220,7 @@
                     </div>
                 </div>
                 {% include "facepunch/includes/campaign.html" with snapshots=facepunch_snapshots platform="twitch" campaign_id=campaign.twitch_id only %}
+                {% include "overwatch/includes/campaign.html" with snapshots=overwatch_snapshots campaign_id=campaign.twitch_id only %}
             </section>
             {% if campaign.allow_is_enabled and allowed_channels|length != 1 %}
                 <section id="allowed-channels"

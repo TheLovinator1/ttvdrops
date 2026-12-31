@@ -130,16 +130,24 @@ def test_media_serving_in_development(client: Client, tmp_path: Path) -> None:
     videos = media / "facepunch" / "media"
     videos.mkdir(parents=True)
     (videos / "hammer.mp4").write_bytes(b"saved video")
+    artwork = media / "overwatch" / "media"
+    artwork.mkdir(parents=True)
+    (artwork / "spray.png").write_bytes(b"saved artwork")
     urls = importlib.import_module("config.urls")
     try:
         with override_settings(DEBUG=True, MEDIA_ROOT=media):
             importlib.reload(urls)
             clear_url_caches()
             assert b"facepunch/" in client.get("/media/").content
+            assert b"overwatch/" in client.get("/media/").content
             assert b"hammer.mp4" in client.get("/media/facepunch/media/").content
+            assert b"spray.png" in client.get("/media/overwatch/media/").content
             response = client.get("/media/facepunch/media/hammer.mp4")
             assert response["Content-Type"] == "video/mp4"
             assert b"".join(response) == b"saved video"
+            response = client.get("/media/overwatch/media/spray.png")
+            assert response["Content-Type"] == "image/png"
+            assert b"".join(response) == b"saved artwork"
     finally:
         importlib.reload(urls)
         clear_url_caches()
