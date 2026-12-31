@@ -98,6 +98,13 @@
                                             <source src="{{ reward.video.file.url }}"
                                                     type="{{ reward.video.content_type }}" />
                                         </video>
+                                        <noscript>
+                                            {% if reward.image.file %}
+                                                <img src="{{ reward.image.file.url }}" alt="{{ reward.name }}" loading="lazy" />
+                                            {% else %}
+                                                <a href="{{ reward.video.file.url }}">View {{ reward.name }} video</a>
+                                            {% endif %}
+                                        </noscript>
                                     {% elif reward.image.file %}
                                         <img src="{{ reward.image.file.url }}"
                                              alt="{{ reward.name }}"

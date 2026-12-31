@@ -44,6 +44,8 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="color-scheme" content="dark light" />
+        <noscript><style>video[data-reward-video] { display: none !important; }</style>
+        </noscript>
         <title>{% block title %}{% firstof page_title "Twitch, Kick & Chzzk Drops, Rewards and Campaigns" %}{% endblock title %}{% if not page_title or page_title|add:" | TTVDrops"|length < 70 %} | TTVDrops{% endif %}</title>
         {% include "includes/meta_tags.html" %}
         {% discord_component_embed %}

@@ -13,6 +13,7 @@
            {% if alt %}aria-label="{{ alt }}"{% else %}aria-hidden="true"{% endif %}>
         {% picture src alt=alt width=width height=height loading=loading css_class=css_class %}
     </video>
+    <noscript>{% picture src alt=alt width=width height=height loading=loading css_class=css_class %}</noscript>
 {% else %}
     {% picture src alt=alt width=width height=height loading=loading css_class=css_class %}
 {% endif %}
