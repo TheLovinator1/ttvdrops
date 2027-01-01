@@ -412,7 +412,8 @@ class TestDatasetBackupViews:
         assert b"ttvdrops-20260210-120000.sql.zst" in response.content
         assert b"1 datasets" in response.content or b"1 dataset" in response.content
         assert b'href="/api/v1/facepunch/snapshots/"' in response.content
-        assert b'href="/api/v1/overwatch/snapshots/"' in response.content
+        assert b'href="/api/v1/overwatch/snapshots/"' not in response.content
+        assert b'href="/api/v1/publishers/snapshots/"' not in response.content
         assert (
             b'href="/api/v1/facepunch/snapshots/latest/?platform=kick"'
             in response.content

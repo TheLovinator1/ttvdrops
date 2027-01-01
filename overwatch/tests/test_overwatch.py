@@ -354,6 +354,8 @@ def test_import_links_campaign_and_serves_archive_and_api(
 
     detail = client.get(reverse("overwatch:detail", args=[snapshot.pk]))
     assert detail.status_code == 200
+    assert detail["X-Robots-Tag"] == "noindex, nofollow"
+    assert b'name="robots" content="noindex, nofollow"' in detail.content
     assert asset.file.url.encode() in detail.content
     assert b"Candlelit Spray" in detail.content
     assert b'name="description"' in detail.content
@@ -396,14 +398,15 @@ def test_import_links_campaign_and_serves_archive_and_api(
     )
     assert (
         reverse("overwatch:detail", args=[snapshot.pk]).encode()
-        in campaign_page.content
+        not in campaign_page.content
     )
     assert asset.file.url.encode() in campaign_page.content
     benefit_page = client.get(
         reverse("twitch:benefit_detail", args=[benefit.twitch_id]),
     )
     assert (
-        reverse("overwatch:detail", args=[snapshot.pk]).encode() in benefit_page.content
+        reverse("overwatch:detail", args=[snapshot.pk]).encode()
+        not in benefit_page.content
     )
     assert asset.file.url.encode() in benefit_page.content
 

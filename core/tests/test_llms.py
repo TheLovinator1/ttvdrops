@@ -97,8 +97,9 @@ class LlmsTxtTest(SimpleTestCase):
         assert "`GET /api/v1/kick/campaigns/`" in body
         assert "`GET /api/v1/chzzk/campaigns/`" in body
         assert "`GET /api/v1/facepunch/snapshots/latest/`" in body
-        assert "`GET /api/v1/overwatch/snapshots/latest/`" in body
-        assert "https://ttvdrops.org/overwatch/" in body
+        assert "/api/v1/overwatch/" not in body
+        assert "https://ttvdrops.org/overwatch/" not in body
+        assert "/publishers/" not in body
         assert "### Chzzk feeds" in body
         assert "## Data sources and attribution" in body
         assert "https://github.com/DevilXD/TwitchDropsMiner" in body
