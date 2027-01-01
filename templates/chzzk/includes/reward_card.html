@@ -1,8 +1,8 @@
 {% load duration_tags %}
 {% load image_tags %}
 <article class="overview-reward-card" id="reward-{{ reward.reward_no }}">
-    {% if reward.image_best_url %}
-        {% picture reward.image_best_url alt="Artwork for "|add:reward.title width=160 height=160 %}
+    {% if reward.image_best_url or reward.publisher_video %}
+        {% reward_art reward.image_best_url reward.publisher_video alt="Artwork for "|add:reward.title width=160 height=160 %}
     {% endif %}
     <span class="overview-reward-name">{{ reward.title }}</span>
     <small class="overview-reward-subtitle">

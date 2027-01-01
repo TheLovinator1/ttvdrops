@@ -50,6 +50,7 @@ from core.seo import truncate_description
 from core.seo import truncate_title
 from facepunch.links import recent_captures
 from overwatch.links import recent_captures as recent_overwatch_captures
+from publishers.models import Snapshot as PublisherSnapshot
 from twitch.history import MODEL_FILTER_LABELS
 from twitch.history import HistoryPage
 from twitch.history import build_event_detail
@@ -1964,6 +1965,11 @@ def drop_campaign_detail_view(request: HttpRequest, twitch_id: str) -> HttpRespo
     context["overwatch_snapshots"] = recent_overwatch_captures(
         campaign.overwatch_snapshots,
     )
+    context["publisher_snapshots"] = campaign.publisher_snapshots.only(
+        "title",
+        "captured_at",
+        "locale",
+    )[:3]
     return render(request, "twitch/campaign_detail.html", context)
 
 
@@ -4041,6 +4047,14 @@ def benefit_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
         "benefit": benefit,
         "facepunch_snapshots": recent_captures(benefit.facepunch_snapshots, [benefit]),
         "overwatch_snapshots": recent_overwatch_captures(benefit.overwatch_snapshots),
+        "publisher_snapshots": PublisherSnapshot.objects
+        .filter(assets__twitch_benefits=benefit)
+        .only(
+            "title",
+            "captured_at",
+            "locale",
+        )
+        .distinct()[:3],
         "campaign_entries": campaign_entries,
         "campaign_entries_pagination": campaign_entries_pagination,
         "campaign_count": campaign_count,

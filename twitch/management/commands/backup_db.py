@@ -40,6 +40,7 @@ DATASET_TABLE_PREFIXES: tuple[str, ...] = (
     "chzzk_",
     "facepunch_",
     "overwatch_",
+    "publishers_",
 )
 
 
@@ -321,6 +322,13 @@ def _json_default(value: bytes | SupportsStr) -> str:
     return str(value)
 
 
+def _decode_snapshot_json(record: dict) -> None:
+    """Decode the JSONB fields returned as text by a raw PostgreSQL cursor."""
+    for field in ("content", "aliases"):
+        if isinstance(record.get(field), str):
+            record[field] = json.loads(record[field])
+
+
 def _json_records(table: str) -> Iterator[dict]:
     # Avoid loading the entire dataset into memory, especially captured pages.
     with django_connection.chunked_cursor() as cursor:
@@ -328,13 +336,16 @@ def _json_records(table: str) -> Iterator[dict]:
             sql.SQL("SELECT * FROM {}").format(sql.Identifier("public", table)),
         )
         columns = [col[0] for col in cursor.description]
-        snapshot_tables = {"facepunch_snapshot", "overwatch_snapshot"}
+        snapshot_tables = {
+            "facepunch_snapshot",
+            "overwatch_snapshot",
+            "publishers_snapshot",
+        }
         while rows := cursor.fetchmany(20 if table in snapshot_tables else 500):
             for row in rows:
                 record = dict(zip(columns, row, strict=True))
-                if table in snapshot_tables and isinstance(record["content"], str):
-                    # The raw PostgreSQL cursor returns JSONB as text.
-                    record["content"] = json.loads(record["content"])
+                if table in snapshot_tables:
+                    _decode_snapshot_json(record)
                 yield record
 
 

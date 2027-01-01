@@ -59,7 +59,6 @@
         </div>
     </header>
     {% include "facepunch/includes/campaign.html" with snapshots=facepunch_snapshots platform="twitch" benefit_id=benefit.twitch_id claimed=benefit.facepunch_claimed only %}
-    {% include "overwatch/includes/campaign.html" with snapshots=overwatch_snapshots benefit_id=benefit.twitch_id only %}
     <section aria-labelledby="benefit-campaigns-heading">
         <h2 id="benefit-campaigns-heading">Campaigns{% if campaign_count %} ({{ campaign_count }}){% endif %}</h2>
         {% if campaign_entries %}

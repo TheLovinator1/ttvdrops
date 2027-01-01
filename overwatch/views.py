@@ -72,6 +72,7 @@ def archive_list(request: HttpRequest) -> HttpResponse:
             "filters": filters,
             "filtered": filtered,
             "api_query": f"?{query}" if query else "",
+            "robots_directive": "noindex, nofollow",
             "page_title": "Overwatch rewards archive",
         },
     )
@@ -99,6 +100,7 @@ def archive_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "snapshot": snapshot,
             "assets": assets,
             "campaign": campaign,
+            "robots_directive": "noindex, nofollow",
             "page_title": truncate_title(title),
             "page_description": description,
             "page_url": build_absolute_uri(request.path),

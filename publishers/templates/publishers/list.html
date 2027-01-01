@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% load static %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'publishers/archive.css' %}?v=11" />
+{% endblock extra_head %}
+{% block content %}
+    <article class="publisher-index publisher-capture-list">
+        <header>
+            <nav aria-label="Breadcrumb">
+                <ol>
+                    <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                    <li><a href="{% url 'publishers:list' %}">Game archives</a></li>
+                    <li aria-current="page">{{ heading }}</li>
+                </ol>
+            </nav>
+            <h1>{{ heading }}</h1>
+            <p class="publisher-list-intro">{% if selected_game %}Saved {{ selected_game }} announcements, reward artwork and watch requirements.{% else %}Saved publisher announcements, original reward artwork and watch requirements.{% endif %}</p>
+            <div>
+                <p class="campaign-hero-meta"><strong>{{ pagination.page.paginator.count }}</strong> capture{{ pagination.page.paginator.count|pluralize }} <span aria-hidden="true">·</span> Latest captures first</p>
+            </div>
+            {% if publishers|length > 1 or selected %}
+                <form method="get"
+                      action="{% url 'publishers:list' %}"
+                      class="publisher-filter">
+                    <input type="hidden" name="view" value="captures" />
+                    {% if selected_game %}<input type="hidden" name="game" value="{{ selected_game }}" />{% endif %}
+                    <label for="publisher">Publisher</label>
+                    <select id="publisher" name="publisher">
+                        <option value="">All publishers</option>
+                        {% for code,label in publishers %}<option value="{{ code }}"
+                                                                  {% if code == selected %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                    <button type="submit">Filter</button>
+                    {% if selected %}<a href="{% url 'publishers:list' %}?view=captures{% if selected_game %}&amp;game={{ selected_game|urlencode }}{% endif %}">Clear publisher filter</a>{% endif %}
+                </form>
+            {% endif %}
+        </header>
+        {% include "publishers/includes/resources.html" %}
+        <section class="publisher-captures"
+                 aria-label="Archived guides and announcements">
+            {% for row in pagination.page %}
+                <article class="media-row publisher-capture">
+                    <a class="media publisher-capture-art"
+                       href="{% url 'publishers:detail' row.pk %}"
+                       tabindex="-1"
+                       aria-hidden="true">
+                        {% if row.preview_url %}<img src="{{ row.preview_url }}"
+                                                     alt=""
+                                                     width="480"
+                                                     height="270"
+                                                     loading="{% if forloop.first %}eager{% else %}lazy{% endif %}" />{% else %}<span>Publisher guide</span>{% endif %}
+                    </a>
+                    <div class="body publisher-capture-body">
+                        <p class="publisher-capture-source">{{ row.get_publisher_display }} <span>· {{ row.locale }}</span></p>
+                        <h2 lang="{{ row.locale }}"><a href="{% url 'publishers:detail' row.pk %}">{{ row.title }}</a></h2>
+                        <p class="publisher-capture-published">{% if row.published_at %}Published {{ row.published_at|date:"M j, Y" }}{% else %}Publisher guide{% endif %}</p>
+                        <div class="publisher-capture-footer">
+                            <p class="overview-muted">{{ row.file_count }} file{{ row.file_count|pluralize }} <span aria-hidden="true">·</span> Saved {{ row.captured_at|date:"M j, Y" }}</p>
+                        </div>
+                    </div>
+                </article>
+            {% empty %}<p>No captures match these filters. <a href="{% url 'publishers:list' %}">Browse game archives</a>.</p>{% endfor %}
+        </section>
+        {% include "includes/pagination_nav.html" with pagination=pagination aria_label="Archive pages" %}
+    </article>
+{% endblock content %}

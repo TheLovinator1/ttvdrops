@@ -9,6 +9,8 @@ from celery.schedules import crontab
 from dotenv import load_dotenv
 from platformdirs import user_data_dir
 
+from publishers.sources import LIVE_PUBLISHERS
+
 logger: logging.Logger = logging.getLogger("ttvdrops.settings")
 
 load_dotenv(verbose=True)
@@ -154,6 +156,7 @@ INSTALLED_APPS: list[str] = [
     "core.apps.CoreConfig",
     "facepunch.apps.FacepunchConfig",
     "overwatch.apps.OverwatchConfig",
+    "publishers.apps.PublishersConfig",
     "kick.apps.KickConfig",
     "twitch.apps.TwitchConfig",
     "youtube.apps.YoutubeConfig",
@@ -171,6 +174,7 @@ MIDDLEWARE: list[str] = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "publishers.middleware.ArchivePreviewMiddleware",
     "core.middleware.PageCacheMiddleware",
     "core.middleware.LinkHeadersMiddleware",
 ]
@@ -255,7 +259,10 @@ PAGE_CACHE_ENABLED: bool = not TESTING and env_bool(
     default=not DEBUG,
 )
 PAGE_CACHE_ALIAS: str = "default"
-PAGE_CACHE_RELEASE: str = (os.getenv("GIT_SHA") or os.getenv("RELEASE") or "dev")[:12]
+# Invalidate cached navigation and sitemaps that advertised the unfinished archive.
+PAGE_CACHE_RELEASE: str = (
+    f"{(os.getenv('GIT_SHA') or os.getenv('RELEASE') or 'dev')[:12]}-archives-preview"
+)
 PAGE_CACHE_GZIP: bool = env_bool(key="PAGE_CACHE_GZIP", default=True)
 # Covers the largest export response (campaigns JSON, ~12 MB raw).
 PAGE_CACHE_MAX_BODY: int = env_int(key="PAGE_CACHE_MAX_BODY", default=16 * 1024 * 1024)
@@ -305,6 +312,8 @@ CELERY_TASK_ROUTES: dict[str, dict[str, str]] = {
     "facepunch.tasks.relink_facepunch": {"queue": "default"},
     "overwatch.tasks.capture_overwatch": {"queue": "api-fetches"},
     "overwatch.tasks.relink_overwatch": {"queue": "default"},
+    "publishers.tasks.capture_publisher": {"queue": "api-fetches"},
+    "publishers.tasks.relink_publishers": {"queue": "default"},
     "core.tasks.publish_bluesky_post": {"queue": "default"},
 }
 
@@ -335,6 +344,20 @@ CELERY_BEAT_SCHEDULE: dict[str, Any] = {
     "relink-overwatch": {
         "task": "overwatch.tasks.relink_overwatch",
         "schedule": crontab(minute=36, hour="*/6"),
+        "options": {"queue": "default"},
+    },
+    **{
+        f"capture-publisher-{site}": {
+            "task": "publishers.tasks.capture_publisher",
+            "schedule": crontab(minute=(3 + index * 7) % 60, hour="*/6"),
+            "kwargs": {"publisher": site.value},
+            "options": {"queue": "api-fetches", "expires": 3600},
+        }
+        for index, site in enumerate(LIVE_PUBLISHERS)
+    },
+    "relink-publishers": {
+        "task": "publishers.tasks.relink_publishers",
+        "schedule": crontab(minute=42, hour="*/6"),
         "options": {"queue": "default"},
     },
     # Scan for new Twitch JSON drops every 10 seconds.

@@ -1,0 +1,230 @@
+/* Archive-specific layout. Colors, controls, cards and resource links use base.html. */
+.publisher-dashboard,
+.publisher-index,
+.publisher-detail {
+    overflow-wrap: anywhere;
+}
+
+.publisher-grid-heading,
+.publisher-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    margin-block: 1rem;
+}
+
+.publisher-grid-heading {
+    justify-content: space-between;
+}
+
+.publisher-grid-heading h2 {
+    margin: 0;
+}
+
+.publisher-search input,
+.publisher-filter select {
+    max-width: 100%;
+}
+
+.publisher-game-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: 1rem;
+    align-items: stretch;
+    grid-auto-rows: 1fr;
+}
+
+.publisher-game-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.publisher-game-card[hidden] {
+    display: none;
+}
+
+.publisher-card-art {
+    display: block;
+    background: color-mix(in srgb, CanvasText 5%, Canvas);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.publisher-card-art img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    border-radius: 6px;
+}
+
+.publisher-game-body h2 {
+    margin: 0.75rem 0 0;
+    font-size: 1.1rem;
+}
+
+.publisher-game-body p {
+    margin: 0.5rem 0 0;
+}
+
+.publisher-capture {
+    padding-block: 1.15rem;
+    border-bottom: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+}
+
+.publisher-capture-art {
+    width: 14rem;
+}
+
+.publisher-capture-art img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    border-radius: 8px;
+}
+
+.publisher-capture h2 {
+    margin: 0.35rem 0;
+    font-size: 1.1rem;
+}
+
+.publisher-capture-source,
+.publisher-capture-published,
+.publisher-capture-footer p {
+    margin: 0.35rem 0;
+}
+
+.publisher-detail .campaign-hero {
+    margin-block: 1rem;
+}
+
+.publisher-detail .campaign-hero h1 {
+    margin-top: 0;
+}
+
+.publisher-jumps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin-block: 1rem;
+}
+
+.publisher-detail summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.publisher-campaigns ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 0.5rem 1rem;
+}
+
+.publisher-section {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+}
+
+.publisher-section > h2:first-child {
+    margin-top: 0;
+}
+
+.publisher-section dd,
+.publisher-detail figure {
+    margin: 0;
+}
+
+.publisher-article {
+    max-width: 76ch;
+    line-height: 1.6;
+}
+
+.publisher-detail :target {
+    scroll-margin-top: 1rem;
+}
+
+.publisher-item {
+    display: list-item;
+    margin: 0.35rem 0 0.35rem 1.5rem;
+}
+
+.publisher-row {
+    padding-block: 0.5rem;
+}
+
+.publisher-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+}
+
+.publisher-gallery figure {
+    min-width: 0;
+}
+
+.publisher-rewards figcaption span {
+    display: block;
+    margin-top: 0.35rem;
+}
+
+.publisher-event-cover {
+    max-width: 46rem;
+}
+
+.publisher-detail figure :is(img, video) {
+    display: block;
+    max-width: 100%;
+    max-height: 34rem;
+    height: auto;
+    object-fit: contain;
+}
+
+.publisher-detail .overview-reward-card :is(img, video) {
+    height: 140px;
+    margin-inline: auto;
+}
+
+.publisher-table {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.publisher-table table {
+    width: 100%;
+}
+
+.publisher-table :is(td, th) {
+    vertical-align: top;
+}
+
+.publisher-table th[scope="row"] {
+    white-space: nowrap;
+}
+
+.publisher-detail #files small {
+    display: block;
+    margin-bottom: 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+    .publisher-capture,
+    .publisher-detail .campaign-hero {
+        flex-direction: column;
+    }
+
+    .publisher-capture > .body,
+    .publisher-detail .campaign-hero > .detail-body {
+        flex: auto;
+    }
+
+    .publisher-capture-art {
+        width: min(100%, 20rem);
+    }
+}

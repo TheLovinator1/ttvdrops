@@ -917,12 +917,15 @@ def test_live_facepunch_asset_uses_verified_host() -> None:
 
 @pytest.mark.parametrize("digest", sorted(PLACEHOLDER_DIGESTS))
 def test_known_placeholder_media_is_rejected(digest: str) -> None:
-    asset = MagicMock()
-    with patch("facepunch.storage.hashlib.sha256") as sha256:
+    asset = FacepunchAsset()
+    with (
+        patch.object(asset.file.storage, "save") as save,
+        patch("core.archive_storage.hashlib.sha256") as sha256,
+    ):
         sha256.return_value.hexdigest.return_value = digest
         with pytest.raises(ValueError, match="known placeholder"):
             save_content(asset, MP4, "video/mp4")
-    asset.file.storage.save.assert_not_called()
+    save.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -1027,7 +1030,7 @@ def test_wayback_connection_failure_stops_and_retries_assets() -> None:
 
     with (
         _http(serve),
-        patch("facepunch.http.sleep"),
+        patch("core.archive_http.sleep"),
         pytest.raises(CommandError, match="Connection refused"),
     ):
         call_command(
@@ -1059,7 +1062,7 @@ def test_wayback_retries_transient_connection_errors() -> None:
 
     with (
         httpx.Client(transport=httpx.MockTransport(serve)) as client,
-        patch("facepunch.http.sleep") as sleep,
+        patch("core.archive_http.sleep") as sleep,
     ):
         assert (
             download(

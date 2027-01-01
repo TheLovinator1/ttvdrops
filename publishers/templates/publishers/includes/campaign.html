@@ -1,0 +1,14 @@
+{% if snapshots %}
+    <div class="overview-row">
+        <h2 class="overview-label">Publisher archive</h2>
+        <div class="overview-value">
+            {% for snapshot in snapshots %}
+                <p>
+                    <a href="{% url 'publishers:detail' snapshot.pk %}"
+                       lang="{{ snapshot.locale }}">{{ snapshot.title }}</a>
+                    <small class="overview-muted"> · Captured <time datetime="{{ snapshot.captured_at|date:'c' }}">{{ snapshot.captured_at|date:"M j, Y" }}</time></small>
+                </p>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}

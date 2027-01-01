@@ -86,6 +86,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path(route="", view=include("core.urls", namespace="core")),
     path(route="facepunch/", view=include("facepunch.urls", namespace="facepunch")),
     path(route="overwatch/", view=include("overwatch.urls", namespace="overwatch")),
+    path(route="publishers/", view=include("publishers.urls", namespace="publishers")),
     # Twitch app
     path(route="twitch/", view=include("twitch.urls", namespace="twitch")),
     # Kick app

@@ -1,3 +1,4 @@
+{% load image_tags %}
 <article class="dashboard-campaign"
          id="chzzk-campaign-{{ campaign.campaign_no }}">
     <div class="dashboard-campaign-layout">
@@ -35,12 +36,8 @@
                         <a class="dashboard-reward"
                            href="{% url 'chzzk:campaign_detail' campaign.campaign_no %}#reward-{{ reward.reward_no }}"
                            title="{{ reward.title }}">
-                            {% if reward.image_best_url %}
-                                <img src="{{ reward.image_best_url }}"
-                                     alt="Artwork for {{ reward.title }}"
-                                     width="32"
-                                     height="32"
-                                     loading="lazy" />
+                            {% if reward.image_best_url or reward.publisher_video %}
+                                {% reward_art reward.image_best_url reward.publisher_video alt="Artwork for "|add:reward.title width=32 height=32 %}
                             {% endif %}
                             <span class="dashboard-reward-name">{{ reward.title }}</span>
                             {% if reward.condition_for_minutes %}

@@ -1078,6 +1078,11 @@ def campaign_detail_view(request: HttpRequest, kick_id: str) -> HttpResponse:  #
         "kick/campaign_detail.html",
         {
             "campaign": campaign,
+            "publisher_snapshots": campaign.publisher_snapshots.only(
+                "title",
+                "captured_at",
+                "locale",
+            )[:3],
             "facepunch_snapshots": recent_captures(
                 campaign.facepunch_snapshots,
                 rewards,

@@ -108,3 +108,35 @@ def test_submit_indexnow_command_rejects_legacy_key_host() -> None:
     """The key file must be hosted on the same domain as the submitted sitemap."""
     with pytest.raises(CommandError, match="same host as BASE_URL"):
         call_command("submit_indexnow", stdout=StringIO())
+
+
+@override_settings(
+    BASE_URL="https://ttvdrops.org",
+    INDEXNOW_API_KEY_LOCATION="https://ttvdrops.org/abc12345.txt",
+)
+def test_submit_indexnow_excludes_archive_previews() -> None:
+    """An old sitemap cannot cause unfinished archive URLs to be submitted."""
+    urls = [
+        "https://ttvdrops.org/",
+        "https://ttvdrops.org/publishers/",
+        "https://ttvdrops.org/publishers/85/?tab=files",
+        "https://ttvdrops.org/api/v1/publishers/snapshots/",
+        "https://ttvdrops.org/media/publishers/media/art.png",
+        "https://ttvdrops.org/overwatch/",
+        "https://ttvdrops.org/overwatch/1/",
+        "https://ttvdrops.org/api/v1/overwatch/snapshots/",
+        "https://ttvdrops.org/media/overwatch/media/art.png",
+        "https://ttvdrops.org/facepunch/",
+    ]
+    with (
+        patch(
+            "core.management.commands.submit_indexnow.get_urls_from_sitemap",
+            return_value=urls,
+        ),
+        patch(
+            "core.management.commands.submit_indexnow.submit_urls_to_index_now",
+            return_value=200,
+        ) as submit_mock,
+    ):
+        call_command("submit_indexnow", stdout=StringIO())
+    assert submit_mock.call_args.kwargs["urls"] == [urls[0], urls[-1]]

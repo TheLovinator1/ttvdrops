@@ -81,7 +81,6 @@ def test_sitemap_static_contains_expected_links(
         reverse("kick:organization_feed"),
         reverse("chzzk:dashboard"),
         reverse("facepunch:list"),
-        reverse("overwatch:list"),
         reverse("chzzk:campaign_list"),
         reverse("chzzk:game_list"),
         reverse("chzzk:game_list_table"),
@@ -92,6 +91,8 @@ def test_sitemap_static_contains_expected_links(
         "/about/",
         "/robots.txt",
     ]
+
+    assert not any("/overwatch/" in url or "/publishers/" in url for url in locs)
 
     expected: set[str] = {base + p for p in expected_paths}
 

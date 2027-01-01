@@ -1,0 +1,89 @@
+{% if content.tiers %}
+    <section aria-labelledby="tiers-title" class="publisher-section">
+        <h2 id="tiers-title">Watch requirements</h2>
+        <div class="publisher-table">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Watch time</th>
+                        <th scope="col">Reward or event</th>
+                        {% if content.tiers.0.window or snapshot.publisher == "warships" %}<th scope="col">Window</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tier in content.tiers %}
+                        <tr>
+                            <th scope="row">{{ tier.minutes }} min</th>
+                            <td>
+                                {% if tier.block != None %}
+                                    <a href="#block-{{ tier.block }}">{{ tier.name }}</a>
+                                {% else %}
+                                    {% if tier.packs %}{{ tier.packs }} × {% endif %}{{ tier.name }}
+                                {% endif %}
+                            </td>
+                            {% if content.tiers.0.window or snapshot.publisher == "warships" %}<td>{{ tier.window|default:"—" }}</td>{% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endif %}
+{% if content.rewards %}
+    <section class="publisher-section" aria-label="Rewards">
+        <h2>Rewards</h2>
+        <div class="overview-reward-grid">
+            {% for reward in content.rewards %}
+                <article class="overview-reward-card" lang="{{ snapshot.locale }}">
+                    {% if reward.asset %}
+                        {% include "publishers/includes/media.html" with asset=reward.asset label=reward.name only %}
+                    {% endif %}
+                    <span class="overview-reward-name">{{ reward.name }}</span>
+                    {% if reward.description %}<small>{{ reward.description }}</small>{% endif %}
+                </article>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}
+{% if content.possible_rewards %}
+    <section class="publisher-section" lang="{{ snapshot.locale }}">
+        <h2>{{ content.pool_title }}</h2>
+        {% for note in content.conditions %}<p>{{ note }}</p>{% endfor %}
+        <dl>
+            {% for group in content.possible_rewards %}
+                <div class="overview-row">
+                    <dt class="overview-label">{{ group.rarity }}</dt>
+                    <dd class="overview-value">
+                        {{ group.items|join:", " }}
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+    </section>
+{% endif %}
+{% if content.text or content.blocks %}
+    <section class="publisher-section publisher-article"
+             lang="{{ snapshot.locale }}"
+             aria-labelledby="article-text">
+        <h2 id="article-text">Publisher text</h2>
+        {% if content.text %}<p>{{ content.text|linebreaksbr }}</p>{% endif %}
+        {% for block in content.blocks %}
+            {% if block.kind == "heading" %}
+                <h3 id="block-{{ forloop.counter0 }}">{{ block.text }}</h3>
+            {% elif block.kind == "media" %}
+                <figure id="block-{{ forloop.counter0 }}">
+                    {% include "publishers/includes/media.html" with asset=block.asset label=snapshot.title only %}
+                    {% if block.text %}<figcaption>{{ block.text }}</figcaption>{% endif %}
+                </figure>
+            {% else %}
+                <p id="block-{{ forloop.counter0 }}" class="publisher-{{ block.kind }}">
+                    {{ block.text|linebreaksbr }}
+                    {% for link in block.links %}
+                        {% if link.url %}<a href="{{ link.url }}"
+                                            rel="nofollow noopener">{{ link.text|default:"Source" }}</a>{% endif %}
+                    {% endfor %}
+                </p>
+            {% endif %}
+        {% endfor %}
+    </section>
+{% endif %}

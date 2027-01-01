@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import UTC
 from datetime import date
@@ -16,6 +15,8 @@ from urllib.parse import unquote
 from urllib.parse import urldefrag
 from urllib.parse import urljoin
 from urllib.parse import urlsplit
+
+from core.nextjs import parse_next_stream
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -44,8 +45,21 @@ WATCH_RE = re.compile(
     re.IGNORECASE,
 )
 DATE_RE = re.compile(
-    r"\((\d{1,2})/(\d{1,2})(?:\s*[-\u2013\u2014]\s*(\d{1,2})/(\d{1,2}))?\)",
+    r"(?<![\d/])(\d{1,2})/(\d{1,2})(?:\s*[-\u2013\u2014]\s*(\d{1,2})/(\d{1,2}))?(?![\d/])",
 )
+NAMED_RANGE = re.compile(
+    r"\b([A-Za-z]{3,9})\s*(\d{1,2})(?:st|nd|rd|th|s)?\s*(?:[-\u2013\u2014]|to|through)\s*"
+    r"(?:([A-Za-z]{3,9})\s*)?(\d{1,2})(?:st|nd|rd|th)?\b",
+    re.IGNORECASE,
+)
+MONTHS = {
+    name.casefold(): number
+    for number in range(1, 13)
+    for name in (
+        date(2000, number, 1).strftime("%b"),
+        date(2000, number, 1).strftime("%B"),
+    )
+}
 YEAR_RE = re.compile(r"\b(20\d{2})\b")
 MEDIA_SUFFIXES = (
     ".png",
@@ -367,58 +381,39 @@ def _cards_in(element: JsonValue, base_url: str) -> list[dict]:
 
 
 def _parse_date_range(label: str, fallback_year: int) -> tuple[str, str]:
-    match = DATE_RE.search(label)
-    if not match:
+    if match := DATE_RE.search(label):
+        first, start_day, last, end_day = match.groups()
+        start_month, end_month = int(first), int(last) if last else None
+    elif match := NAMED_RANGE.search(label):
+        first, start_day, last, end_day = match.groups()
+        start_month = MONTHS.get(first.casefold(), 0)
+        end_month = MONTHS.get((last or first).casefold(), 0)
+    else:
         return "", ""
     year_match = YEAR_RE.search(label)
     year = int(year_match.group(1)) if year_match else fallback_year
-    start_month, start_day, end_month, end_day = match.groups()
+    end_year = year + (end_month < start_month) if end_month is not None else year
     try:
-        start = date(year, int(start_month), int(start_day))
+        start = date(year, start_month, int(start_day))
+        end = (
+            date(end_year, end_month, int(end_day))
+            if end_month is not None and end_day
+            else start
+        )
     except ValueError:
         return "", ""
-    if end_month and end_day:
-        end_year = year + (1 if int(end_month) < int(start_month) else 0)
-        try:
-            end = date(end_year, int(end_month), int(end_day))
-        except ValueError:
-            end = start
-    else:
-        end = start
+    if end < start:
+        return "", ""
     return start.isoformat(), end.isoformat()
 
 
-def _parse_iframe_streams(text: str) -> tuple[list[JsonValue], str]:
-    rows: list[JsonValue] = []
-    parts = []
-    for match in re.finditer(
-        r"self\.__next_f\.push\((\[.*?\])\)</script>",
-        text,
-        flags=re.DOTALL,
-    ):
-        try:
-            payload = json.loads(match.group(1))
-        except json.JSONDecodeError:
-            continue
-        if (
-            isinstance(payload, list)
-            and len(payload) > 1
-            and isinstance(payload[1], str)
-        ):
-            parts.append(payload[1])
-    stream = "".join(parts)
-    for line in stream.splitlines():
-        match = re.match(r"^[0-9a-f]+:(.*)$", line)
-        if not match:
-            continue
-        value = match.group(1)
-        if not value or not value.lstrip().startswith(("[", "{")):
-            continue
-        try:
-            rows.append(json.loads(value))
-        except json.JSONDecodeError:
-            continue
-    return rows, stream
+def _group_range(title: str, description: str, captured_at: date) -> tuple[str, str]:
+    # Older broadcasts sometimes put the dates only in the supporting line.
+    start, end = _parse_date_range(title, captured_at.year)
+    if start:
+        return start, end
+    year = YEAR_RE.search(title)
+    return _parse_date_range(description, int(year[1]) if year else captured_at.year)
 
 
 def _main_sections(rows: list[JsonValue]) -> list[list]:
@@ -621,7 +616,7 @@ def _rsc_group(
             if text and text not in {card["watch_time"] for card in cards}:
                 description = text
                 break
-    starts_on, ends_on = _parse_date_range(group_title, captured_at.year)
+    starts_on, ends_on = _group_range(group_title, description, captured_at)
     return {
         "title": group_title,
         "description": description,
@@ -948,7 +943,7 @@ def _dom_group(
         ):
             description = text
             break
-    starts_on, ends_on = _parse_date_range(group_title, captured_at.year)
+    starts_on, ends_on = _group_range(group_title, description, captured_at)
     return {
         "title": group_title,
         "description": description,
@@ -1049,7 +1044,7 @@ def extract_page(
     captured_at = captured_at or datetime.now(UTC).date()
     parser = parse_document(source_url, html)
     text = html.decode("utf-8", errors="replace")
-    rows, _stream = _parse_iframe_streams(text)
+    rows, _stream = parse_next_stream(text)
     content = _extract_rsc(rows, source_url, captured_at)
     if content is None:
         content = _extract_dom(parser.root, source_url, captured_at)

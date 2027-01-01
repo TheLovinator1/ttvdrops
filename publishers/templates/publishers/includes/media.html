@@ -1,0 +1,22 @@
+{% if asset.kind == "image" %}
+    <a class="publisher-picture" href="{{ asset.file.url }}">
+        <img src="{{ asset.file.url }}"
+             {% if asset.width and asset.height %}width="{{ asset.width }}" height="{{ asset.height }}"{% endif %}
+             loading="lazy"
+             alt="{% firstof asset.caption label asset.role %}" />
+    </a>
+{% elif asset.kind == "video" %}
+    <video controls
+           muted
+           loop
+           playsinline
+           preload="none"
+           aria-label="{% firstof asset.caption label asset.role %}">
+        <source src="{{ asset.file.url }}" type="{{ asset.content_type }}" />
+        <a href="{{ asset.file.url }}">Download video</a>
+    </video>
+{% elif asset.download_url %}
+    <a href="{{ asset.download_url }}">Download file</a>
+{% else %}
+    <small class="overview-muted">Media unavailable</small>
+{% endif %}

@@ -12,8 +12,7 @@
             <h1>Dataset Backups</h1>
             <p>
                 Twitch, Kick, and Chzzk campaign data, including data from
-                <a href="{% url 'facepunch:list' %}">Facepunch</a> and
-                <a href="{% url 'overwatch:list' %}">Overwatch</a>.
+                <a href="{% url 'facepunch:list' %}">Facepunch</a>.
                 Source data may be incomplete or change upstream.
             </p>
             <p class="campaign-hero-meta">
@@ -58,8 +57,7 @@
                     {% get_media_prefix as media_url %}
                     <p>
                         Browse <a href="{{ media_url }}">all media</a>,
-                        <a href="{{ media_url }}facepunch/media/">Facepunch images and videos</a> or
-                        <a href="{{ media_url }}overwatch/media/">Overwatch reward artwork</a>.
+                        <a href="{{ media_url }}facepunch/media/">Facepunch images and videos</a>.
                     </p>
                 </div>
             </div>
@@ -95,13 +93,6 @@
                                 <li><a href="{% url 'api-v1:facepunch-api-v1_stats' %}">Archive totals</a></li>
                                 <li><a href="{% url 'api-v1:facepunch-api-v1_latest_snapshot' %}?platform=twitch">Latest Twitch capture</a></li>
                                 <li><a href="{% url 'api-v1:facepunch-api-v1_latest_snapshot' %}?platform=kick">Latest Kick capture</a></li>
-                            </ul>
-                        </article>
-                        <article class="dataset-endpoint">
-                            <h3><a href="{% url 'api-v1:overwatch-api-v1_list_snapshots' %}">Overwatch</a></h3>
-                            <ul>
-                                <li><a href="{% url 'api-v1:overwatch-api-v1_stats' %}">Archive totals</a></li>
-                                <li><a href="{% url 'api-v1:overwatch-api-v1_latest_snapshot' %}">Latest reward guide</a></li>
                             </ul>
                         </article>
                     </div>

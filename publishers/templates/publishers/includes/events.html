@@ -1,0 +1,77 @@
+{% for event in content.events %}
+    <section class="publisher-section"
+             id="event-{{ forloop.counter }}"
+             lang="{{ snapshot.locale }}">
+        <h2>{{ event.name }}</h2>
+        {% if event.cover %}
+            <figure class="publisher-event-cover">
+                {% include "publishers/includes/media.html" with asset=event.cover label=event.name only %}
+            </figure>
+        {% endif %}
+        {% if event.schedule %}
+            {% for range in event.schedule %}
+                <p class="overview-muted">{{ range.start|date:"M j, Y H:i" }} – {{ range.end|date:"M j, Y H:i" }} UTC</p>
+            {% endfor %}
+        {% else %}
+            <p class="overview-muted">
+                {% if event.start %}
+                    {{ event.start|date:"M j, Y H:i" }} –
+                {% else %}
+                    Ended
+                {% endif %}
+                {{ event.end|date:"M j, Y H:i" }} UTC
+            </p>
+        {% endif %}
+        {% if event.text %}<p>{{ event.text|linebreaksbr }}</p>{% endif %}
+        {% if event.tiers %}
+            {% if event.illustrated %}
+                <div class="overview-reward-grid publisher-rewards">
+                    {% for tier in event.tiers %}
+                        <figure class="overview-reward-card">
+                            {% if tier.asset %}
+                                {% include "publishers/includes/media.html" with asset=tier.asset label=tier.name only %}
+                            {% endif %}
+                            <figcaption>
+                                <strong>{{ tier.name }}</strong>
+                                {% if tier.minutes %}<span class="overview-muted">{{ tier.minutes }} min</span>{% endif %}
+                            </figcaption>
+                        </figure>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="publisher-table">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Watch time</th>
+                                <th scope="col">Reward</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tier in event.tiers %}
+                                {% ifchanged tier.window %}
+                                    {% if tier.window and tier.window != event.name %}
+                                        <tr>
+                                            <th colspan="2">{{ tier.window }}</th>
+                                        </tr>
+                                    {% endif %}
+                                {% endifchanged %}
+                                <tr>
+                                    <th scope="row">{{ tier.minutes }} min</th>
+                                    <td>
+                                        {% if tier.quantity %}{{ tier.quantity }} ×{% endif %}
+                                        {% if tier.is_item_id %}Item ID{% endif %}
+                                        {{ tier.name }}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        {% endif %}
+        {% for link in event.references %}
+            <a href="{{ link.url }}" rel="nofollow noopener">{{ link.text }}</a>
+        {% endfor %}
+    </section>
+{% endfor %}

@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% load static %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'publishers/archive.css' %}?v=11" />
+{% endblock extra_head %}
+{% block content %}
+    <article class="publisher-detail">
+        <header>
+            <nav aria-label="Breadcrumb">
+                <ol>
+                    <li><a href="{% url 'core:dashboard' %}">Home</a></li>
+                    <li><a href="{% url 'publishers:list' %}">Publisher archive</a></li>
+                    <li><a href="{% url 'publishers:list' %}?publisher={{ snapshot.publisher }}">{{ snapshot.get_publisher_display }}</a></li>
+                    <li aria-current="page" lang="{{ snapshot.locale }}">{{ snapshot.title }}</li>
+                </ol>
+            </nav>
+            <div class="detail-header campaign-hero">
+                {% if cover %}
+                    <div class="detail-media">
+                        <a href="{{ cover.file.url }}">
+                            <img src="{{ cover.file.url }}"
+                                 alt=""
+                                 width="{{ cover.width }}"
+                                 height="{{ cover.height }}" />
+                        </a>
+                    </div>
+                {% endif %}
+                <div class="detail-body">
+                    <h1 lang="{{ snapshot.locale }}">{{ snapshot.title }}</h1>
+                    <p class="campaign-hero-meta">
+                        {{ snapshot.get_publisher_display }} · {{ snapshot.locale }}
+                        {% if content.region %}· {{ content.region }}{% endif %}
+                        {% if snapshot.published_at %}
+                            <span>· Published <time datetime="{{ snapshot.published_at|date:'c' }}"
+                                                    data-inline-timezone>{{ snapshot.published_at|date:"M j, Y" }}</time></span>
+                        {% endif %}
+                        {% if snapshot.revised_at %}
+                            <span>· Updated <time datetime="{{ snapshot.revised_at|date:'c' }}"
+                                                  data-inline-timezone>{{ snapshot.revised_at|date:"M j, Y" }}</time></span>
+                        {% endif %}
+                    </p>
+                    {% if content.description %}<p lang="{{ snapshot.locale }}">{{ content.description }}</p>{% endif %}
+                    <p class="overview-muted">
+                        Captured <time datetime="{{ snapshot.captured_at|date:'c' }}"
+                                       data-inline-timezone>{{ snapshot.captured_at|date:"M j, Y H:i" }} UTC</time>
+                    </p>
+                </div>
+            </div>
+        </header>
+        {% include "publishers/includes/resources.html" %}
+        <div class="page-tabs" role="tablist" aria-label="Archive sections">
+            {% for tab in archive_tabs %}
+                <a class="page-tab"
+                   id="{{ tab.name }}-tab"
+                   role="tab"
+                   aria-selected="{% if selected_tab == tab.name %}true{% else %}false{% endif %}"
+                   aria-controls="{{ tab.name }}-panel"
+                   href="{% querystring tab=tab.query %}"
+                   data-tab-target="{{ tab.name }}-panel"
+                   data-tab-name="{{ tab.name }}">{{ tab.label }}</a>
+            {% endfor %}
+        </div>
+        <div id="article-panel"
+             role="tabpanel"
+             aria-labelledby="article-tab"
+             {% if selected_tab != "article" %}hidden{% endif %}>
+            {% include "publishers/includes/events.html" %}
+            {% include "publishers/includes/article.html" %}
+        </div>
+        {% if campaigns %}
+            <section id="campaigns-panel"
+                     role="tabpanel"
+                     aria-labelledby="campaigns-tab"
+                     {% if selected_tab != "campaigns" %}hidden{% endif %}>
+                <h2>Linked campaigns</h2>
+                <ul>
+                    {% for campaign in campaigns %}
+                        <li><a href="{{ campaign.url }}">{{ campaign.title }}</a> · {{ campaign.platform|capfirst }}</li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endif %}
+        {% if gallery %}
+            <div id="media-panel"
+                 role="tabpanel"
+                 aria-labelledby="media-tab"
+                 {% if selected_tab != "media" %}hidden{% endif %}>
+                {% if gallery %}
+                    <section class="publisher-section">
+                        <h2 id="artwork">Artwork and media</h2>
+                        <div class="publisher-gallery">
+                            {% for asset in gallery %}
+                                <figure>
+                                    {% include "publishers/includes/media.html" with asset=asset label=snapshot.title only %}
+                                    <figcaption class="overview-muted">
+                                        {{ asset.role|capfirst }}
+                                        {% if asset.width and asset.height %}· {{ asset.width }} × {{ asset.height }}{% endif %}
+                                    </figcaption>
+                                </figure>
+                            {% endfor %}
+                        </div>
+                    </section>
+                {% endif %}
+            </div>
+        {% endif %}
+        <div id="files-panel"
+             role="tabpanel"
+             aria-labelledby="files-tab"
+             {% if selected_tab != "files" %}hidden{% endif %}>
+            <section class="publisher-section" id="files">
+                <h2>Archived files</h2>
+                <p>
+                    <a href="{% url 'publishers:data' snapshot.pk %}">Download extracted data (JSON)</a>
+                    {% if snapshot.html_length %}· <a href="{% url 'publishers:html' snapshot.pk %}">Original HTML</a>{% endif %}
+                    {% if snapshot.json_length %}· <a href="{% url 'publishers:source' snapshot.pk %}">Public source JSON</a>{% endif %}
+                    {% if snapshot.archive_url %}· <a href="{{ snapshot.archive_url }}">Internet Archive</a>{% endif %}
+                </p>
+                {% if assets %}
+                    <h3>Media downloads ({{ assets|length }})</h3>
+                    <ol>
+                        {% for asset in assets %}
+                            <li>
+                                {% if asset.download_url %}
+                                    <a href="{{ asset.download_url }}" download>{{ asset.role|capfirst }} · {{ asset.content_type }} · {{ asset.size|filesizeformat }}</a>
+                                {% else %}
+                                    {{ asset.role|capfirst }} · unavailable
+                                {% endif %}
+                                <small class="overview-muted">{{ asset.url }}</small>
+                            </li>
+                        {% endfor %}
+                    </ol>
+                {% endif %}
+            </section>
+        </div>
+        {% include "includes/tab_script.html" %}
+    </article>
+{% endblock content %}

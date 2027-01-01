@@ -126,6 +126,23 @@ class Command(BaseCommand):
 
         status_code: int = 0
         urls: list[str] = get_urls_from_sitemap(sitemap_url=sitemap, list_of_urls=[])
+        # Also filter stale or externally cached sitemaps before submission.
+        preview_roots = (
+            "/publishers",
+            "/api/v1/publishers",
+            "/media/publishers",
+            "/overwatch",
+            "/api/v1/overwatch",
+            "/media/overwatch",
+        )
+        urls = [
+            url
+            for url in urls
+            if not any(
+                urlsplit(url).path == root or urlsplit(url).path.startswith(root + "/")
+                for root in preview_roots
+            )
+        ]
         chucked_urls: list[list[str]] = get_chucked_urls(urls=urls)
         for chunk in chucked_urls:
             self.stdout.write(f"Submitting chunk of {len(chunk)} URLs to IndexNow...")

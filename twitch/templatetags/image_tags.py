@@ -10,6 +10,8 @@ from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
 from facepunch.storage import MEDIA_PREFIX
+from overwatch.storage import MEDIA_PREFIX as OVERWATCH_MEDIA_PREFIX
+from publishers.models import PublisherStorage
 from twitch.utils import normalize_twitch_image_url
 
 register = template.Library()
@@ -47,7 +49,12 @@ def reward_art(
     video_url = ""
     if (
         video
-        and video.startswith(MEDIA_PREFIX)
+        and video.startswith((
+            MEDIA_PREFIX,
+            OVERWATCH_MEDIA_PREFIX,
+            PublisherStorage.media_prefix,
+        ))
+        and ".." not in video.split("/")
         and video.endswith(".mp4")
         and _media_exists(video)
     ):

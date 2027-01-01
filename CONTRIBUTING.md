@@ -15,9 +15,9 @@ jobs, and management commands.
     - [systemd services](#systemd-services)
   - [Background jobs (Celery)](#background-jobs-celery)
   - [Management commands](#management-commands)
+    - [Archive Overwatch rewards guides](#archive-overwatch-rewards-guides)
     - [Import drops](#import-drops)
     - [Archive Facepunch campaigns](#archive-facepunch-campaigns)
-    - [Archive Overwatch rewards guides](#archive-overwatch-rewards-guides)
     - [Post to Bluesky](#post-to-bluesky)
     - [Build history from old response files](#build-history-from-old-response-files)
       - [Backfill history only](#backfill-history-only)
@@ -25,6 +25,7 @@ jobs, and management commands.
     - [Import chat badges](#import-chat-badges)
     - [Create a DB backup](#create-a-db-backup)
   - [Linux file permissions](#linux-file-permissions)
+  - [Archive publisher announcements](#archive-publisher-announcements)
 
 ## Before you start
 
@@ -583,3 +584,54 @@ sudo chown -R ttvdrops:http /mnt/Docker/Data/ttvdrops/app/datasets/
 sudo find /mnt/Docker/Data/ttvdrops/app/datasets -type d -exec chmod 2775 {} \;
 sudo find /mnt/Docker/Data/ttvdrops/app/datasets -type f -exec chmod 664 {} \;
 ```
+
+## Archive publisher announcements
+
+The `publishers` app shares immutable snapshots, content-addressed media,
+campaign links, API endpoints and recovery commands. Source-specific readers
+live in `publishers/extract/`. Existing Facepunch and Overwatch archives retain
+their own models and use the shared HTTP and storage helpers in `core`.
+
+Browse the game dashboard at `/publishers/`, all captures at
+`/publishers/?view=captures`, or `/api/v1/publishers/snapshots/`.
+Game cards use saved campaign relationships and known game-specific sources.
+Unassigned notices remain accessible under their publisher.
+
+```bash
+uv run python manage.py import_publishers --dry-run
+uv run python manage.py import_publishers --publisher warships --reports
+uv run python manage.py import_publishers --publisher naver-game --recent
+uv run python manage.py import_publishers --retry all
+uv run python manage.py import_publishers --relink
+```
+
+The optional hostname reports are read from `docs/campaign-urls/sites/`.
+Without those files, discovery uses campaign URLs in the database.
+Use `--url` for one supported page, or combine it with `--file` for a saved
+response. Warships saved imports also require the companion HTML via `--body`.
+Saved captures accept `--captured-at` and `--archive-url` for provenance.
+
+Celery Beat configuration refreshes supported live sources every six hours
+and reconciles new campaigns with saved captures. Deploying the configuration
+requires restarting workers and Beat. No scheduler process is started by imports.
+
+Automatic matching uses source identity and independent event evidence.
+Standing guides can remain unlinked. Reward artwork requires a matching item
+name and, where present, watch threshold within the matching event.
+Original media URLs and failures remain available for retry.
+
+Anonymous Chzzk post API crawling is excluded by robots.txt. Npay LCK returned
+403. Their readers accept saved public data. Steam announcements remain a
+future importer. Publisher pages and artwork retain their original rights.
+Dataset backups include publisher snapshot, asset and relation tables.
+
+The publisher archive is currently a preview. Its public navigation, campaign
+backlinks, dataset links and sitemap entries are hidden. IndexNow excludes
+publisher page, API and media URLs even if an old sitemap lists them.
+Publisher responses carry `X-Robots-Tag: noindex, nofollow`, including cached
+responses. Direct URLs remain accessible for development and review.
+
+The Overwatch archive has the same preview status. Its navigation, campaign
+backlinks, dataset links and sitemap entries are hidden, and IndexNow excludes
+its page, API and media URLs. Direct Overwatch previews carry the same noindex
+response header and HTML metadata.

@@ -1,0 +1,18 @@
+<nav class="twitch-detail-resources" aria-label="Archive resources">
+    <div class="detail-links-grid">
+        <div>
+            <div class="detail-links-title">Archive</div>
+            <div class="detail-links-grid-links">
+                <a class="bracket-link" href="{% url 'publishers:list' %}">Games</a>
+                <a class="bracket-link" href="{% url 'publishers:list' %}?view=captures">All captures</a>
+                {% if snapshot %}<a class="bracket-link"
+                                    href="{{ snapshot.source_url }}"
+                                    rel="noopener">Publisher page</a>{% endif %}
+            </div>
+        </div>
+        <div>
+            <div class="detail-links-title">Developer</div>
+            <a class="bracket-link" href="{% if snapshot %}{% url 'api-v1:publishers-api-v1_get_snapshot' snapshot.pk %}{% else %}{% url 'api-v1:publishers-api-v1_list_snapshots' %}{% if selected %}?publisher={{ selected|urlencode }}{% endif %}{% endif %}" title="Publisher archive API">API</a>
+        </div>
+    </div>
+</nav>

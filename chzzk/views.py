@@ -9,6 +9,7 @@ from django.conf import settings
 from django.db.models import Count
 from django.db.models import Max
 from django.db.models import OuterRef
+from django.db.models import Prefetch
 from django.db.models import Q
 from django.db.models import Subquery
 from django.http import Http404
@@ -33,6 +34,7 @@ from core.seo import build_image_object
 from core.seo import build_meta_description
 from core.seo import truncate_title
 from core.tabs import get_selected_tab
+from publishers.models import Asset as PublisherAsset
 from twitch.feeds import TTVDropsBaseFeed
 
 if TYPE_CHECKING:
@@ -229,6 +231,15 @@ def _collection_schema(
     return schema
 
 
+def _reward_art() -> Prefetch:
+    return Prefetch(
+        "rewards",
+        queryset=models.ChzzkReward.objects.annotate(
+            publisher_video=PublisherAsset.latest_video_for("chzzk_rewards"),
+        ),
+    )
+
+
 def dashboard_view(request: HttpRequest) -> HttpResponse:
     """View function for the dashboard page showing all the active chzzk campaigns.
 
@@ -243,7 +254,7 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         models.ChzzkCampaign.objects
         .filter(end_date__gte=now)
         .exclude(state="TESTING")
-        .prefetch_related("rewards")
+        .prefetch_related(_reward_art())
         .order_by("-start_date")
     )
     counts: dict[str, int] = {
@@ -542,7 +553,7 @@ def _category_campaigns(
             category_id=category_id,
         )
         .exclude(state="TESTING")
-        .prefetch_related("rewards")
+        .prefetch_related(_reward_art())
         .order_by("-start_date"),
     )
     if not campaigns:
@@ -928,7 +939,7 @@ def campaign_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
         HttpResponse: The HTTP response containing the rendered campaign detail page.
     """
     campaign: models.ChzzkCampaign = get_object_or_404(
-        models.ChzzkCampaign.objects.prefetch_related("rewards"),
+        models.ChzzkCampaign.objects.prefetch_related(_reward_art()),
         campaign_no=campaign_no,
     )
     now = timezone.now()
@@ -1089,6 +1100,12 @@ def campaign_detail_view(  # ruff:ignore[too-many-locals, too-many-statements]
         template_name="chzzk/campaign_detail.html",
         context={
             "campaign": campaign,
+            "publisher_snapshots": campaign.publisher_snapshots.only(
+                "title",
+                "captured_at",
+                "locale",
+            )[:3],
+            "campaign_video": rewards[0].publisher_video if len(rewards) == 1 else None,
             "campaign_status": campaign_status,
             "time_left_badge": time_left_badge,
             "time_left_badge_class": time_left_badge_class,

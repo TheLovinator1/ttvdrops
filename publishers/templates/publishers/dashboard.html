@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load static %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'publishers/archive.css' %}?v=11" />
+{% endblock extra_head %}
+{% block content %}
+    <article class="publisher-dashboard">
+        <header>
+            <nav aria-label="Breadcrumb"><ol><li><a href="{% url 'core:dashboard' %}">Home</a></li><li aria-current="page">Game archives</li></ol></nav>
+            <h1>Game archives</h1>
+            <p>Saved game announcements, reward guides and original artwork.</p>
+            <p class="campaign-hero-meta">{{ games|length }} game and publisher archives</p>
+        </header>
+        {% include "publishers/includes/resources.html" %}
+        <div class="publisher-grid-heading">
+            <div>
+                <h2>Find your game</h2>
+            </div>
+            <label class="publisher-search">
+                Search archives
+                <input type="search" id="archive-search" placeholder="Game or publisher…" />
+            </label>
+        </div>
+        <p id="archive-search-status"
+           class="overview-muted"
+           role="status"
+           hidden></p>
+        <div class="publisher-game-grid">
+            {% for game in games %}
+                <article class="game-campaign-card publisher-game-card"
+                         data-game-name="{{ game.name }}">
+                    <a class="publisher-card-art"
+                       href="{{ game.url }}"
+                       tabindex="-1"
+                       aria-hidden="true">
+                        <img src="{% if game.image %}{{ game.image }}{% else %}{% static 'publishers/artwork-placeholder.svg' %}{% endif %}"
+                             alt=""
+                             width="480"
+                             height="270"
+                             loading="lazy" />
+                    </a>
+                    <div class="publisher-game-body">
+                        <h2><a href="{{ game.url }}">{{ game.name }}</a></h2>
+                        <p class="overview-muted">{{ game.captures }} capture{{ game.captures|pluralize }}{% if game.campaigns %} · {{ game.campaigns }} linked campaign{{ game.campaigns|pluralize }}{% endif %}</p>
+                        {% if game.latest %}<p class="overview-muted">Latest capture <time datetime="{{ game.latest|date:'c' }}" data-inline-timezone>{{ game.latest|date:"M j, Y" }}</time></p>{% endif %}
+                    </div>
+                </article>
+            {% empty %}<p>No game archives have been captured yet.</p>{% endfor %}
+        </div>
+    </article>
+    <script src="{% static 'publishers/dashboard.js' %}" defer></script>
+{% endblock content %}

@@ -23,6 +23,8 @@ dependencies = [
     "httpx",
     "index-now-for-python",
     "json-repair",
+    "json5",
+    "lxml",
     "pillow",
     "platformdirs",
     "psycopg[binary]",

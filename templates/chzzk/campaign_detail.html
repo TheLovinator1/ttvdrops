@@ -31,8 +31,8 @@
             </nav>
             <div class="detail-header campaign-hero">
                 <div class="detail-media">
-                    {% if campaign.image_best_url %}
-                        {% picture campaign.image_best_url alt="Artwork for "|add:campaign.title width=160 height=160 %}
+                    {% if campaign.image_best_url or campaign_video %}
+                        {% reward_art campaign.image_best_url campaign_video alt="Artwork for "|add:campaign.title width=160 height=160 %}
                     {% else %}
                         <small>No image</small>
                     {% endif %}
@@ -202,10 +202,14 @@
                 <h3 id="technical-heading">Technical details</h3>
                 <dl class="technical-meta">
                     <dt>Campaign number</dt>
-                    <dd>{{ campaign.campaign_no }}</dd>
+                    <dd>
+                        {{ campaign.campaign_no }}
+                    </dd>
                     {% if campaign.state %}
                         <dt>State</dt>
-                        <dd>{{ campaign.state }}</dd>
+                        <dd>
+                            {{ campaign.state }}
+                        </dd>
                     {% endif %}
                     <dt>Last scraped</dt>
                     <dd>

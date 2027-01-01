@@ -32,6 +32,7 @@ from django.utils.timesince import timesince
 
 from facepunch.models import FacepunchAsset
 from overwatch.models import OverwatchAsset
+from publishers.models import Asset as PublisherAsset
 from twitch.utils import normalize_twitch_image_url
 
 if TYPE_CHECKING:
@@ -2646,8 +2647,13 @@ class DropBenefit(auto_prefetch.Model):
     def with_facepunch_video(cls) -> models.QuerySet[DropBenefit]:
         """Return benefits with their latest archived reward media, when available."""
         return cls.objects.annotate(
-            facepunch_video=FacepunchAsset.latest_video_for("twitch_benefits"),
+            facepunch_video=Coalesce(
+                FacepunchAsset.latest_video_for("twitch_benefits"),
+                OverwatchAsset.latest_video_for("twitch_benefits"),
+                PublisherAsset.latest_video_for("twitch_benefits"),
+            ),
             overwatch_image=OverwatchAsset.latest_image_for("twitch_benefits"),
+            publisher_image=PublisherAsset.latest_image_for("twitch_benefits"),
         )
 
     @classmethod
@@ -2708,13 +2714,18 @@ class DropBenefit(auto_prefetch.Model):
     @property
     def image_best_url(self) -> str:
         """The best URL for the benefit image (archived artwork first)."""
-        overwatch_image: str = getattr(self, "overwatch_image", "") or ""
-        if overwatch_image:
+        archive_image = getattr(self, "overwatch_image", "") or getattr(
+            self,
+            "publisher_image",
+            "",
+        )
+        if archive_image:
             try:
-                return default_storage.url(overwatch_image)
+                if default_storage.exists(archive_image):
+                    return default_storage.url(archive_image)
             except (AttributeError, OSError, ValueError) as exc:
                 logger.debug(
-                    "Failed to resolve DropBenefit.overwatch_image url: %s",
+                    "Failed to resolve archived benefit image URL: %s",
                     exc,
                 )
         try:

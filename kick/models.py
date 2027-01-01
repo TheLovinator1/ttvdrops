@@ -4,11 +4,13 @@ from typing import TYPE_CHECKING
 
 import auto_prefetch
 from django.db import models
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
 from core.campaign_timing import campaign_time_left_badge
 from facepunch.models import FacepunchAsset
+from publishers.models import Asset as PublisherAsset
 
 if TYPE_CHECKING:
     import datetime
@@ -585,7 +587,10 @@ class KickReward(auto_prefetch.Model):
     def with_facepunch_video(cls) -> models.QuerySet[KickReward]:
         """Return rewards with their latest archived reward video, when available."""
         return cls.objects.annotate(
-            facepunch_video=FacepunchAsset.latest_video_for("kick_rewards"),
+            facepunch_video=Coalesce(
+                FacepunchAsset.latest_video_for("kick_rewards"),
+                PublisherAsset.latest_video_for("kick_rewards"),
+            ),
         )
 
     @property
