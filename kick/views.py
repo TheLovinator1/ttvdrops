@@ -632,7 +632,14 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too
     Returns:
         An HttpResponse rendering the campaign list template with the filtered and paginated campaigns.
     """
-    game_filter: str | None = request.GET.get("game") or request.GET.get("category")
+    game_filter_raw: str | None = request.GET.get("game") or request.GET.get("category")
+    game_filter: int | None = None
+    if game_filter_raw:
+        try:
+            game_filter = int(game_filter_raw)
+        except ValueError:
+            game_filter = None
+    selected_game_id: str = str(game_filter) if game_filter is not None else ""
     status_filter: str | None = request.GET.get("status")
     search_query: str = request.GET.get("q", "").strip()
     per_page = 100
@@ -676,7 +683,7 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too
 
     games: list[KickCategory] = list(KickCategory.objects.order_by("name"))
     selected_game: KickCategory | None = next(
-        (game for game in games if str(game.kick_id) == str(game_filter)),
+        (game for game in games if str(game.kick_id) == selected_game_id),
         None,
     )
 
@@ -690,7 +697,7 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too
         for key, value in (
             ("q", search_query),
             ("status", status_filter),
-            ("game", game_filter),
+            ("game", selected_game_id),
         )
         if value
     }
@@ -782,7 +789,7 @@ def campaign_list_view(request: HttpRequest) -> HttpResponse:  # ruff:ignore[too
             "games": games,
             "status_options": ["active", "upcoming", "expired"],
             "now": now,
-            "selected_game": game_filter or "",
+            "selected_game": selected_game_id,
             "selected_query": search_query,
             "selected_status": status_filter or "",
             "pagination_info": pagination_info,

@@ -1160,6 +1160,54 @@ class KickCampaignListViewTest(TestCase):
         assert owner_match.name in content
         assert other.name not in content
 
+    def test_campaign_list_ignores_non_numeric_game_filter(self) -> None:
+        """A malformed game filter should be ignored rather than raising."""
+        campaign: KickDropCampaign = self._make_campaign(
+            "camp-list-invalid-game",
+            "Invalid Game Filter Campaign",
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:campaign_list") + "?game=11238)**",
+        )
+
+        assert response.status_code == 200
+        assert campaign.name in response.content.decode()
+        assert not response.context["selected_game"]
+
+    def test_campaign_list_game_filter(self) -> None:
+        """A numeric game filter should show only campaigns for that game."""
+        matching_category: KickCategory = KickCategory.objects.create(
+            kick_id=302,
+            name="Matching Game",
+            slug="matching-game",
+        )
+        other_category: KickCategory = KickCategory.objects.create(
+            kick_id=303,
+            name="Other Game",
+            slug="other-game",
+        )
+        matching: KickDropCampaign = self._make_campaign(
+            "camp-list-game-match",
+            "Matching Game Campaign",
+            category=matching_category,
+        )
+        other: KickDropCampaign = self._make_campaign(
+            "camp-list-game-other",
+            "Other Game Campaign",
+            category=other_category,
+        )
+
+        response: _MonkeyPatchedWSGIResponse = self.client.get(
+            reverse("kick:campaign_list") + f"?game={matching_category.kick_id}",
+        )
+
+        content: str = response.content.decode()
+        assert response.status_code == 200
+        assert matching.name in content
+        assert other.name not in content
+        assert response.context["selected_game"] == str(matching_category.kick_id)
+
 
 class KickCampaignDetailViewTest(TestCase):
     """Tests for the kick campaign detail view."""
